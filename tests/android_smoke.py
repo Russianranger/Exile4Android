@@ -25,7 +25,7 @@ def find(text):
             (out/"screen.xml").write_bytes(xml)
             root=ET.fromstring(xml)
             for t in root.iter("node"):
-                if t.attrib.get("text")==text:
+                if t.attrib.get("text","").casefold()==text.casefold():
                     x,y,r,b=map(int,re.findall(r"\d+",t.attrib["bounds"]))
                     return str((x+r)//2),str((y+b)//2)
         except (ET.ParseError,subprocess.CalledProcessError):
@@ -53,7 +53,7 @@ try:
     adb("shell","input","keyevent","KEYCODE_HOME")
     time.sleep(7)
     install("first")
-    save("home")
+    find("Windows runtime");save("home")
     click("Setup");find("Local server   ·   Setup required");save("setup")
     click("Backups");click("Create profile");find("Test checkpoint 0")
     click("Snapshot");find("Restore");click("Advance");find("Test checkpoint 1")

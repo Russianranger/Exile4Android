@@ -160,7 +160,7 @@ public final class Home extends Activity {
         TextView h=text(top,TABS[tab],compact?21:25,WHITE,true);h.setTypeface(Typeface.SERIF);
         flex(top,new Space(this));TextView badge=text(top,"LOCAL  /  PREVIEW",10,SEA,true);
         badge.setLetterSpacing(.09f);gap(body,compact?8:13);
-        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(true);
         page=layout(false);scroll.addView(page,-1,-2);flex(body,scroll);
         if(showProbe())probePage();else switch(tab){
             case 1:setup();break;
@@ -185,13 +185,13 @@ public final class Home extends Activity {
     void play(){
         FrameLayout hero=new FrameLayout(this);
         hero.setBackground(box(CARD,0,14));hero.setClipToOutline(true);
-        hero.addView(new Vista(this),-1,-1);
+        hero.addView(new Vista(this),-1,dp(compact?209:240));
         LinearLayout content=layout(false);pad(content,compact?15:21,compact?14:22);
         TextView eyebrow=text(content,"THOR   /   FOUNDATION",10,GOLD,true);eyebrow.setLetterSpacing(.12f);
         gap(content,7);text(content,"Offline launcher",compact?22:30,WHITE,false).setTypeface(Typeface.SERIF);
         gap(content,5);text(content,"Test both runtimes and save recovery.\nGameplay is unavailable in this build.",compact?12:14,DIM,false);
         gap(content,compact?11:17);button(row(content),"Open setup",true,()->navigate(1));
-        hero.addView(content,-1,-2);page.addView(hero,-1,-2);
+        hero.addView(content,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));page.addView(hero,-1,-2);
         gap(page,10);LinearLayout cards=row(page);
         for(RuntimePack r:new RuntimePack[]{RuntimePack.SERVER,RuntimePack.WINDOWS}){
             LinearLayout col=layout(false);pad(col,13,10);col.setBackground(box(CARD,EDGE,9));
@@ -201,7 +201,6 @@ public final class Home extends Activity {
         }
     }
     void pack(RuntimePack r,String title,String description){
-        if(r.bytes==0){card(title,"Package is undergoing verification. Check the development handoff.");return;}
         LinearLayout c=card(title+"   ·   "+readiness(r),description);
         LinearLayout buttons=row(c);
         if(r.installed(this)){
@@ -239,6 +238,7 @@ public final class Home extends Activity {
         LinearLayout card=card("Support report","Includes device and build details, stage timings, test results and free space. Excludes saved databases, file paths and raw process logs.");
         job(row(card),"Export diagnostics",true,()->pick("report","Exile4Android-diagnostics-"+System.currentTimeMillis()+".zip"));
         text(page,"Frame display",14,GOLD,true);gap(page,5);text(page,prefs.getString("display","No frames measured yet."),12,DIM,false);
+        if(prefs.contains("adapter"))text(page,"DXVK adapter · "+prefs.getString("adapter","unreported"),12,DIM,false);
         gap(page,12);text(page,"Recent tasks",14,GOLD,true);gap(page,6);
         text(page,prefs.getString("history","Run a test or create a backup to see timings."),12,DIM,false).setTypeface(Typeface.MONOSPACE);
     }

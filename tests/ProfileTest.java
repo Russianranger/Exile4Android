@@ -9,10 +9,13 @@ import java.util.zip.*;
 /** Offline transaction test with real SQLite files. */
 public final class ProfileTest {
     static final class Host implements ProfileStore.Storage {
-        boolean fail,full;
+        boolean fail,full,terminate;
         public long free(File d){return full?0:Long.MAX_VALUE;}
         public void syncDirectory(File d){}
-        public void beforeSwitch()throws IOException {if(fail)throw new IOException("injected interruption");}
+        public void beforeSwitch()throws IOException {
+            if(terminate)Runtime.getRuntime().halt(73);
+            if(fail)throw new IOException("injected interruption");
+        }
         int sqlite(File d, int value)throws Exception {
             Process proc=new ProcessBuilder("python3","tests/fixture_db.py",d.getPath(),String.valueOf(value)).start();
             String result=new String(proc.getInputStream().readAllBytes()).trim();
@@ -46,6 +49,12 @@ public final class ProfileTest {
         return out.toByteArray();
     }
     public static void main(String[] args)throws Exception {
+        if(args.length==2&&"interrupt-restore".equals(args[0])){
+            Host child=new Host();
+            child.terminate=true;
+            new ProfileStore(new File(args[1]),child).restore();
+            throw new AssertionError("Activation hook was skipped");
+        }
         File home=Files.createTempDirectory("e4-profile").toFile();Host host=new Host();
         try {
             ProfileStore s=new ProfileStore(home,host);equal(s.checkpoint(),-1);
@@ -53,7 +62,17 @@ public final class ProfileTest {
             s.restore();equal(s.checkpoint(),0);s.rollback();equal(s.checkpoint(),1);
             host.full=true;refused(s::backup);refused(s::restore);host.full=false;
             host.fail=true;refused(s::restore);host.fail=false;
+            // Terminate a separate JVM after fsync of the next pointer, before rename.
+            // No finally blocks get to clean up the child's staging files.
+            Process interrupted=new ProcessBuilder(
+                    new File(System.getProperty("java.home"),"bin/java").getPath(),
+                    "-cp",System.getProperty("java.class.path"),ProfileTest.class.getName(),
+                    "interrupt-restore",home.getAbsolutePath()).inheritIO().start();
+            equal(interrupted.waitFor(),73);
+            if(Objects.requireNonNull(home.listFiles(f->f.getName().startsWith(".stage-"))).length==0)
+                throw new AssertionError("No evidence of interrupted switch");
             ProfileStore restarted=new ProfileStore(home,host);equal(restarted.checkpoint(),1);
+            equal(Objects.requireNonNull(home.listFiles(f->f.getName().startsWith(".stage-"))).length,0);
             ByteArrayOutputStream stream=new ByteArrayOutputStream();
             restarted.exportTo(stream);byte[] clean=stream.toByteArray();
             for(byte[] bad:new byte[][]{Arrays.copyOf(clean,clean.length/2),mixed(home,host,true,false),
@@ -64,7 +83,7 @@ public final class ProfileTest {
             restarted.importFrom(new ByteArrayInputStream(clean));equal(restarted.checkpoint(),0);
             for(int i=0;i<8;i++)restarted.backup();
             equal(Objects.requireNonNull(new File(home,"snapshots").list()).length,7);
-            System.out.println("Profile transactions passed: WAL, upgrade, rollback, interrupted switch, low space, corruption, mismatched pair, traversal, retention and import");
+            System.out.println("Profile transactions passed: WAL, upgrade, rollback, interrupted switch, process death, low space, corruption, mismatched pair, traversal, retention and import");
         }finally{ProfileStore.remove(home);}
     }
 }

@@ -70,7 +70,7 @@ public final class Session extends Service {
         if(e instanceof SecurityException)return "Access denied. Reselect the file.";
         if(e instanceof IOException){
             String msg=e.getMessage();
-            if(msg!=null&&msg.matches("(?:Probe exit -?[0-9]+|Probe timeout|Missing ARM64 launcher|Checksum mismatch|Insufficient space|HTTP [0-9]+|Unexpected ELF architecture|Package missing|Package version mismatch|Backup checksum mismatch|Invalid snapshot|Not a foundation profile|Mismatched save pair|Missing backup contents|Unexpected backup entry|Incomplete runtime|Probe log limit)"))
+            if(msg!=null&&msg.matches("(?:Probe exit -?[0-9]+|Probe timeout|Missing ARM64 launcher|Checksum mismatch|Insufficient space|Insufficient staging space|HTTP [0-9]+|Unexpected ELF architecture|Package missing|Package version mismatch|Backup checksum mismatch|Invalid snapshot|Not a foundation profile|Mismatched save pair|Missing backup contents|Unexpected backup entry|Incomplete runtime|Probe log limit)"))
                 return msg;
         }
         return "Operation failed. Check storage and the selected package.";
@@ -103,7 +103,15 @@ public final class Session extends Service {
                     result="Package verified and installed";break;
                 case "probe-server":case "probe-windows":
                     p.edit().remove(rt.id+"Passed").apply();
-                    rt.probe(this,reporter);
+                    if(rt==RuntimePack.WINDOWS)p.edit().remove("display").apply();
+                    try{rt.probe(this,reporter);}
+                    finally{
+                        if(rt==RuntimePack.WINDOWS){
+                            String adapter=rt.adapter(this);
+                            record("DXVK adapter · "+adapter);
+                            p.edit().putString("adapter",adapter).apply();
+                        }
+                    }
                     p.edit().putString(rt.id+"Passed",rt.hash).apply();
                     result=rt==RuntimePack.SERVER?"Server tools passed":"Windows render test completed";break;
                 case "report":
@@ -162,7 +170,10 @@ public final class Session extends Service {
             json.put(pack.id,new JSONObject().put("tag",pack.tag).put("installed",pack.installed(this))
                 .put("probePassed",pack.hash.equals(p.getString(pack.id+"Passed",""))));
         }
-        json.put("display",p.getString("display","untested"));
+        json.put("display",p.getString("display","untested"))
+            .put("dxvkAdapter",p.getString("adapter","untested"))
+            .put("packagedRenderer","DXVK 2.7.1 / Turnip 25.2.8")
+            .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported");
         try(ZipOutputStream zip=new ZipOutputStream(output(uri))){
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             zip.putNextEntry(new ZipEntry("stages.txt"));zip.write(p.getString("history","").getBytes(StandardCharsets.UTF_8));zip.closeEntry();

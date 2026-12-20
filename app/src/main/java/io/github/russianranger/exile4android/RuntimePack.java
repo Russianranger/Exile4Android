@@ -161,6 +161,25 @@ final class RuntimePack {
     }
     private static final Set<String> MARKERS=new HashSet<>(Arrays.asList(
         "ARM64","BUILDS","MISSING_CLIENT_REJECTED","NODE","SQLITE","SERVER_OK","DISPLAY","X64","D3D11","NO_KGSL","PAD","ADRENO","WINDOWS_OK"));
+    // Only expose recognized device model and driver tokens from this probe's DXVK logs.
+    String adapter(Context ctx){
+        File[] logs=work(ctx).listFiles(f->f.getName().matches("probe_(d3d11|dxgi)[.]log"));
+        if(logs==null)return "unreported";
+        java.util.regex.Pattern known=java.util.regex.Pattern.compile(
+            "(?i)\\b(?:Adreno(?: ?[(]TM[)])? ?[0-9]{3,4}|FD[0-9]{3,4}|Turnip|Mesa [0-9]{1,2}[.][0-9]{1,2}[.][0-9]{1,2})\\b");
+        Set<String> names=new TreeSet<>();
+        for(File log:logs){
+            if(log.length()>2*1024*1024||Files.isSymbolicLink(log.toPath()))continue;
+            try(BufferedReader src=new BufferedReader(new InputStreamReader(new FileInputStream(log),StandardCharsets.UTF_8))){
+                String line;
+                while(names.size()<6&&(line=src.readLine())!=null){
+                    java.util.regex.Matcher m=known.matcher(line);
+                    while(names.size()<6&&m.find())names.add(m.group());
+                }
+            }catch(IOException ignored){}
+        }
+        return names.isEmpty()?"unreported":String.join(" / ",names);
+    }
     void probe(Context ctx,Events events)throws Exception {
         File dir=current(ctx), work=work(ctx);
         ProfileStore.remove(work);ProfileStore.mkdir(work);
@@ -181,7 +200,7 @@ final class RuntimePack {
         events.status("Starting "+id+" test");
         Process p=pb.start();
         long limit=android.os.SystemClock.elapsedRealtime()+(this==SERVER?120000:420000);
-        String previous="";boolean passed=false;
+        boolean passed=false;
         try(RandomAccessFile source=new RandomAccessFile(log,"r")){
             boolean stopped=false;
             while(true){
@@ -191,7 +210,7 @@ final class RuntimePack {
                 String line;
                 while((line=source.readLine())!=null){
                     if(!line.startsWith("E4A:")||!MARKERS.contains(line.substring(4)))continue;
-                    previous=line.substring(4);events.status(previous);
+                    String previous=line.substring(4);events.status(previous);
                     if(previous.equals(this==SERVER?"SERVER_OK":"WINDOWS_OK"))passed=true;
                 }
                 if(stopped)break;
