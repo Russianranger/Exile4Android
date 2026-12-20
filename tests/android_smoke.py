@@ -32,8 +32,11 @@ def find(text):
                 if t.attrib.get("text","").casefold()==text.casefold():
                     x,y,r,b=map(int,re.findall(r"\d+",t.attrib["bounds"]))
                     return str((x+r)//2),str((y+b)//2)
-        except (ET.ParseError,subprocess.CalledProcessError):
+        except ET.ParseError:
             pass
+        except subprocess.CalledProcessError as err:
+            if subprocess.run(["adb","get-state"],capture_output=True).returncode:
+                raise RuntimeError("Emulator disconnected while looking for "+text) from err
         time.sleep(.4)
     raise RuntimeError("UI did not expose "+text)
 
@@ -53,13 +56,10 @@ def install(flavor):
     find("Open setup")
 
 try:
-    if signed:
-        adb("shell","wm","size","1080x1920")
-    else:
-        adb("shell","wm","size","1920x1080")
+    adb("shell","wm","size","1080x1920")
     adb("shell","wm","density","390")
     adb("shell","settings","put","system","accelerometer_rotation","0")
-    adb("shell","settings","put","system","user_rotation","1" if signed else "0")
+    adb("shell","settings","put","system","user_rotation","1")
     adb("shell","wm","dismiss-keyguard")
     adb("shell","input","keyevent","KEYCODE_HOME")
     time.sleep(7)
@@ -106,6 +106,9 @@ try:
             print("Verified exported diagnostic archive, recorded version, stages, checkpoint and privacy checks.")
 
 finally:
-    save("last")
-    (out/"crash.txt").write_bytes(adb("logcat","-b","crash","-d","-t","100"))
-    (out/"launch.txt").write_bytes(adb("logcat","-d","-t","1000","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","WindowManager:W","*:S"))
+    if subprocess.run(["adb","get-state"],capture_output=True).returncode:
+        (out/"disconnected.txt").write_text("ADB lost the hosted emulator during the UI test.")
+    else:
+        save("last")
+        (out/"crash.txt").write_bytes(adb("logcat","-b","crash","-d","-t","100"))
+        (out/"launch.txt").write_bytes(adb("logcat","-d","-t","1000","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","WindowManager:W","*:S"))

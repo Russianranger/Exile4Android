@@ -79,7 +79,8 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
-          target: google_apis
+          # Pin the host emulator separately from the API 33 guest.
+          emulator-build: 12414864
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
