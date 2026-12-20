@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "ARM64 build failed on line $LINENO" >&2' ERR
 test "$(uname -m)" = aarch64
 repo=$PWD
 work=$RUNNER_TEMP/e4-server
@@ -15,7 +16,11 @@ chmod +x "$work/pwsh/pwsh"
 export PATH="$work/pwsh:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1
 export E4_NODE=$(realpath "$(command -v node)")
 test "$(node -p 'process.version+process.arch')" = v24.19.0arm64
-test -f "$(dirname "$E4_NODE")/../LICENSE"
+export E4_NODE_LICENSE="$work/node-LICENSE"
+curl --retry 3 -fsSL https://raw.githubusercontent.com/nodejs/node/v24.19.0/LICENSE -o "$E4_NODE_LICENSE"
+test "$(git hash-object "$E4_NODE_LICENSE")" = "2842efa1288eef1de3a6778b5dd3519bc903308d"
+echo '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' >global.json
+dotnet --info
 test "$(dotnet --version)" = 10.0.405
 test "$(dotnet --info | grep -c 'linux-arm64')" -ge 1
 # Only adapt the release packaging in the isolated checkout.
@@ -26,7 +31,7 @@ s=p.read_text()
 a=s.index("    $unpacked = Join-Path")
 b=s.index("\n}\nelse {",a)
 s=s[:a]+"""    Copy-Into $env:E4_NODE 'Tools/node/node'
-    Copy-Into (Join-Path (Split-Path (Split-Path $env:E4_NODE)) 'LICENSE') 'app/licenses/node-LICENSE.txt'"""+s[b:]
+    Copy-Into $env:E4_NODE_LICENSE 'app/licenses/node-LICENSE.txt'"""+s[b:]
 s=s.replace("'linux-x64'", "'linux-arm64'")
 p.write_text(s)
 PY
