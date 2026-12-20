@@ -1,0 +1,86 @@
+name: Android foundation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradle*'
+      - '*.gradle'
+      - 'native/**'
+      - 'tools/build_native.sh'
+      - 'tests/android_smoke.py'
+      - '.github/workflows/foundation.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate resources and portable transaction tests
+        run: |
+          python3 -B tools/check_baseline.py
+          bash tests/profile.sh
+          echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+      - name: Use SDK 35 and NDK r27c
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+      - name: Build PRoot and Android frame bridge
+        run: bash tools/build_native.sh
+      - name: Build consecutive ARM64 upgrade candidates
+        run: |
+          ./gradlew --no-daemon :app:assembleFirstRelease :app:assembleUpdateRelease
+          for flavor in first update; do
+            apk=out/Exile4Android-$flavor-unsigned.apk
+            "$ANDROID_HOME/build-tools/35.0.0/zipalign" -P 16 -f 4 app/build/outputs/apk/$flavor/release/*-unsigned.apk "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" > "out/$flavor.txt"
+            grep -F "package: name='io.github.russianranger.exile4android'" "out/$flavor.txt"
+            grep -F "native-code: 'arm64-v8a'" "out/$flavor.txt"
+            for f in libproot.so libproot-loader.so libframes.so; do
+              unzip -p "$apk" "lib/arm64-v8a/$f" | cmp - app/src/main/jniLibs/arm64-v8a/"$f"
+            done
+          done
+          (cd out && sha256sum *.apk native-sources.tar.gz | tee SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: foundation-inputs
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build isolated debug variants without ARM libraries
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew --no-daemon :app:assembleFirstDebug :app:assembleUpdateDebug
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: python3 tests/android_smoke.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: emulator-evidence
+          path: smoke/
+          retention-days: 7

@@ -5,7 +5,7 @@ set -euo pipefail
 work=$1
 sed '/^FROM scratch AS renderer/,$d' "$work/renderer/renderer-runtime/Dockerfile" > "$work/ci.Dockerfile"
 cat >> "$work/ci.Dockerfile" <<'DOCKER'
-RUN apt-get update && apt-get install -y --no-install-recommends llvm-15-dev libdrm-dev libzstd-dev libelf-dev
+RUN apt-get update && apt-get install -y --no-install-recommends llvm-15-dev libdrm-dev libzstd-dev libelf-dev libxrandr-dev libxext-dev libxfixes-dev
 RUN PATH=/usr/lib/llvm-15/bin:$PATH LLVM_CONFIG=/usr/bin/llvm-config-15 meson setup /swbuild /src/mesa-25.2.8 \
     --buildtype=release --wrap-mode=nofallback -Db_ndebug=true -Dplatforms=x11 \
     -Dvulkan-drivers=swrast -Dgallium-drivers=llvmpipe -Dllvm=enabled -Dshared-llvm=enabled \

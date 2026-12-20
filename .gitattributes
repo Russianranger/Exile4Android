@@ -3,3 +3,5 @@
 resources/** -text linguist-vendored
 resources/sources.lock.json text eol=lf -linguist-vendored
 resources/README.md text eol=lf -linguist-vendored
+gradlew.bat -text
+gradle/wrapper/gradle-wrapper.jar binary

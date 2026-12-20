@@ -69,3 +69,4 @@ __pycache__/
 *.csr
 *[Kk]eystore*.b64
 *.p8
+app/src/main/jniLibs/
