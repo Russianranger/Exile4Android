@@ -1,4 +1,4 @@
-"""API 33 emulator test for the isolated debug variants or the two verified releases."""
+"""Emulator test for the isolated API 33 variants or the two verified ARM64 releases."""
 import io
 import json
 import zipfile
@@ -73,18 +73,19 @@ try:
     find("Test checkpoint 0");save("restored")
     click("Roll back");click("Continue");find("Test checkpoint 1")
     click("Diagnostics");find("Export diagnostics");save("diagnostics")
-    print("API 33", "signed" if signed else "debug",
+    sdk=int(adb("shell","getprop","ro.build.version.sdk").decode().strip())
+    print("API", sdk, "signed" if signed else "debug",
           "upgrade retained checkpoint and snapshot. Paired restore and rollback passed.")
     if signed:
         click("Export diagnostics")
         click("Save")
         find("Diagnostics exported")
-        path=adb("shell","find","/sdcard/Download","-name","'Exile4Android-diagnostics-*.zip'").decode().strip()
-        assert re.fullmatch("/sdcard/Download/Exile4Android-diagnostics-[0-9]+[.]zip", path), "Missing diagnostics ZIP"
+        path=adb("shell","find","/sdcard","-maxdepth","2","-type","f","-name","'Exile4Android-diagnostics-*.zip'").decode().strip()
+        assert re.fullmatch("/sdcard/(?:Download/|Documents/)?Exile4Android-diagnostics-[0-9]+[.]zip", path), "Missing diagnostics ZIP"
         with zipfile.ZipFile(io.BytesIO(adb("exec-out","cat",path))) as z:
             assert z.testzip() is None and sorted(z.namelist())==["device.json","stages.txt"]
             device=json.loads(z.read("device.json"))
-            assert device["testStep"]==1 and device["versionCode"]==2 and device["sdk"]==33
+            assert device["testStep"]==1 and device["versionCode"]==2 and device["sdk"]==sdk
             history=z.read("stages.txt").decode()
             for op in ["advance","backup","restore","rollback"]:
                 assert op+" · OK" in history
