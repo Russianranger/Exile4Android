@@ -10,7 +10,7 @@ Use the same identity for every Exile4Android preview and production update inte
 | Certificate expiration | 2076-12-19T11:59:32Z |
 | SHA-256 of DER certificate | `EF:3F:1A:B3:16:ED:FA:F4:2F:59:EC:C9:43:12:B7:02:ED:9D:28:05:9E:55:5B:04:0C:1F:4E:70:70:E2:8D:47` |
 
-The [public certificate](../signing/release-cert.pem) and [machine-readable pin](../signing/release.json) can be shared. Neither can sign an APK. No private key or password is stored in Git or provisioned in GitHub Actions at this baseline.
+The [public certificate](../signing/release-cert.pem) and [machine-readable pin](../signing/release.json) can be shared. Neither can sign an APK. No private key or password is stored in Git or provisioned in GitHub Actions.
 
 ## Recovery drill
 
@@ -30,9 +30,9 @@ python3 -B tools/sign_release.py \
 
 The tool checks the certificate exported from the store against the public pin, then asks the private key to sign a certificate request. It never generates a key. If the certificate differs, stop and verify the archive against a previously trusted fingerprint. Do not change the pin to silence a failure.
 
-## Sign an APK once M1 produces one
+## Sign an APK locally
 
-Build an unsigned release APK from reviewed sources. Check the application ID, increasing versionCode, release flags and package contents first. On Linux, select an installed Android SDK Build Tools directory that contains `aapt2`, `zipalign` with 16 KB support and `apksigner`. For example, after setting `KEY_DIR` as above:
+Build an unsigned release APK from reviewed sources. Check the application ID, increasing versionCode, release flags and package contents first. On Linux, select an installed Android SDK Build Tools directory that contains `aapt2`, `zipalign` with 16 KB support and `apksigner`. Set `KEY_DIR` as above and choose a new version code for any future update.
 
 ```sh
 set -eu
@@ -43,12 +43,18 @@ python3 -B tools/sign_release.py \
     --keystore "$KEY_DIR/exile4android.p12" \
     --password-file "$KEY_DIR/release.pass" \
     --build-tools "$ANDROID_HOME/build-tools/35.0.0" \
-    --input app/build/outputs/apk/release/app-release-unsigned.apk \
+    --input app/build/outputs/apk/update/release/app-update-release-unsigned.apk \
     --output artifacts/Exile4Android-arm64.apk
 (cd artifacts && sha256sum Exile4Android-arm64.apk > Exile4Android-arm64.apk.sha256)
 ```
 
-Choose a fresh output path on a filesystem supporting hard links. The tool checks package identity and debuggable status, aligns the input, signs a staged copy, checks the signer, version and alignment, then publishes the verified file locally. Verify native ELF alignment separately. Run an in-place upgrade test before publishing. The script’s key preflight and metadata guards were tested at M0. Full Android signing awaits an actual APK and SDK.
+Choose a fresh output path on a filesystem supporting hard links. The tool checks package identity and debuggable status, aligns the input, signs a staged copy, checks the signer, version and alignment, then publishes the verified file locally. Verify native ELF alignment separately. Test an in-place update on a device before marking a preview stable.
+
+## Foundation delivery
+
+Version codes **1** and **2** are assigned. Use **3** or greater for the next release. The [build record](../delivery/foundation.json) contains public APK v2 signature blocks for two exact zipaligned inputs. The private signing operation ran outside GitHub. The [verification workflow](../.github/workflows/publish.yml) checks the build run and commit, reattaches the matching block, verifies the final checksum, then runs the Android SDK's `apksigner`, `zipalign` and `aapt2`. The upgrade job installs both verified releases on an emulator that accepts ARM64, checks recovery and reads the exported diagnostics ZIP. A signature block cannot sign a changed APK. Keep using the original private identity for every update.
+
+The [final publishing check](https://github.com/Russianranger/Exile4Android/blob/6333c952e62eef65601405a3c3a2c08166dc9107/.github/workflows/complete-foundation.yml) matched the successful job evidence across identical app sources. The two one-time publication workflows are preserved under the release tag. The unsigned artifacts in Actions expire. Keep the signed APKs and corresponding source in the release. The build record documents those artifacts and does not promise a byte-for-byte rebuild after the inputs expire.
 
 ## Release hygiene
 

@@ -1,6 +1,6 @@
 # Thor acceptance tests
 
-**Status at baseline** · No device run. All thresholds below are proposed. Test on a disposable profile until the backup and restore checks have passed.
+Start with the [foundation walkthrough](FOUNDATION.md). No physical Thor run has been recorded. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
 
 ## Session record
 

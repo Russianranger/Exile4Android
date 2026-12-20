@@ -2,7 +2,11 @@
 
 An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
 
-**Project baseline · December 20, 2026.** The repository contains the feasibility study, pinned source material, signing tools and offline host tests. There is no playable APK yet. See the [handoff](HANDOFF.md) for the first development task.
+**Foundation preview · December 20, 2026.** The [signed ARM64 test builds](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.1-foundation) exercise setup, runtime checks, a disposable profile and recovery. Start with the [Thor walkthrough](docs/FOUNDATION.md). This preview cannot run Path of Exile. Physical device checks and all gameplay performance targets remain open.
+
+[![Launcher showing both runtime prerequisites on Android 13](docs/screens/home.png)](docs/FOUNDATION.md)
+
+The [Android 13 emulator test](https://github.com/Russianranger/Exile4Android/actions/runs/50627456374) captured this initial screen and the [restored test checkpoint](docs/screens/restored.png) using the isolated debug variants.
 
 | Start here | What it covers |
 | --- | --- |
@@ -26,9 +30,11 @@ Use Python 3.11 or newer and Git. The default checks work offline and need no si
 ```sh
 python3 -B tools/check_baseline.py
 python3 -B -m unittest discover -s tests -v
+# With JDK 17+ installed, also run the Android profile transaction logic
+bash tests/profile.sh
 ```
 
-The checks cover the report, source pins, public signing identity and synthetic SQLite backup cases. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
+The checks cover the report, source pins, public signing identity, runtime archives, APK reconstruction and SQLite recovery cases. See [the engineering handoff](HANDOFF.md) for Android SDK and runtime build instructions. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
 
 ## Scope and distribution
 

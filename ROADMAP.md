@@ -1,6 +1,6 @@
 # Exile4Android roadmap
 
-**December 20, 2026 · M0 complete · M1 next.** These are implementation milestones. Only M0 has evidence in this checkout. Version numbers, timing and performance thresholds below are proposals for testing.
+**December 20, 2026 · M0 complete · Foundation preview for M1–M4.** Use the [test guide](docs/FOUNDATION.md) and [handoff](HANDOFF.md) for the builds, evidence and open checks. The first physical Thor run is pending. M5–M16 are planned.
 
 The first decision is whether the Thor Max can run both workloads locally at native 1080p without losing progress. Prioritize client stability and recovery over extra launcher features. Follow the [handoff](HANDOFF.md) for the starting state and use the [device test plan](docs/DEVICE-TESTS.md) to record results.
 
@@ -14,7 +14,14 @@ The first decision is whether the Thor Max can run both workloads locally at nat
 | **M3 · Windows client runtime** | Independently test Wine ARM64EC and FEX, the private prefix, audio and XInput. Use an original x64 probe, then the D3D11 graphics fixture. Compare hardware-buffer presentation with the existing fallback. | The x64 fixture returns its expected result. Android shows changing hardware-rendered frames with input and sound. Record the actual GPU, driver, frame rate and memory. Repeat twice offline. |
 | **M4 · Save and recovery prototype** | Create a profile store with paired SQLite snapshots, checksums, staged restore and a separate rollback generation. Keep credentials out of diagnostics. | Exercise committed WAL changes, interrupted copy, damaged input, mismatched databases, low disk and process death using disposable profiles. Demonstrate that a failed restore leaves the active profile intact. |
 
-M2, M3 and M4 can proceed independently after the initial shell. A failed graphics probe should trigger investigation before spending time on a full client import.
+### Foundation evidence
+
+- **M1** · The signed ARM64 pair installed in sequence and exported a checked diagnostic bundle on an Android 11 emulator with ARM translation. The separate Android 13 debug test exercised the same profile transition. Repeat the in-place update, settings and export checks on the handheld.
+- **M2** · Linux ARM64 built and tested the pinned server in a network-disabled container and repeated its checks using the published ZIP under PRoot. Repeat on Android and reimport offline with the test profile present.
+- **M3** · An x64 diagnostic ran through Wine and FEX. DXVK produced 24 frames with software Vulkan on the ARM64 runner. The Thor must still prove Turnip rendering, Android presentation, controller input and audible output. A failed graphics probe takes priority over a full client import.
+- **M4** · The disposable database pair survived host fault tests including a killed restore process. Real save acknowledgement, migration and encrypted exports belong to M6 and M10.
+
+The foundation release is a device test. Keep gameplay claims and full-resolution performance targets open until M7 and M8.
 
 ## Phase 2 · Prove the game loop
 

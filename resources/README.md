@@ -1,6 +1,6 @@
 # Source inventory
 
-Each folder below contains byte-for-byte copies of selected upstream files. Their original relative paths are preserved. These references sit outside Android build inputs. They include game-specific assumptions and depend on files in their source projects. Use the exact submodule checkout for a complete build.
+Each folder below contains byte-for-byte copies of selected upstream files. Their original relative paths are preserved. The Android native build copies the pinned TRASC PRoot recipe and patches into a temporary workspace. The Windows build uses selected UO and EVE recipes and notices. They include game-specific assumptions and depend on files in their source projects. Use the exact submodule checkout for a complete build.
 
 | Local snapshot | Pinned source | Reuse focus | Source terms and notices |
 | --- | --- | --- | --- |
