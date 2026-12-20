@@ -11,7 +11,7 @@ import java.util.UUID;
 final class AndroidStorage implements ProfileStore.Storage {
     private static final String[] kinds={"auth","characters"};
     public void syncDirectory(File dir)throws Exception {
-        FileDescriptor fd=Os.open(dir.getPath(),OsConstants.O_RDONLY|OsConstants.O_DIRECTORY,0);
+        FileDescriptor fd=Os.open(dir.getPath(),OsConstants.O_RDONLY,0);
         try{Os.fsync(fd);}finally{Os.close(fd);}
     }
     public void create(File directory,int step)throws Exception {
