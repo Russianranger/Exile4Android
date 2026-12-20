@@ -36,7 +36,8 @@ cp packaging/windows/probe.sh "$work/image/"
 cp resources/uo/{client-runtime/Dockerfile,docs/DXVK-LICENSE} "$work/image/e4/"
 cp resources/eve/THIRD_PARTY_NOTICES.md "$work/image/e4/"
 docker build --pull=false --network=none -t e4-windows -f packaging/windows/Dockerfile "$work/image"
-docker run --rm --network none --init e4-windows /bin/bash /opt/probe.sh ci | tee out/windows-check.txt
+bash packaging/windows/ci-driver.sh "$work"
+docker run --rm --network none --init -v "$work/software:/opt/software:ro" e4-windows /bin/bash /opt/probe.sh ci | tee out/windows-check.txt
 grep -q 'E4A:WINDOWS_OK' out/windows-check.txt
 id=$(docker create e4-windows)
 docker export -o "$work/windows.tar" "$id"

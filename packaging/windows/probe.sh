@@ -23,7 +23,7 @@ if [ "$1" = ci ]; then
     export LIBGL_ALWAYS_SOFTWARE=1
     # Use the same x64 DXVK DLLs on the runner with its software Vulkan ICD.
     export WINEDLLOVERRIDES="d3d11,dxgi=n;$WINEDLLOVERRIDES"
-    export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit)"
+    export VK_ICD_FILENAMES=/opt/software/software.json
     test -s "$VK_ICD_FILENAMES"
     mode=quick
 else
@@ -35,7 +35,7 @@ fi
 echo E4A:D3D11
 timeout 120 "$wine" probe.exe "$mode" || {
     rc=$?
-    if [ "$1" = ci ]; then tail -100 /session/probe_*.log || true; fi
+    if [ "$1" = ci ]; then tail -n 100 /session/probe_*.log || true; fi
     exit "$rc"
 }
 python3 - "$1" <<'PY'
