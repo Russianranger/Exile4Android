@@ -1,0 +1,32 @@
+name: Rehearse installed runtimes
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/installed_pack.py'
+      - 'tests/build-host-proot.sh'
+      - '.github/workflows/rehearsal.yml'
+      - 'app/**/RuntimePack.java'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [server, windows]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the patched PRoot for native Linux
+        run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
+      - name: Unpack the pinned app download and run its device entry point
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          export PROOT_LOADER="$RUNNER_TEMP/proot/src/loader/loader"
+          python3 -B tests/installed_pack.py "$KIND" "$RUNNER_TEMP/proot/src/proot"
