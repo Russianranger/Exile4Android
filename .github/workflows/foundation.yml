@@ -82,9 +82,19 @@ jobs:
           # Pin the host emulator separately from the API 33 guest.
           emulator-build: 12414864
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          # This job measures the Android UI and SQLite transactions. Render in the
+          # guest to isolate it from host graphics crashes. Preserve 1920x1080.
+          emulator-options: -no-window -gpu off -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -memory 3072
           disable-animations: true
-          script: python3 tests/android_smoke.py
+          script: |
+            adb shell getprop ro.build.version.sdk
+            python3 tests/android_smoke.py
+      - name: Collect emulator failure indicators
+        if: failure()
+        run: |
+          mkdir -p smoke
+          (sudo dmesg | grep -Ei 'qemu|killed process|out of memory|emulator.*segfault' | tail -20 || true) > smoke/host.txt
+          cat smoke/host.txt
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
