@@ -25,7 +25,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     packaging {
-        jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libproot*.so'] }
+        jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libproot*.so','**/libframes.so'] }
     }
     lint { abortOnError true; checkReleaseBuilds true }
 }

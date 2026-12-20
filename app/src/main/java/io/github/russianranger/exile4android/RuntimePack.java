@@ -17,8 +17,8 @@ final class RuntimePack {
     interface Events {void status(String msg); void check()throws InterruptedIOException;}
     static final RuntimePack SERVER=new RuntimePack("server","foundation-server-50624279589-1",
             "0fb7964b77a079b74488dda7fb3cb7db3b4e4c2b6ac33cac7ab7b1f0f36c5181",328784187L,1117048053L);
-    static final RuntimePack WINDOWS=new RuntimePack("windows","WINDOWS_RELEASE",
-            "WINDOWS_DIGEST",0L,0L);
+    static final RuntimePack WINDOWS=new RuntimePack("windows","foundation-windows-50625656289-1",
+            "2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c",1029870962L,3672619923L);
     final String id,tag,hash;
     final long bytes,expanded;
     private RuntimePack(String id,String tag,String hash,long bytes,long expanded){
@@ -151,9 +151,10 @@ final class RuntimePack {
             }
             for(String name:new String[]{"proc","dev","sys","tmp","run","root","session","prefix","etc"})ProfileStore.mkdir(safe(stage,name));
             Files.write(safe(stage,"etc/hosts").toPath(),"127.0.0.1 localhost\n::1 localhost\n".getBytes(StandardCharsets.US_ASCII));
+            File canonical=stage.getCanonicalFile();
             for(String[] f:links){
                 events.check();File path=safe(stage,f[1]);
-                if(!path.getParentFile().getCanonicalFile().equals(path.getParentFile()))throw new IOException("Nested link");
+                if(!path.getParentFile().getCanonicalFile().equals(safe(canonical,f[1]).getParentFile()))throw new IOException("Nested link");
                 Os.symlink(f[2],path.getPath());
             }
         }

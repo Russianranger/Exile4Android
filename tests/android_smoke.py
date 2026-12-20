@@ -17,11 +17,13 @@ def save(name):
     (out/(name+".png")).write_bytes(adb("exec-out","screencap","-p"))
 
 def find(text):
-    deadline=time.monotonic()+23
+    deadline=time.monotonic()+40
     while time.monotonic()<deadline:
         try:
             adb("shell","uiautomator","dump","/sdcard/e4.xml")
-            root=ET.fromstring(adb("exec-out","cat","/sdcard/e4.xml"))
+            xml=adb("exec-out","cat","/sdcard/e4.xml")
+            (out/"screen.xml").write_bytes(xml)
+            root=ET.fromstring(xml)
             for t in root.iter("node"):
                 if t.attrib.get("text")==text:
                     x,y,r,b=map(int,re.findall(r"\d+",t.attrib["bounds"]))
@@ -39,12 +41,17 @@ def install(flavor):
     apk=next(Path("app/build/outputs/apk",flavor,"debug").glob("*.apk"))
     result=adb("install","-r","-g",str(apk))
     if b"Success" not in result: raise RuntimeError(result)
-    adb("shell","am","start","-W","-n",id+"/io.github.russianranger.exile4android.Home")
+    print(adb("shell","am","start","-n",id+"/io.github.russianranger.exile4android.Home"))
     find("Open setup")
 
 try:
     adb("shell","wm","size","1080x1920")
     adb("shell","wm","density","390")
+    adb("shell","settings","put","system","accelerometer_rotation","0")
+    adb("shell","settings","put","system","user_rotation","1")
+    adb("shell","wm","dismiss-keyguard")
+    adb("shell","input","keyevent","KEYCODE_HOME")
+    time.sleep(7)
     install("first")
     save("home")
     click("Setup");find("Local server   ·   Setup required");save("setup")
@@ -62,3 +69,4 @@ try:
 finally:
     save("last")
     (out/"crash.txt").write_bytes(adb("logcat","-b","crash","-d","-t","100"))
+    (out/"launch.txt").write_bytes(adb("logcat","-d","-t","1000","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","WindowManager:W","*:S"))

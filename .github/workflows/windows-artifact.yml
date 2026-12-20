@@ -1,0 +1,32 @@
+name: Publish tested Windows package
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-artifact.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Russianranger/Exile4Android'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: '50625656289'
+          name: windows-distribution
+          path: out
+      - name: Publish the exact ARM64-tested package with its sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          echo '2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c  exile-windows-arm64.zip' | sha256sum --check
+          grep -F E4A:WINDOWS_OK windows-check.txt
+          tag=foundation-windows-50625656289-1
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title 'Foundation · Windows ARM64 test package' --notes 'Import exile-windows-arm64.zip from Setup. Built from f5d92e2e91554630a25d36e815b866d54b3b4285 in run 50625656289. The x64 D3D11 test passed with software Vulkan on ARM64. Physical Adreno qualification remains open. No game data included.' ./*
+          fi
