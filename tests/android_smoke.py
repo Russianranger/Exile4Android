@@ -80,8 +80,17 @@ try:
         click("Export diagnostics")
         click("Save")
         find("Diagnostics exported")
-        path=adb("shell","find","/sdcard","-maxdepth","2","-type","f","-name","'Exile4Android-diagnostics-*.zip'").decode().strip()
-        assert re.fullmatch("/sdcard/(?:Download/|Documents/)?Exile4Android-diagnostics-[0-9]+[.]zip", path), "Missing diagnostics ZIP"
+        # /sdcard is a symlink. Search inside its target, then allow only the app's
+        # generated filename on this fresh, disposable emulator.
+        paths=[]
+        for _ in range(10):
+            listing=adb("shell","cd /sdcard && { find . -maxdepth 3 -type f -name 'Exile4Android-diagnostics-*' 2>/dev/null || true; }")
+            paths=[p for p in listing.decode().splitlines()
+                   if re.fullmatch(r"[.]/(?:[A-Za-z0-9_-]+/){0,2}Exile4Android-diagnostics-[0-9]+(?:[.]zip)?",p)]
+            if paths:break
+            time.sleep(.5)
+        assert len(paths)==1, "Expected one exported diagnostics file"
+        path="/sdcard/"+paths[0][2:]
         with zipfile.ZipFile(io.BytesIO(adb("exec-out","cat",path))) as z:
             assert z.testzip() is None and sorted(z.namelist())==["device.json","stages.txt"]
             device=json.loads(z.read("device.json"))

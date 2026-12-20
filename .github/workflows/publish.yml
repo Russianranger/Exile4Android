@@ -75,7 +75,7 @@ jobs:
         with:
           name: verified-apks
           path: verified
-      - name: Enable hardware virtualization on the runner
+      - name: Verify APK downloads and enable hardware virtualization
         run: |
           (cd verified && sha256sum --check *.apk.sha256)
           sudo chown "$USER" /dev/kvm

@@ -78,6 +78,7 @@ jobs:
           api-level: 33
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: python3 tests/android_smoke.py
       - if: always()
