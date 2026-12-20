@@ -1,0 +1,3 @@
+LIBRARY e4input
+EXPORTS
+    XInputGetState=E4GetState
