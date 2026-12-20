@@ -53,10 +53,13 @@ def install(flavor):
     find("Open setup")
 
 try:
-    adb("shell","wm","size","1080x1920")
+    if signed:
+        adb("shell","wm","size","1080x1920")
+    else:
+        adb("shell","wm","size","1920x1080")
     adb("shell","wm","density","390")
     adb("shell","settings","put","system","accelerometer_rotation","0")
-    adb("shell","settings","put","system","user_rotation","1")
+    adb("shell","settings","put","system","user_rotation","1" if signed else "0")
     adb("shell","wm","dismiss-keyguard")
     adb("shell","input","keyevent","KEYCODE_HOME")
     time.sleep(7)
