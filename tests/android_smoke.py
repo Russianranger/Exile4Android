@@ -1,4 +1,7 @@
-"""API 33 emulator test. No ARM64, game or private keys on this runner."""
+"""API 33 emulator test for the isolated debug variants or the two verified releases."""
+import io
+import json
+import zipfile
 import os
 import subprocess
 import time
@@ -6,7 +9,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 import re
 
-id = "io.github.russianranger.exile4android.debug"
+signed = os.environ.get("E4_SIGNED") == "1"
+id = "io.github.russianranger.exile4android" + ("" if signed else ".debug")
 out = Path("smoke")
 out.mkdir(exist_ok=True)
 
@@ -38,7 +42,11 @@ def click(name):
     time.sleep(.7)
 
 def install(flavor):
-    apk=next(Path("app/build/outputs/apk",flavor,"debug").glob("*.apk"))
+    if signed:
+        version="0.1.0" if flavor=="first" else "0.1.1"
+        apk=Path("verified",f"Exile4Android-{version}-arm64.apk")
+    else:
+        apk=next(Path("app/build/outputs/apk",flavor,"debug").glob("*.apk"))
     result=adb("install","-r","-g",str(apk))
     if b"Success" not in result: raise RuntimeError(result)
     print(adb("shell","am","start","-n",id+"/io.github.russianranger.exile4android.Home"))
@@ -65,7 +73,25 @@ try:
     find("Test checkpoint 0");save("restored")
     click("Roll back");click("Continue");find("Test checkpoint 1")
     click("Diagnostics");find("Export diagnostics");save("diagnostics")
-    print("API 33 debug upgrade retained checkpoint and snapshot. Paired restore and rollback passed.")
+    print("API 33", "signed" if signed else "debug",
+          "upgrade retained checkpoint and snapshot. Paired restore and rollback passed.")
+    if signed:
+        click("Export diagnostics")
+        click("Save")
+        find("Diagnostics exported")
+        path=adb("shell","find","/sdcard/Download","-name","'Exile4Android-diagnostics-*.zip'").decode().strip()
+        assert re.fullmatch("/sdcard/Download/Exile4Android-diagnostics-[0-9]+[.]zip", path), "Missing diagnostics ZIP"
+        with zipfile.ZipFile(io.BytesIO(adb("exec-out","cat",path))) as z:
+            assert z.testzip() is None and sorted(z.namelist())==["device.json","stages.txt"]
+            device=json.loads(z.read("device.json"))
+            assert device["testStep"]==1 and device["versionCode"]==2 and device["sdk"]==33
+            history=z.read("stages.txt").decode()
+            for op in ["advance","backup","restore","rollback"]:
+                assert op+" · OK" in history
+            for marker in ["/data/","/storage/","auth.db","characters.db","content://"]:
+                assert marker not in history
+            print("Verified exported diagnostic archive, recorded version, stages, checkpoint and privacy checks.")
+
 finally:
     save("last")
     (out/"crash.txt").write_bytes(adb("logcat","-b","crash","-d","-t","100"))
