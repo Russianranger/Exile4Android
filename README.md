@@ -1,0 +1,35 @@
+# Exile4Android
+
+An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
+
+**Project baseline · December 20, 2026.** The repository contains the feasibility study, pinned source material, signing tools and offline host tests. There is no playable APK yet. See the [handoff](HANDOFF.md) for the first development task.
+
+| Start here | What it covers |
+| --- | --- |
+| [Feasibility report](docs/LocalExile-Thor-Feasibility.pdf) | Original three-page assessment, device evidence and limitations |
+| [Roadmap](ROADMAP.md) | Milestones, dependencies and acceptance tests through stable releases |
+| [Handoff](HANDOFF.md) | Current state, known blockers and next implementation steps |
+| [Source inventory](resources/README.md) | Six exact upstream revisions, selected code, licenses and runtime checksums |
+| [Release signing](docs/SIGNING.md) | Permanent certificate, local verification, signing and recovery |
+| [Thor test plan](docs/DEVICE-TESTS.md) | Offline launch, frame delivery, shutdown and recovery tests |
+
+## Intended experience
+
+Import a compatible client once, create a local account and choose a backup folder. After setup, **Play** should start Patch, Gateway and Auth on loopback, open the game on the top screen and return to the launcher after a confirmed save. No PC, streaming, external launcher or network connection should be required during play. A lower-screen panel is optional.
+
+The first performance target is a stable **30 FPS at 1920 × 1080** during the campaign. Dense endgame maps and 60 FPS need separate device measurements. The intended client builds are 3.29.3c (327984 or 328126) and 3.29.3d (328228). The [pinned upstream allowlist](resources/localexile/src/GameServer.Core/Protocol/ClientBuilds.cs) defines the exact files.
+
+## Verify the checkout
+
+Use Python 3.11 or newer and Git. The default checks work offline and need no signing secrets, game files, Android SDK or submodule downloads.
+
+```sh
+python3 -B tools/check_baseline.py
+python3 -B -m unittest discover -s tests -v
+```
+
+The checks cover the report, source pins, public signing identity and synthetic SQLite backup cases. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
+
+## Scope and distribution
+
+Exile4Android is independent of Grinding Gear Games. No retail client, extracted game data, login credentials, player database or private signing key is included. The linked projects retain their own terms. LocalExile modifies a copy of the client. Review [section 7 of the game terms](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) and obtain the applicable permission before client modification. Synthetic runtime and save tests can run independently.

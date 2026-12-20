@@ -41,7 +41,8 @@ instance-secret.bin
 *.credentials
 *.zip
 *.7z
-*.tar*
+*.tar
+*.tar.*
 *.tgz
 
 # Android and development outputs
@@ -60,3 +61,11 @@ artifacts/
 __pycache__/
 *.py[cod]
 .DS_Store
+*.passphrase
+*.pass.txt
+*.jceks
+*.kdbx
+*.der
+*.csr
+*[Kk]eystore*.b64
+*.p8

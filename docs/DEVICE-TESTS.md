@@ -1,0 +1,40 @@
+# Thor acceptance tests
+
+**Status at baseline** · No device run. All thresholds below are proposed. Test on a disposable profile until the backup and restore checks have passed.
+
+## Session record
+
+Capture the APK versionCode, signing fingerprint, app and LocalExile revisions, runtime hashes, client build, save schema, Android version, SoC, RAM, renderer, driver, FEX version, fan mode, display refresh, starting temperature and battery. Redact credentials, names, personal paths and database contents before sharing logs.
+
+Keep the initial comparison at **1920 × 1080, 60 Hz, 30 FPS cap**. Disable dynamic resolution for the comparison and verify actual render size. Keep all other video settings, character, route, skill loadout and fan profile fixed. Record first-use shader warmup separately.
+
+| Check | Exercise | Proposed pass condition |
+| --- | --- | --- |
+| Update | Install two previews with increasing versionCode and a seeded profile. | Android accepts the second as an update. The profile and settings survive. |
+| Runtime | Install the ARM64 package, restart, run a translated x64 fixture and present changing pixels. | The expected result, active GPU, on-screen frames, sound and controller input are recorded. |
+| Import | Check known standalone and Steam builds, an unsupported version and mismatched files. Cancel a copy midstream. | Only a matching complete copy becomes active. The original is unchanged. A retry resumes safely. |
+| Offline start | Enable airplane mode, disable Wi-Fi and perform five complete launches, including a reboot. | Five successes with no helper app or download. Record separate times to services ready, login, first input and first zone. |
+| Campaign | Create a character, enter Twilight Strand, defeat Hillock, speak to a town NPC, stash a known item and activate a waypoint. Continue on the Coast. | All actions work by controller. Record audio, touch fallback, lag and loading issues. |
+| Sustained play | Play for 30 minutes after startup. Repeat the route on DX11/DXVK and Vulkan where supported. | No crash, forced process death or uncontrolled memory growth. Aim for at least 95% of unique gameplay frames displayed within 35 ms. |
+| Heavy combat | Repeat an endgame route with dense packs and a high-effect skill. Test 60 FPS separately. | Report each workload on its own. Do not extrapolate from menus, town or campaign averages. |
+| Lifecycle | Switch apps, close the lid, sleep, wake and reconnect controls. End the client unexpectedly. | No duplicate server stack. Return to play or recover to the launcher with the correct last save time. |
+| Recovery | Follow the sequence below, then verify a fresh profile restored from external storage. | Character, stash, items and progress match the committed checkpoint without duplication. |
+
+## Frame measurements
+
+Log client frame times, unique frames actually presented by Android and server simulation timings independently. Report median, 95th and 99th percentile times, longest hitch and count of frames over 50 and 100 ms. Count repeated display refreshes separately. Label loading screens and report their durations. Record peak memory by process, thermal state, clock changes and battery drain. Compare the first and last five minutes. Retain timings when a test fails.
+
+## Recovery sequence
+
+1. Record a character level, a waypoint, a quest and a uniquely identifiable stash item. Confirm an acknowledged checkpoint.
+2. Perform **Save & Exit**, reopen and check that the item appears exactly once. Verify both SQLite files and their backup manifest.
+3. Force-stop during a subsequent change. Distinguish the last confirmed save from the change in flight. Confirm the last committed state survives.
+4. Simulate insufficient space and an unavailable SD card. A failed external export must leave the local save and previous verified backups intact.
+5. Try a truncated archive, a database from another snapshot, an unsupported schema, an invalid path and an incorrect recovery password. The active generation must remain intact.
+6. Interrupt a restore between staging and activation. Reopen and verify that the profile has a complete matching database pair.
+7. Restore the encrypted export on a fresh test installation using a portable recovery credential. Verify all recorded data without access to the old Android Keystore.
+8. Report live instances separately. An expired map, its portals and ground drops are outside the current persistent save model.
+
+## Results to attach to a milestone
+
+Record the date, conditions, exact steps, pass or fail for each applicable check, redacted diagnostic archive reference, open issues and next controlled comparison. Mark skipped checks as untested. Keep real saves and reusable credentials private.

@@ -1,0 +1,10 @@
+{
+  "applicationId": "io.github.russianranger.exile4android",
+  "alias": "exile4android",
+  "keystoreType": "PKCS12",
+  "publicCertificate": "release-cert.pem",
+  "certificateSha256": "ef3f1ab316edfaf42f59ecc94312b702ed9d28059e555b040c1f4e7070e28d47",
+  "keyAlgorithm": "RSA",
+  "keyBits": 4096,
+  "expiresUtc": "2076-12-19T11:59:32Z"
+}

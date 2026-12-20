@@ -1,0 +1,52 @@
+# Exile4Android roadmap
+
+**December 20, 2026 · M0 complete · M1 next.** These are implementation milestones. Only M0 has evidence in this checkout. Version numbers, timing and performance thresholds below are proposals for testing.
+
+The first decision is whether the Thor Max can run both workloads locally at native 1080p without losing progress. Prioritize client stability and recovery over extra launcher features. Follow the [handoff](HANDOFF.md) for the starting state and use the [device test plan](docs/DEVICE-TESTS.md) to record results.
+
+## Phase 1 · Prove the components
+
+| Milestone | Work | Evidence required to advance |
+| --- | --- | --- |
+| **M0 · Repository baseline** | Pin the six upstream revisions. Preserve the initial assessment, selected source files and signing identity. | Offline source verification, synthetic backup tests and a successful private key recovery drill. **Complete.** |
+| **M1 · Android shell and updates** | Establish the ARM64 Gradle project, Android 13 target device profile, versioning, logs, import picker and foreground session ownership. Show an honest setup state before a runtime exists. | Build two consecutive signed test APKs with the pinned identity. Install the second over the first on the Thor. Keep a test profile and its settings. Export a redacted diagnostic bundle. |
+| **M2 · ARM64 server package** | Build .NET 10, ASP.NET runtime dependencies, SQLite, Node extraction tools, Patch, Gateway, Auth and modules for Linux ARM64. Pin the build image and dependencies. Isolate replaceable runtime files from player data. | Verify CPU architecture, tool startup and SQLite writes on the Thor. Exercise the real launcher’s build list and fail cleanly when a client is missing. Demonstrate an offline runtime reinstall without wiping a profile. |
+| **M3 · Windows client runtime** | Independently test Wine ARM64EC and FEX, the private prefix, audio and XInput. Use an original x64 probe, then the D3D11 graphics fixture. Compare hardware-buffer presentation with the existing fallback. | The x64 fixture returns its expected result. Android shows changing hardware-rendered frames with input and sound. Record the actual GPU, driver, frame rate and memory. Repeat twice offline. |
+| **M4 · Save and recovery prototype** | Create a profile store with paired SQLite snapshots, checksums, staged restore and a separate rollback generation. Keep credentials out of diagnostics. | Exercise committed WAL changes, interrupted copy, damaged input, mismatched databases, low disk and process death using disposable profiles. Demonstrate that a failed restore leaves the active profile intact. |
+
+M2, M3 and M4 can proceed independently after the initial shell. A failed graphics probe should trigger investigation before spending time on a full client import.
+
+## Phase 2 · Prove the game loop
+
+| Milestone | Work | Evidence required to advance |
+| --- | --- | --- |
+| **M5 · Guided client import** | Support authorized standalone and Steam layouts. Validate executable and bundle identity, estimate free space, resume copies, preserve the original and reuse extraction stamps. Create an isolated local account. | Reject mixed versions before activating a copy. Interrupt and resume a large import. Reopen a prepared profile offline without repeating extraction. Record storage and setup timings. |
+| **M6 · Local server session** | Start the three services on loopback with explicit readiness and bounded timeouts. Adapt Android-incompatible listener discovery. Implement confirmed flush, shutdown and failure recovery. | Perform real setup with allowed client data. Confirm all local services are responsive. Inject a port conflict and a failed save. Identify the failed stage, retain unsaved state for retry and leave no orphan processes after success. |
+| **M7 · Embedded game** | Integrate the local client runner, game surface, focus, keyboard, XInput, audio, controller-only character selection and return to the launcher. | Reach the Strand, defeat Hillock, enter Lioneye’s Watch, talk to an NPC, stash an item and cross into the Coast. Save, restart offline, verify progress and restore a previous snapshot. |
+| **M8 · Thor feasibility decision** | Test the full stack at 1920 × 1080, 60 Hz and a 30 FPS cap. Compare Vulkan and DX11 through DXVK where supported. Separate server latency from client rendering and Android presentation. | Five offline starts and a 30-minute campaign session with no crash or lost committed progress. Target at least 95% of displayed gameplay frames within 35 ms. Publish measured results and unresolved failures. |
+
+**Decision after M8.** If gameplay is unstable, reproduce the failing scene and fix the failed component first. If client rendering is limiting, compare drivers and shader behavior. If the app displays fewer frames than the client produces, profile frame copies and synchronization. If the server falls behind, profile its ticks and allocations. Preserve native resolution. Report sustained results below target honestly and defer optional features until the result is understood.
+
+## Phase 3 · Make the launcher dependable
+
+| Milestone | Work | Evidence required to advance |
+| --- | --- | --- |
+| **M9 · Daily use** | One Play action, resumable first setup, visible stage progress, context help, actionable error messages, Android Back, lid sleep and wake, controller reconnect, Save & Exit. | Complete setup and a repeat session using only the handheld. Confirm wake, background recovery and a clean return after a client crash. Report cold and repeat startup times. |
+| **M10 · Backup and disaster recovery** | Tune checkpoint frequency against frame times. Keep seven verified exit snapshots, independent pre-update backups, encrypted exports to a user-selected folder and optional offline runtime recovery. | Recover to a fresh install using an exported profile, its portable recovery credential and a matching client. Check character, stash, quests, filters, settings and bindings. Test unavailable SD card, interrupted export and wrong password. |
+| **M11 · Performance and content coverage** | Profile long sessions, thermal throttling, shader compilation, repeated zones, boss encounters, large packs, endgame maps and delayed saves. Test 60 FPS separately. | Repeat the campaign test after heat soak. Publish per-scene frame times, server spikes, memory and battery use. Document the tested content range and any rollback, desync or unsupported situations. |
+| **M12 · Updates and offline repair** | Stage new server, runtime and launcher revisions. Validate compatibility, snapshot saves before migrations, allow cancellation and retain prior versions. Cache pinned inputs and document local repair. | Simulate a failed migration, invalid archive and interrupted upgrade. Restore the previous runtime with its matching databases. Verify no connection is needed for normal play or archive-based repair. |
+
+## Phase 4 · Qualify and maintain
+
+| Milestone | Work | Evidence required to advance |
+| --- | --- | --- |
+| **M13 · Optional second screen** | Add a low-refresh status view with save time, temperatures when available, diagnostics and Save & Exit. Keep a single-screen fallback. | Toggle it during a session, sleep and wake, and disconnect a display. Compare frame times and power with it disabled. |
+| **M14 · Odin 3 and portability** | Validate Android 15, Snapdragon 8 Elite, alternate GPU drivers, native library alignment, screen layouts and profile transfer. | Repeat the core launch, gameplay, backup and upgrade tests on an Odin 3. Keep results separate from Thor claims. |
+| **M15 · Release candidate and 1.0** | Resolve critical defects, review the distribution terms of every shipped component, include corresponding sources where applicable and finish the user guide. | Verify clean install and in-place upgrades, release certificate, checksums, restore drill, offline play and reproducible build inputs. Publish a signed APK only with matching test evidence and known limitations. |
+| **M16 · Ongoing maintenance** | Track LocalExile and runtime updates as reviewed changes. Add regression cases for device failures. Keep compatibility notes, source archives and key recovery current. | Re-run the affected tests on each update and periodically rehearse recovery. Explicitly qualify each new client build. |
+
+M13 and M14 can ship separately. They do not block a qualified single-screen Thor release. Mods, extra leagues and expanded companion tools can be evaluated after the core workflow is stable. An exact suspended map or restoration of ground loot would require additional server work.
+
+## Release records
+
+Every preview should identify its application ID, versionCode, signing fingerprint, source commit, runtime checksums, supported clients, migration behavior and observed device results. Keep untested features separate from verified changes. Publish no retail files, credentials, personal logs, private signing data or player profiles. [Signing procedure](docs/SIGNING.md)

@@ -1,0 +1,334 @@
+{
+  "format": 1,
+  "sources": {
+    "localexile": {
+      "repository": "Russianranger/localexile",
+      "commit": "0d4099c5d8cec65916fdf7f8a4d8ab0b792b0250",
+      "purpose": "Server startup, client validation, JSON events and shutdown",
+      "files": {
+        "Directory.Build.targets": {
+          "gitBlob": "750465f90d6ff945305ec88010216f9db02a69db",
+          "sha256": "3873995e00713d264dff14e9b776fd317702e58ffec08dd85fea86575f20c3d8"
+        },
+        "LICENSE": {
+          "gitBlob": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+        },
+        "THIRD-PARTY-NOTICES.md": {
+          "gitBlob": "677c2331578d91de2d81361026102a970ce07c5c",
+          "sha256": "0f9901a9115959250da124498ead365f267de326afc9412f713b779f892b99b0"
+        },
+        "scripts/release/build-release.ps1": {
+          "gitBlob": "6a861cdb1318d9f755f75af92053d9ef79744124",
+          "sha256": "e1100932a903243feeb878425372a338bd8b96b187151f9cf81e5cc95d8cc40e"
+        },
+        "src/GameServer.Core/Config/ServerConfig.cs": {
+          "gitBlob": "b989348fe62feb61f597bb5c0c8a910541b9112e",
+          "sha256": "73ea6d0357d5fb86d0c50b8bbfd7ecc9fa6936e061a05339ee54e3e094b437e5"
+        },
+        "src/GameServer.Core/Protocol/ClientBuilds.cs": {
+          "gitBlob": "2753b95165fbfb5f701f9ba69edd48b2ea3ba22b",
+          "sha256": "bb27b520c5150e842e1953bfd7e8732a35e4983b774fea5e24db4796a4ddbfc3"
+        },
+        "src/GameServer.Gateway/Connection/GatewayControl.cs": {
+          "gitBlob": "fd34210f8db607d8bd754b74eb1a1e8f27f0c8fe",
+          "sha256": "89783f802529e89e86d27e5dada6b4bcd03e4b308dd97d3db46e950f416b3716"
+        },
+        "src/GameServer.Gateway/Connection/Program.cs": {
+          "gitBlob": "7c718bf7761ef303bf72ab34b8a541d1ed92a520",
+          "sha256": "6456a88e8c57d4f91e5ffbfe40c1cd7b64d508799695e9bce8fb79e22a92d66d"
+        },
+        "src/GameServer.Storage/SaveDatabase.cs": {
+          "gitBlob": "f6b91747a9514ba6cc00117497744bca8deda624",
+          "sha256": "26f9ad1f2a9b61e30e36288b8fa499deb0a13484a162f422e1b0891aa9646bef"
+        },
+        "src/LocalExile/ClientLaunch.cs": {
+          "gitBlob": "0e4fd3193cca9b5557165d7630a5cbfde9a8c86f",
+          "sha256": "d48d134060c42357417955841e3f124e79e8483b26dc754b4deed908ed1cd55d"
+        },
+        "src/LocalExile/Extraction.cs": {
+          "gitBlob": "1f363a73c7b3dc934c5dd99c0341e4a49f453e0d",
+          "sha256": "7015ac725281a9d90979ca6bceb5a328347b36d341390495b2ac0a9e3de699c5"
+        },
+        "src/LocalExile/Options.cs": {
+          "gitBlob": "19893490c6075b983555de12de02c9d4570c3a10",
+          "sha256": "fd828242206f461ab47be0ac910c1a6da8944cd0d190f5c22d4a223774f5113d"
+        },
+        "src/LocalExile/Output.cs": {
+          "gitBlob": "0d35e27d16690105cc4aea5be3c313a00959aff7",
+          "sha256": "417c120d99d1b02ad6b169b655d4efb9d7483a0d6a38f666c1adc7ec9144117f"
+        },
+        "src/LocalExile/Platform.cs": {
+          "gitBlob": "1556d88125a89e4c12af626c90895f4943809ca1",
+          "sha256": "9146615728d25b454ab50f6feac07c5f5527fd4c56bd559153507e14a773113e"
+        },
+        "src/LocalExile/Program.cs": {
+          "gitBlob": "233ab3134d830f53513943ef52acac35936cc0b1",
+          "sha256": "d1c69cd48c6c42f923cf22ac190920fef27f0a675644252bf43087420bfbfa59"
+        },
+        "src/LocalExile/Servers.cs": {
+          "gitBlob": "3cd4c8001314c9b3391a1d968ffc97c3e51f07e0",
+          "sha256": "6825d8d59ef77ca3a3eee568a788ca95a7ab7f567c8cd3df4b75e2f52359f85e"
+        }
+      }
+    },
+    "trasc": {
+      "repository": "Russianranger/trasc-server-android",
+      "commit": "c4d6063f2a587dfed979d4cd7aa0dfd207bcf82b",
+      "purpose": "ARM64 Linux environment, launcher controls and frame measurements",
+      "files": {
+        "THIRD_PARTY_NOTICES.md": {
+          "gitBlob": "c41aabeb30e402ae3635dea23bebfb9f760538ad",
+          "sha256": "3794e1899efdc89934f1a7c5cd397c2fcd7238acc473de4a9e55ec20640e185b"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/ClientFrameStats.java": {
+          "gitBlob": "a5dae42700000799f1263f0dcf1b7d33dcc52a4b",
+          "sha256": "df7a3bd0c747afcbfcfd34b5206c1057b08398920655d9af9e7b8360909c891d"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/LauncherController.java": {
+          "gitBlob": "2d5ee57faa2982be08ea934ccb31649fd199fa2b",
+          "sha256": "611da6081f814d9c3b10502828c90c50674a3ae3f83c790dcec1997e739b1895"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/ProotAcceleration.java": {
+          "gitBlob": "894c429fd1c1f7797e33f00181dcae2320e60a86",
+          "sha256": "7a6a3bd22e3b530c605d13b994e79a8b82184cda09d6dd810d2253e0d44deb21"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/RuntimeManager.java": {
+          "gitBlob": "d82cfe492033471de98f242bd95af1ffbb76dcb7",
+          "sha256": "5ef3d9ec6dd2c99ddd9da0332851db2b76b5a52c0b8d525d049ecc8494fcd4de"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/ServerRuntimeArchive.java": {
+          "gitBlob": "a35f03ba1520bb1c5c7654f7e26ad7ab6bdf9883",
+          "sha256": "30a0503a00f26f82220a4151680f7228196fc4050806062ebe45f7d7ee7a14d9"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/ServerRuntimeIdentity.java": {
+          "gitBlob": "bc5f161c48c2b8b5904b821b65fbde3b10d3d826",
+          "sha256": "062ffe197670310bdb676dfabd9a41600721f7678aea9fb9bd7949f9c6bb6806"
+        },
+        "native/proot-acceleration.patch": {
+          "gitBlob": "f40977a2f393db7741c4fd0057e6930ba7e94ecc",
+          "sha256": "46ab8e6f80260044bccbd831e22a7fc3a376e45ef945772cac790485ab70306f"
+        },
+        "native/proot-sysvipc.patch": {
+          "gitBlob": "ff2d4c725d6b5af7ad9833a058a64c524e5cc307",
+          "sha256": "e8e3cb956bdb8b1bcbdf72a23b67ad86fc33fa51430f3a1ee37e1a053f5f0330"
+        },
+        "scripts/build-proot.sh": {
+          "gitBlob": "72613c869a2c8c19965f2d9ce3514e76dd3b4f43",
+          "sha256": "b1c785eac5624020e1a23b18be264a3e1d42950884469a49058c0fd1f2f2b730"
+        }
+      }
+    },
+    "eve": {
+      "repository": "Russianranger/eve-android-launcher",
+      "commit": "834049fa83c6251b82507ac5c7242d6083f07d8f",
+      "purpose": "Wine ARM64EC and FEX client supervision and a D3D11 probe",
+      "files": {
+        "LICENSE": {
+          "gitBlob": "ce0100f6bdd111989028c101c57bc5a1d576f1b3",
+          "sha256": "bb63fd78f0f195fedf3255ac588c3256c94840c0303871e524c02cc3616e2d51"
+        },
+        "THIRD_PARTY_NOTICES.md": {
+          "gitBlob": "d3274e00d652850ae24eff3072c5cd3f3466b597",
+          "sha256": "33ebb320f1827c7242a3cd8ef24af26ec58ee13ba8f6342f57f79feeca01eff0"
+        },
+        "app/src/main/java/io/github/russianranger/eve/ClientRuntime.java": {
+          "gitBlob": "87b6d4e01bf5f4d52479d2ec2e8c60b93fefe552",
+          "sha256": "d4ee75979791361d83545adbaa418a69f10634c30d116fb5c5ec8dbfb259d55a"
+        },
+        "app/src/main/java/io/github/russianranger/eve/RuntimeService.java": {
+          "gitBlob": "7bc9a57f94b4f58aff40de6d8b2d27a3e59cfeb6",
+          "sha256": "c16b09ed62fbd4b59c6d7f12ce95e934ca83ebd0ada18ec191ca680835541271"
+        },
+        "backend/client_probe.sh": {
+          "gitBlob": "1dcf405e31569070e54c7c8f1f3f7320f01d013c",
+          "sha256": "b453cc493bdc2857a409f24448a8e723956b95a71fb5625e0521cc852b4fc598"
+        },
+        "backend/client_renderer.py": {
+          "gitBlob": "d6878b2ceb09f1210c4026f1e9a15825f91c2087",
+          "sha256": "8bd323a2dc3085b84cdfbf21d909390110bb8b095c5cc20275130bff565c6ac7"
+        },
+        "docs/licenses/mingw-w64-copyright.txt": {
+          "gitBlob": "c63733987e9b9060ccfd667fae73806064cf7d90",
+          "sha256": "af23297b7d17e8e31817a5d58088de6fdafe34705bb5a7d1d330f08711b31314"
+        },
+        "native/eve-renderer-probe.c": {
+          "gitBlob": "982209a5a9abf2a0835647a8cff9bd51b6ac830a",
+          "sha256": "bd4b424cfc33866363f0a2346f506f40d118f8635b17225ca1d7662f80b583e2"
+        },
+        "renderer-runtime/Dockerfile": {
+          "gitBlob": "e1318c87094ae152e2fd90a47d64053ee2981a9f",
+          "sha256": "4dd6c92fcd3f37548db305544a4f93ca1ef964b9e694518069de66188a2f76f1"
+        },
+        "scripts/build-client-renderer.sh": {
+          "gitBlob": "7d875a6147af5cff57d1a4a3206b5110ea95cbaf",
+          "sha256": "cc4eef8506e6392545b4e6f9f26f9bb0145aa92a0906a1e9a7ef4662a3f2b915"
+        },
+        "scripts/package-client-renderer.py": {
+          "gitBlob": "15b34eb1c40725ea663a2be05770fdbba6d3e505",
+          "sha256": "22f75f83cc6a86960c07333df6da478a9b1be784d1123946601aa4cfa1b162f9"
+        }
+      }
+    },
+    "winlator": {
+      "repository": "Russianranger/Winlator-Ludashi",
+      "commit": "81e532147ea7ea9203d10c34e732c04751c6a96b",
+      "purpose": "GPU buffer presentation, controller input and translation settings",
+      "files": {
+        "LICENSE": {
+          "gitBlob": "0a306371e0026afb403d9c210ca61f2b110a24c2",
+          "sha256": "9d2f1c9290f7fb436014410ef9555e93dc0c18e2b1a98c7f92779739136c9368"
+        },
+        "app/src/main/cpp/winlator/gpu_image.c": {
+          "gitBlob": "dff4adcf88c001c1ca23621628d5fae4d131502f",
+          "sha256": "e106561d969cc6171bbf59b50a5b05dc3fa2e55977da36c6a3e389cc8aba325d"
+        },
+        "app/src/main/java/com/winlator/cmod/fexcore/FEXCorePreset.java": {
+          "gitBlob": "a10c1b366a555786c2b359e2d97a510342d049c3",
+          "sha256": "77cff0c157a22811aa9b604f58a230d1270a7b2a0f5473097167e8c6118a42a9"
+        },
+        "app/src/main/java/com/winlator/cmod/inputcontrols/GamepadState.java": {
+          "gitBlob": "ab0e5e97f5969a0c1558275be768455f92d054f5",
+          "sha256": "b959b0074120d3090eca2e6d752cbe2c20d305d696a27954dc74f677d5cbcc2b"
+        },
+        "app/src/main/java/com/winlator/cmod/renderer/GPUImage.java": {
+          "gitBlob": "55726de75798af9014528f68c8f5378de203297a",
+          "sha256": "d08ec3c0ddc8de92be577c306880f53a79c9f6d9e6087f7dad47a2d6fb05f166"
+        },
+        "app/src/main/java/com/winlator/cmod/widget/XServerView.java": {
+          "gitBlob": "8f5c4fb4b66164365123a91c8c2790e2034684aa",
+          "sha256": "47edbf95be86cf9db24ac0d875cd308ab1e39648e32e3067d66a36ccb2268c09"
+        },
+        "app/src/main/java/com/winlator/cmod/winhandler/WinHandler.java": {
+          "gitBlob": "0655acd63f2331bcd448d5057eb3769df07372f9",
+          "sha256": "773a1184e7ebd021505c99103dbf4abbc94e98da29d4c7b271ea632c38c64e98"
+        },
+        "app/src/main/java/com/winlator/cmod/xenvironment/components/GuestProgramLauncherComponent.java": {
+          "gitBlob": "d134807966b771e3f408eb2af54dc0cc15b5545d",
+          "sha256": "88dc9a2aafd3178ea5804a847c29c478f3dc7d7565975fc40b3860026318b8eb"
+        },
+        "app/src/main/java/com/winlator/cmod/xserver/extensions/DRI3Extension.java": {
+          "gitBlob": "d94228d43695a60d466c3ded7d2628ba877a0d86",
+          "sha256": "47a0a9dfbfa483be42c2404dbf90002bcaf17331eff04c6bde17b5d98bed8983"
+        },
+        "app/src/main/java/com/winlator/cmod/xserver/extensions/PresentExtension.java": {
+          "gitBlob": "1e17f1ac4a86dc951ebad9cecbda2be61c0655dd",
+          "sha256": "85166b19fc522b29ec460becfe551c036f3835ada03d1c385955aaaae1f7cbc0"
+        }
+      }
+    },
+    "uo": {
+      "repository": "Russianranger/uo-android-launcher",
+      "commit": "5ea5016f520c248b8750862cb090dd98326e52b9",
+      "purpose": "Session archives, backup listing, shutdown order and Turnip presentation",
+      "files": {
+        "app/src/main/java/io/github/russianranger/trasc/LocalSessionBackups.java": {
+          "gitBlob": "843e9b59eae76e64bb7360fe8db7115e2b0cfac3",
+          "sha256": "8fe92ff09564a3aa5fc2c6c1eae781d3853e2645f5fee3fb90ddaaf44b1f00db"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/SessionArchive.java": {
+          "gitBlob": "519e63769b408fcbc6410df9452924b1c593c806",
+          "sha256": "24077a9f96b1d2d42becd9bacd90c2ae57a58f595edbfe03398f318b6c8f1a89"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/SessionPreferences.java": {
+          "gitBlob": "cef1e9cdb2c81f382bdc2f6193ca71b62923e0b8",
+          "sha256": "27dd3ab861d7d88143a2a1b57f08e49117fe0fe3fa9a688751b50b61b22dc71f"
+        },
+        "app/src/main/java/io/github/russianranger/trasc/SessionShutdown.java": {
+          "gitBlob": "c27b91ad9b0b4d06bd706b1ea393692a2f4251f8",
+          "sha256": "3170a72099553f9e0ccebb869d4418b61e5820a21959b4dbfaee0bb1753ab5b0"
+        },
+        "backend/backup_catalog.py": {
+          "gitBlob": "11e602b53293fcb8b1bcaee6669e7221428250b1",
+          "sha256": "3f738495bbfec696502a742e208776ad180d1e20b71a3634b9c703d32a29fad6"
+        },
+        "backend/client_turnip_present.py": {
+          "gitBlob": "f657b6749196cdff42312ca37b396023d2b2a9e5",
+          "sha256": "3f4e59db6ce2ad1b933c017409e12b2565b26ca2756de9253d01e915d6ce23a9"
+        },
+        "client-runtime/Dockerfile": {
+          "gitBlob": "3905c0d17a4d8b9e748331163469acbdc0642380",
+          "sha256": "486f39b3110c8d0740bd4f7cbcb28d82434131bb86b53eadbd32936f1666f8bb"
+        },
+        "docs/DXVK-LICENSE": {
+          "gitBlob": "35d56c0baa980b10aa25e494a3c944a1e8dd04b7",
+          "sha256": "a5cb1a6ded7d2d7e92d550ba28edd21be2d1d4044662b399887351023e30ce64"
+        },
+        "docs/TRASC-THIRD-PARTY-NOTICES.md": {
+          "gitBlob": "79e2c2369848e4da3941f2b1970a8c8e7831c218",
+          "sha256": "668f343e229958b0a6ab9d3d1f2dde0a96300b7d2047cf087d581492911cf64d"
+        },
+        "native/turnip-present/present.c": {
+          "gitBlob": "b122e0351c107d5312d2bd4976fcc2c1d09b0100",
+          "sha256": "72abf53a1a67a774a56056003dd723b38d25658863307d4c1bbc6c921559833a"
+        },
+        "scripts/build-turnip-present.sh": {
+          "gitBlob": "f93f7ea0c84f4b41caf743a767190fd1a889eb66",
+          "sha256": "6ba9e1ae839c2561bad2afb4b248bbd618dc3b52c53347f63fcf4b37c6ab5147"
+        },
+        "scripts/fetch-stable-fex.py": {
+          "gitBlob": "f89ca7c0d36eb2ab43998dec94f980e9c0d2f13e",
+          "sha256": "fbeba8e935852be85bd2a6c857d8057942b382b7c2df5d520f3830af733222f9"
+        }
+      }
+    },
+    "waypoint": {
+      "repository": "LocalExile/Waypoint",
+      "commit": "21fb2b3dee6e84418e58be46ac00a6b095f66628",
+      "purpose": "Paired SQLite backups and backup catalog",
+      "files": {
+        "LICENSE": {
+          "gitBlob": "f98ff6d05d8092c3411a204d4c2e15045c320a1e",
+          "sha256": "55fa1411fe218e6391f48fcb06e143b38382f7aef4420092fb13d7291598be15"
+        },
+        "THIRD-PARTY-NOTICES.md": {
+          "gitBlob": "8ce09356284c4869302b4470b32234a5ebe97b8c",
+          "sha256": "1a12c6bce1770e029e5462f7aa3e5dc19d5501ab6017c482d891304cb19f533d"
+        },
+        "scripts/SaveBackup.py": {
+          "gitBlob": "a25d67a49544c5e4c16e59eb1344dce22f8fd224",
+          "sha256": "1cfdf9243eec126568a568e2682079f1dc98c4becb2d8e6092e2a7bf6f1ebeae"
+        },
+        "src/Launcher.Core/BackupCatalog.cs": {
+          "gitBlob": "6f52a9878d6a536a49ae9c0393fff710ea937c0c",
+          "sha256": "fbd299a66880ef603945b9b9419a11a7676c2c9f4459e759f4a0b72365102b67"
+        },
+        "src/Launcher.Core/SqliteSaveBackup.cs": {
+          "gitBlob": "e5e0286ee7943e4a47fb4797530e6cc13a4eb706",
+          "sha256": "d1bd9aea0f0f6c8f50809802bae262d39c333369e3c792753cfd2532497b9805"
+        }
+      }
+    }
+  },
+  "wineFex": {
+    "source": "Russianranger/uo-android-launcher",
+    "tag": "v0.2.0",
+    "runtime": "fex-arm64ec-1",
+    "assets": [
+      {
+        "name": "client-runtime-arm64.tar.gz",
+        "bytes": 612917105,
+        "sha256": "f036c00a290abb953bec26be80c4d8fe492fd986e7a589c51008124432c8641e"
+      },
+      {
+        "name": "client-runtime-manifest.json",
+        "bytes": 450,
+        "sha256": "d375adf23b621f83ef7b5fff95365312377399704abb486fd8d4164a1fe29a13"
+      },
+      {
+        "name": "fex-2510-source-with-submodules.tar.gz",
+        "bytes": 222845230,
+        "sha256": "8a10a8e63cdea41a6c70b0f14d487fe4cb3f11c8fb5baba3e42090098e2745be"
+      },
+      {
+        "name": "wine-arm64ec-source.tar.gz",
+        "bytes": 53416396,
+        "sha256": "93ffcd86d3f518934da5c93c768d43afe7e97d66f04f355d914f5cfb6731ac74"
+      }
+    ]
+  },
+  "report": {
+    "path": "docs/LocalExile-Thor-Feasibility.pdf",
+    "sha256": "67862ef959d236910e78d64c8ff6ec0b1c94cd4df3cdfabb63c872f60a01cb57"
+  }
+}

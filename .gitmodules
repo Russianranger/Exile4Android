@@ -1,0 +1,24 @@
+[submodule "localexile"]
+	path = upstream/localexile
+	url = https://github.com/Russianranger/localexile.git
+	update = checkout
+[submodule "trasc"]
+	path = upstream/trasc
+	url = https://github.com/Russianranger/trasc-server-android.git
+	update = checkout
+[submodule "eve"]
+	path = upstream/eve
+	url = https://github.com/Russianranger/eve-android-launcher.git
+	update = checkout
+[submodule "winlator"]
+	path = upstream/winlator
+	url = https://github.com/Russianranger/Winlator-Ludashi.git
+	update = checkout
+[submodule "uo"]
+	path = upstream/uo
+	url = https://github.com/Russianranger/uo-android-launcher.git
+	update = checkout
+[submodule "waypoint"]
+	path = upstream/waypoint
+	url = https://github.com/LocalExile/Waypoint.git
+	update = checkout
