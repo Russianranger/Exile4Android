@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu
-export DISPLAY=:9 WINEPREFIX=/prefix WINEDEBUG=-all WINEDLLOVERRIDES="winemenubuilder,mshtml,mscoree="
+export DISPLAY=:9 WINEPREFIX=/prefix WINEDEBUG=-all,err+all WINEDLLOVERRIDES="winemenubuilder,mshtml,mscoree="
 export FEX_DISABLETELEMETRY=1 WINEESYNC=0 WINEFSYNC=0 DXVK_LOG_PATH=/session
 export XDG_RUNTIME_DIR=/tmp/xrun
 mkdir -p "$XDG_RUNTIME_DIR" /session /prefix
@@ -21,7 +21,10 @@ echo E4A:X64
 if [ "$1" = ci ]; then
     python3 -c "import struct;open('/session/pad.bin','wb').write(struct.pack('<IHBBhhhh',42,4096,0,0,16384,0,0,0))"
     export LIBGL_ALWAYS_SOFTWARE=1
-    export WINEDLLOVERRIDES="d3d11,dxgi=b;$WINEDLLOVERRIDES"
+    # Use the same x64 DXVK DLLs on the runner with its software Vulkan ICD.
+    export WINEDLLOVERRIDES="d3d11,dxgi=n;$WINEDLLOVERRIDES"
+    export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit)"
+    test -s "$VK_ICD_FILENAMES"
     mode=quick
 else
     test -c /dev/kgsl-3d0 || { echo E4A:NO_KGSL; exit 11; }
@@ -30,7 +33,11 @@ else
     mode=normal
 fi
 echo E4A:D3D11
-timeout 120 "$wine" probe.exe "$mode"
+timeout 120 "$wine" probe.exe "$mode" || {
+    rc=$?
+    if [ "$1" = ci ]; then tail -100 /session/probe_*.log || true; fi
+    exit "$rc"
+}
 python3 - "$1" <<'PY'
 from pathlib import Path
 import sys,struct
