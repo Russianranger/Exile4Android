@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Hosted x86_64 SQLite and UI tests only. Never included in a release. -->
+    <application android:hardwareAccelerated="false" />
+</manifest>

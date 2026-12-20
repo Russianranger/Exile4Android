@@ -11,6 +11,7 @@ on:
       - 'native/**'
       - 'tools/build_native.sh'
       - 'tests/android_smoke.py'
+      - 'tests/emulator-manifest.xml'
       - '.github/workflows/foundation.yml'
 permissions:
   contents: read
@@ -73,6 +74,10 @@ jobs:
       - name: Build isolated debug variants without ARM libraries
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          # Limit this overlay to the hosted x86 SQLite and UI check. Real APKs
+          # keep Android hardware acceleration and are tested separately.
+          mkdir -p app/src/debug
+          cp tests/emulator-manifest.xml app/src/debug/AndroidManifest.xml
           ./gradlew --no-daemon :app:assembleFirstDebug :app:assembleUpdateDebug
           sudo chown "$USER" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -82,9 +87,7 @@ jobs:
           # Pin the host emulator separately from the API 33 guest.
           emulator-build: 12414864
           profile: pixel_2
-          # This job measures the Android UI and SQLite transactions. Render in the
-          # guest to isolate it from host graphics crashes. Preserve 1920x1080.
-          emulator-options: -no-window -gpu off -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -memory 3072
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
           disable-animations: true
           script: |
             adb shell getprop ro.build.version.sdk
