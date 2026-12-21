@@ -1,0 +1,28 @@
+name: Build offline Wine template
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/make_wine_seed.py', '.github/workflows/template.yml']
+permissions:
+  contents: read
+jobs:
+  template:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build matching Linux launcher
+        run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
+      - name: Initialize the stock Windows package in a fresh root and collect reusable files
+        run: |
+          export PROOT_LOADER="$RUNNER_TEMP/proot/src/loader/loader"
+          python3 -B tests/installed_pack.py windows "$RUNNER_TEMP/proot/src/proot" --template
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wine-template
+          path: wine-template.zip
+          if-no-files-found: error
+          retention-days: 7

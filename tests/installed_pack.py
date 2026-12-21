@@ -73,3 +73,5 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     else:
         assert result.returncode==0 and 'E4A:SERVER_OK' in result.stdout
     print(f'Installed {kind} root, verified architecture and completed the supported offline tests')
+    if kind=='windows' and sys.argv[3:]==['--template']:
+        subprocess.run([sys.executable,'-B','tools/make_wine_seed.py',str(root),expected,'wine-template.zip'],check=True)
