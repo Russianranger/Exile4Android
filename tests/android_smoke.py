@@ -46,7 +46,7 @@ def click(name):
 
 def install(flavor):
     if signed:
-        version="0.1.0" if flavor=="first" else "0.1.1"
+        version="0.1.1" if flavor=="first" else "0.1.2"
         apk=Path("verified",f"Exile4Android-{version}-arm64.apk")
     else:
         apk=next(Path("app/build/outputs/apk",flavor,"debug").glob("*.apk"))
@@ -71,7 +71,7 @@ try:
     save("before-update")
     adb("shell","am","force-stop",id)
     install("update")
-    find("Foundation  0.1.1")
+    find("Foundation  0.1.2")
     click("Backups");find("Test checkpoint 1");click("Restore");click("Continue")
     find("Test checkpoint 0");save("restored")
     click("Roll back");click("Continue");find("Test checkpoint 1")
@@ -97,7 +97,7 @@ try:
         with zipfile.ZipFile(io.BytesIO(adb("exec-out","cat",path))) as z:
             assert z.testzip() is None and sorted(z.namelist())==["device.json","stages.txt"]
             device=json.loads(z.read("device.json"))
-            assert device["testStep"]==1 and device["versionCode"]==2 and device["sdk"]==sdk
+            assert device["testStep"]==1 and device["versionCode"]==3 and device["sdk"]==sdk
             history=z.read("stages.txt").decode()
             for op in ["advance","backup","restore","rollback"]:
                 assert op+" · OK" in history

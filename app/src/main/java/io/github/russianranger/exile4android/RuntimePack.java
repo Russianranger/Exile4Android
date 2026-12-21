@@ -14,7 +14,12 @@ import java.util.zip.*;
 import javax.net.ssl.HttpsURLConnection;
 
 final class RuntimePack {
-    interface Events {void status(String msg); void check()throws InterruptedIOException;}
+    interface Events {
+        void status(String msg);
+        void check()throws InterruptedIOException;
+        void wine(String status,boolean frames);
+        void detail(String note);
+    }
     static final RuntimePack SERVER=new RuntimePack("server","foundation-server-50624279589-1",
             "0fb7964b77a079b74488dda7fb3cb7db3b4e4c2b6ac33cac7ab7b1f0f36c5181",328784187L,1117048053L);
     static final RuntimePack WINDOWS=new RuntimePack("windows","foundation-windows-50625656289-1",
@@ -160,7 +165,7 @@ final class RuntimePack {
         }
     }
     private static final Set<String> MARKERS=new HashSet<>(Arrays.asList(
-        "ARM64","BUILDS","MISSING_CLIENT_REJECTED","NODE","SQLITE","SERVER_OK","DISPLAY","X64","D3D11","NO_KGSL","PAD","ADRENO","WINDOWS_OK"));
+        "ARM64","BUILDS","MISSING_CLIENT_REJECTED","NODE","SQLITE","SERVER_OK"));
     // Only expose recognized device model and driver tokens from this probe's DXVK logs.
     String adapter(Context ctx){
         File[] logs=work(ctx).listFiles(f->f.getName().matches("probe_(d3d11|dxgi)[.]log"));
@@ -180,6 +185,14 @@ final class RuntimePack {
         }
         return names.isEmpty()?"unreported":String.join(" / ",names);
     }
+    private static void copyAsset(Context ctx,File dir,String name)throws IOException{
+        try(InputStream in=ctx.getAssets().open(name);
+            FileOutputStream out=new FileOutputStream(new File(dir,name))){
+            byte[] buffer=new byte[65536];
+            int n;
+            while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+        }
+    }
     void probe(Context ctx,Events events)throws Exception {
         File dir=current(ctx), work=work(ctx);
         ProfileStore.remove(work);ProfileStore.mkdir(work);
@@ -190,8 +203,13 @@ final class RuntimePack {
         List<String> command=new ArrayList<>(Arrays.asList(proot.getPath(),"--kill-on-exit","-0","-r",dir.getPath(),
             "-b","/dev","-b","/proc","-b","/sys","-b",work+":/session","-b",tmp+":/tmp","-w","/session",
             "/usr/bin/env","-i","USER=root","HOME=/root","PATH=/usr/local/bin:/usr/bin:/bin:/sbin","LANG=C.UTF-8",
-            "TMPDIR=/tmp","/bin/bash","/opt/probe.sh","device"));
-        if(this==WINDOWS)command.add(1,"--sysvipc");
+            "TMPDIR=/tmp"));
+        if(this==WINDOWS){
+            copyAsset(ctx,work,"windows_probe.py");
+            copyAsset(ctx,work,"wine-template.zip");
+            command.addAll(1,Arrays.asList("--link2symlink","--sysvipc"));
+            Collections.addAll(command,"/usr/bin/python3","-I","-B","-u","/session/windows_probe.py",hash,WineProgress.TEMPLATE);
+        }else Collections.addAll(command,"/bin/bash","/opt/probe.sh","device");
         ProcessBuilder pb=new ProcessBuilder(command);
         Map<String,String> env=pb.environment();env.clear();env.put("PATH","/system/bin");
         env.put("PROOT_TMP_DIR",tmp.getPath());env.put("PROOT_LOADER",loader.getPath());env.put("PROOT_NO_SECCOMP","1");
@@ -199,24 +217,52 @@ final class RuntimePack {
         pb.redirectErrorStream(true);pb.redirectOutput(log);
         events.status("Starting "+id+" test");
         Process p=pb.start();
-        long limit=android.os.SystemClock.elapsedRealtime()+(this==SERVER?120000:420000);
+        long started=android.os.SystemClock.elapsedRealtime();
+        long limit=started+(this==SERVER?120000:420000);
+        WineProgress wine=this==WINDOWS?new WineProgress(started):null;
         boolean passed=false;
-        try(RandomAccessFile source=new RandomAccessFile(log,"r")){
+        try(FileInputStream source=new FileInputStream(log)){
             boolean stopped=false;
+            StringBuilder line=new StringBuilder();
+            String displayed="";
+            byte[] data=new byte[8192];
+            long total=0;
             while(true){
                 events.check();
-                if(android.os.SystemClock.elapsedRealtime()>limit)throw new IOException("Probe timeout");
-                if(source.length()>8*1024*1024)throw new IOException("Probe log limit");
-                String line;
-                while((line=source.readLine())!=null){
-                    if(!line.startsWith("E4A:")||!MARKERS.contains(line.substring(4)))continue;
-                    String previous=line.substring(4);events.status(previous);
-                    if(previous.equals(this==SERVER?"SERVER_OK":"WINDOWS_OK"))passed=true;
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now>limit)throw wine!=null?wine.timeout():new IOException("Probe timeout");
+                int n=source.read(data);
+                if(n>0){
+                    total+=n;
+                    if(total>8*1024*1024)throw new IOException("Probe log limit");
+                    for(int j=0;j<n;j++){
+                        char ch=(char)(data[j]&255);
+                        if(ch!='\n'){
+                            if(ch!='\r'&&line.length()<2048)line.append(ch);
+                            continue;
+                        }
+                        String row=line.toString();line.setLength(0);
+                        if(wine!=null){
+                            String note=wine.accept(row,now);
+                            if(note!=null)events.detail(note);
+                        }else if(row.startsWith("E4A:")&&MARKERS.contains(row.substring(4))){
+                            events.status(row.substring(4));
+                            if(row.equals("E4A:SERVER_OK"))passed=true;
+                        }
+                    }
                 }
+                if(wine!=null){
+                    String next=wine.status(now);
+                    if(!next.equals(displayed)){
+                        displayed=next;events.wine(next,wine.frames());
+                    }
+                }
+                if(n>0)continue;
                 if(stopped)break;
                 stopped=p.waitFor(150,TimeUnit.MILLISECONDS);
             }
-            if(!passed||p.exitValue()!=0)throw new IOException("Probe exit "+p.exitValue());
+            if(wine!=null)wine.finish(p.exitValue());
+            else if(!passed||p.exitValue()!=0)throw new IOException("Probe exit "+p.exitValue());
         }finally{
             if(p.isAlive()){p.destroy();if(!p.waitFor(3,TimeUnit.SECONDS))p.destroyForcibly();}
             Files.deleteIfExists(log.toPath());

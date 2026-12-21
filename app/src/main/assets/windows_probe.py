@@ -216,7 +216,7 @@ def probe(runtime, template_hash):
     server = str(WINE/'bin/wineserver')
     os.environ.update(WINEARCH='win64', WINEPREFIX=str(PREFIX), DISPLAY=':9',
                       WINEDEBUG='-all,err+all', WINEESYNC='0', WINEFSYNC='0',
-                      WINEDLLOVERRIDES='winemenubuilder,mshtml,mscoree=;d3d11,dxgi=b',
+                      WINEDLLOVERRIDES='winemenubuilder,mshtml,mscoree=',
                       FEX_DISABLETELEMETRY='1', XDG_RUNTIME_DIR='/tmp/xrun', DXVK_LOG_PATH='/session')
     (TEMP/'xrun').mkdir(mode=0o700,exist_ok=True)
     run([wine, '--version'], 12)

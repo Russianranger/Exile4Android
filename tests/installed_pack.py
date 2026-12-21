@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     (work/'t').mkdir()
     command=[proot,'--kill-on-exit','-0','-r',str(root),'-b','/dev','-b','/proc','-b','/sys',
         '-b',str(work/'session')+':/session','-b',str(work/'t')+':/tmp','-w','/session',
-        '/usr/bin/env','-i','USER=root','HOME=/root','PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/sbin',
+        '/usr/bin/env','-i','USER=root','HOME=/root','PATH=/usr/local/bin:/usr/bin:/bin:/sbin',
         'LANG=C.UTF-8','TMPDIR=/tmp','/bin/bash','/opt/probe.sh','device']
     if kind=='windows':
         # There is no Adreno on a hosted runner. Stop after a real translated process.

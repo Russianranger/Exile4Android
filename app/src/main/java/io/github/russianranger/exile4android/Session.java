@@ -16,6 +16,7 @@ public final class Session extends Service {
     static final String CHANNEL="e4-events", PREFS="foundation", STOP="cancel";
     static volatile String action="", progress="";
     static volatile int change;
+    static volatile boolean frames;
     static final AtomicBoolean busy=new AtomicBoolean();
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean cancelled;
@@ -57,7 +58,7 @@ public final class Session extends Service {
         }
         if(op==null||op.isEmpty()){stopSelf(startId);return START_NOT_STICKY;}
         if(!busy.compareAndSet(false,true))return START_NOT_STICKY;
-        action=op;progress="Starting";cancelled=false;change++;
+        frames=false;action=op;progress="Starting";cancelled=false;change++;
         startForeground(44,notification(progress));
         Uri uri=i.getData();worker.execute(()->execute(op,uri));
         return START_NOT_STICKY;
@@ -68,6 +69,7 @@ public final class Session extends Service {
         if(e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||e instanceof java.net.SocketTimeoutException)
             return "Connection interrupted. Retry or import the ZIP.";
         if(e instanceof SecurityException)return "Access denied. Reselect the file.";
+        if(e instanceof WineProgress.Stop)return e.getMessage();
         if(e instanceof IOException){
             String msg=e.getMessage();
             if(msg!=null&&msg.matches("(?:Probe exit -?[0-9]+|Probe timeout|Missing ARM64 launcher|Checksum mismatch|Insufficient space|Insufficient staging space|HTTP [0-9]+|Unexpected ELF architecture|Package missing|Package version mismatch|Backup checksum mismatch|Invalid snapshot|Not a foundation profile|Mismatched save pair|Missing backup contents|Unexpected backup entry|Incomplete runtime|Probe log limit)"))
@@ -76,14 +78,26 @@ public final class Session extends Service {
         return "Operation failed. Check storage and the selected package.";
     }
     private void record(String text){
-        if(events.size()>=18)events.removeFirst();
+        if(events.size()>=48)events.removeFirst();
         events.add((SystemClock.elapsedRealtime()-began)+" ms · "+text);
     }
     private final RuntimePack.Events reporter=new RuntimePack.Events(){
         public void check()throws InterruptedIOException {if(cancelled)throw new InterruptedIOException();}
         public void status(String text){
-            progress=text;
             if(!text.contains("%"))record(text);
+            update(text);
+        }
+        public void detail(String text){
+            record(text);
+            prefs(Session.this).edit().putString("wineStage",text).apply();
+        }
+        public void wine(String text,boolean rendering){
+            frames=rendering;
+            update(text);
+        }
+        private void update(String text){
+            if(cancelled)return;
+            progress=text;
             long now=SystemClock.elapsedRealtime();
             if(now-lastNotice>1200){lastNotice=now;notices.notify(44,notification(text));}
         }
@@ -103,7 +117,7 @@ public final class Session extends Service {
                     result="Package verified and installed";break;
                 case "probe-server":case "probe-windows":
                     p.edit().remove(rt.id+"Passed").apply();
-                    if(rt==RuntimePack.WINDOWS)p.edit().remove("display").apply();
+                    if(rt==RuntimePack.WINDOWS)p.edit().remove("display").remove("adapter").putString("wineStage","Starting Windows tools").apply();
                     try{rt.probe(this,reporter);}
                     finally{
                         if(rt==RuntimePack.WINDOWS){
@@ -151,7 +165,7 @@ public final class Session extends Service {
         edit.commit();
         new Handler(Looper.getMainLooper()).post(()->{
             stopForeground(STOP_FOREGROUND_REMOVE);
-            action="";progress="";busy.set(false);change++;stopSelf(latest);
+            frames=false;action="";progress="";busy.set(false);change++;stopSelf(latest);
         });
     }
     private OutputStream output(Uri uri)throws Exception{
@@ -171,6 +185,7 @@ public final class Session extends Service {
                 .put("probePassed",pack.hash.equals(p.getString(pack.id+"Passed",""))));
         }
         json.put("display",p.getString("display","untested"))
+            .put("wineStage",p.getString("wineStage","untested"))
             .put("dxvkAdapter",p.getString("adapter","untested"))
             .put("packagedRenderer","DXVK 2.7.1 / Turnip 25.2.8")
             .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported");

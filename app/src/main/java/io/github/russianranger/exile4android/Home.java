@@ -124,7 +124,7 @@ public final class Home extends Activity {
         }
         return super.dispatchKeyEvent(e);
     }
-    boolean showProbe(){return "probe-windows".equals(Session.action)&&Session.busy.get()&&Session.progress.equals("D3D11");}
+    boolean showProbe(){return "probe-windows".equals(Session.action)&&Session.busy.get()&&Session.frames;}
     void render(boolean retain){
         int y=retain&&scroll!=null?scroll.getScrollY():0;
         panel=null;epoch=Session.change;
@@ -212,7 +212,7 @@ public final class Home extends Activity {
     }
     void setup(){
         pack(RuntimePack.SERVER,"Local server","Check ARM64, all three client versions, Node and SQLite. No game files are needed.");
-        pack(RuntimePack.WINDOWS,"Windows runtime","Test Wine, FEX and D3D11. Move the left stick and press A as the bar moves. Listen for a click.");
+        pack(RuntimePack.WINDOWS,"Windows runtime","First run prepares Wine offline. Allow 2.5 GB free. Move the left stick and press A when the bar appears.");
         boolean hw=prefs.getBoolean("hardware",true);
         LinearLayout c=card("Frame display","Compare Android hardware buffers with a CPU bitmap. Both modes copy a 320 × 180 test frame.");
         job(row(c),hw?"Hardware buffer  ·  Change":"CPU bitmap  ·  Change",false,()->{prefs.edit().putBoolean("hardware",!hw).apply();render(true);});
@@ -238,6 +238,7 @@ public final class Home extends Activity {
         LinearLayout card=card("Support report","Includes device and build details, stage timings, test results and free space. Excludes saved databases, file paths and raw process logs.");
         job(row(card),"Export diagnostics",true,()->pick("report","Exile4Android-diagnostics-"+System.currentTimeMillis()+".zip"));
         text(page,"Frame display",14,GOLD,true);gap(page,5);text(page,prefs.getString("display","No frames measured yet."),12,DIM,false);
+        if(prefs.contains("wineStage"))text(page,"Wine · "+prefs.getString("wineStage","untested"),12,DIM,false);
         if(prefs.contains("adapter"))text(page,"DXVK adapter · "+prefs.getString("adapter","unreported"),12,DIM,false);
         gap(page,12);text(page,"Recent tasks",14,GOLD,true);gap(page,6);
         text(page,prefs.getString("history","Run a test or create a backup to see timings."),12,DIM,false).setTypeface(Typeface.MONOSPACE);
