@@ -1,0 +1,134 @@
+name: Publish Wine startup fix
+on:
+  push:
+    branches: [main]
+    paths: ['delivery/wine-startup.json', '.github/workflows/wine-startup.yml']
+
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check build identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(jq -r '.buildRun' delivery/wine-startup.json)
+          head=$(jq -r '.source' delivery/wine-startup.json)
+          pin=$(jq -r '.certificateSha256' signing/release.json)
+          test "$pin" = "$(jq -r '.signerSha256' delivery/wine-startup.json)"
+          test "$head" = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_sha')"
+          test main = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_branch')"
+          test .github/workflows/foundation.yml = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.path')"
+          test success = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.name=="android") | .conclusion')"
+          test 3 = "$(jq -r '.versionCode' delivery/wine-startup.json)"
+          test 0.1.2 = "$(jq -r '.versionName' delivery/wine-startup.json)"
+          test "$head" = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/50730403147" --jq '.head_sha')"
+          test success = "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/50730403147" --jq '.conclusion')"
+          python3 -B -m unittest discover -s tests -v
+          bash tests/profile.sh
+          echo "SOURCE_RUN=$run" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
+          name: foundation-inputs
+          path: inputs
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Recover the signed APK and verify with Android SDK
+        run: |
+          set -euo pipefail
+          sdkmanager 'build-tools;35.0.0' >/dev/null
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          python3 -B tools/attach_release.py inputs delivery/wine-startup.json verified
+          echo "$(jq -r '.nativeSourceSha256' delivery/wine-startup.json)  inputs/native-sources.tar.gz" | sha256sum --check
+          cp inputs/native-sources.tar.gz verified/
+          apk=verified/Exile4Android-0.1.2-arm64.apk
+          "$sdk/zipalign" -c -P 16 4 "$apk"
+          "$sdk/apksigner" verify --verbose --print-certs "$apk" | tee cert.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' cert.txt
+          test "$(grep -c 'certificate SHA-256 digest:' cert.txt)" = 1
+          test "$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' cert.txt)" = "$(jq -r '.certificateSha256' signing/release.json)"
+          "$sdk/aapt2" dump badging "$apk" >app.txt
+          grep -F "package: name='io.github.russianranger.exile4android' versionCode='3' versionName='0.1.2'" app.txt
+          grep -F "native-code: 'arm64-v8a'" app.txt
+          if grep -q 'application-debuggable' app.txt; then exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-apks
+          path: verified/
+          retention-days: 7
+  upgrade:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: verified-apks
+          path: verified
+      - name: Upgrade from the published 0.1.1 APK
+        run: |
+          (cd verified && sha256sum --check *.apk.sha256)
+          old=Exile4Android-0.1.1-arm64.apk
+          curl -fLsS --retry 3 "https://github.com/Russianranger/Exile4Android/releases/download/v0.1.1-foundation/$old" -o "verified/$old"
+          echo "c51954b400bc25fb26b57191d763759c085885a2338cbf3a3b70f4ba7004ff09  verified/$old" | sha256sum --check
+          sudo chown "$USER" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          # The API 33 hosted image exposes x86_64 only. Test the release on an ARM-translation image.
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb shell getprop ro.product.cpu.abilist | grep arm64-v8a
+            E4_SIGNED=1 python3 tests/android_smoke.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-upgrade-evidence
+          path: smoke/
+          retention-days: 7
+  publish:
+    needs: [verify, upgrade]
+    if: github.ref == 'refs/heads/main' && github.repository == 'Russianranger/Exile4Android'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: verified-apks
+          path: verified
+      - name: Release 0.1.2 with corresponding native sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd verified && sha256sum --check *.apk.sha256)
+          run=$(jq -r '.buildRun' delivery/wine-startup.json)
+          for attempt in $(seq 1 60); do
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion // "running"')"
+            if [ "$result" != running ]; then break; fi
+            sleep 10
+          done
+          test "$result" = success
+          if gh release view v0.1.2-foundation >/dev/null 2>&1; then
+            echo "Version already published. Prepare a new version to make changes."
+            exit 1
+          fi
+          gh release create v0.1.2-foundation --prerelease --latest=false --target "$GITHUB_SHA" --title "Exile4Android 0.1.2 · Windows startup" --notes-file docs/WINDOWS-STARTUP.md verified/*

@@ -36,7 +36,14 @@ def assemble(data, block):
 
 def attach(directory, receipt, target):
     target.mkdir(parents=True, exist_ok=True)
-    for flavor, code in [("first",1),("update",2)]:
+    if "versionCode" in receipt:
+        code = receipt["versionCode"]
+        if code != 3 or receipt["versionName"] != "0.1.2" or set(receipt["packages"]) != {"update"}:
+            raise ValueError("Unexpected Windows startup release")
+        builds = [("update",code)]
+    else:
+        builds = [("first",1),("update",2)]
+    for flavor, code in builds:
         rec = receipt["packages"][flavor]
         name = f"Exile4Android-0.1.{code-1}-arm64.apk"
         apk = directory / f"Exile4Android-{flavor}-unsigned.apk"
