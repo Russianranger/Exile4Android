@@ -1,9 +1,6 @@
 name: Build offline Wine template
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['tools/make_wine_seed.py', '.github/workflows/template.yml']
 permissions:
   contents: read
 jobs:
@@ -20,6 +17,8 @@ jobs:
         run: |
           export PROOT_LOADER="$RUNNER_TEMP/proot/src/loader/loader"
           python3 -B tests/installed_pack.py windows "$RUNNER_TEMP/proot/src/proot" --template
+          mv wine-template.zip original.zip
+          python3 -B tools/normalize_wine_template.py original.zip wine-template.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: wine-template

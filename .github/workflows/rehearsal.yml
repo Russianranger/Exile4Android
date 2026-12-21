@@ -8,6 +8,7 @@ on:
       - 'tests/build-host-proot.sh'
       - '.github/workflows/rehearsal.yml'
       - 'app/**/RuntimePack.java'
+      - 'app/src/main/assets/**'
 permissions:
   contents: read
 jobs:

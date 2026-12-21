@@ -70,3 +70,6 @@ __pycache__/
 *[Kk]eystore*.b64
 *.p8
 app/src/main/jniLibs/
+
+# The only bundled ZIP is the scrubbed stock Wine test template.
+!app/src/main/assets/wine-template.zip

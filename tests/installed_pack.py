@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.request
+import time
 import zipfile
 
 catalog = Path('app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java').read_text()
@@ -24,8 +24,8 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     subprocess.run(['curl','--retry','3','-fLsS',url,'-o',str(archive)],check=True)
     with archive.open('rb') as src:
         assert archive.stat().st_size==int(size) and hashlib.file_digest(src,'sha256').hexdigest()==expected
-    root=work/'root'
-    root.mkdir()
+    root=work/('no_backup/packs/'+kind+'/'+expected+'-00000000-0000-4000-8000-000000000000')
+    root.mkdir(parents=True)
     with zipfile.ZipFile(archive) as package:
         lines=package.read('layout.tsv').decode().splitlines()
         assert lines[0]==f'E4A1\t{kind}\t{expanded}'
@@ -65,6 +65,30 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     if kind=='windows':
         # There is no Adreno on a hosted runner. Stop after a real translated process.
         command.insert(1,'--sysvipc')
+    if kind=='windows' and sys.argv[3:]!=['--template']:
+        # Use the same guest script, args and immutable template as the upgraded APK.
+        assets=Path('app/src/main/assets')
+        for filename in ('windows_probe.py','wine-template.zip'):
+            shutil.copyfile(assets/filename,work/'session'/filename)
+        seed=hashlib.sha256((assets/'wine-template.zip').read_bytes()).hexdigest()
+        command[-3:]=['/usr/bin/python3','-I','-B','-u','/session/windows_probe.py',expected,seed]
+        command.insert(1,'--link2symlink')
+        # An interrupted 0.1.1 prefix must be ignored and preserved.
+        (root/'prefix'/'system.reg').write_bytes(b'legacy-probe')
+        for attempt,marker in enumerate(['PREFIX_COPY','REUSE']):
+            start=time.monotonic()
+            result=subprocess.run(command,env=dict(os.environ,PROOT_TMP_DIR=str(work/'t'),PROOT_NO_SECCOMP='1'),
+                                  timeout=460,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+            print('Attempt',attempt+1,'elapsed',round(time.monotonic()-start,2),'exit',result.returncode)
+            print(result.stdout[-5500:],flush=True)
+            assert (root/'prefix'/'system.reg').read_bytes()==b'legacy-probe'
+            assert result.returncode==11 and 'E4A:FAIL:X64:NO_KGSL:11' in result.stdout
+            for required in [marker, 'DISPLAY','CMD_OK','X64','PREFIX_SAVED']:
+                assert ('E4A:'+required) in result.stdout.splitlines(),required
+            shutil.rmtree(work/'t')
+            (work/'t').mkdir()
+        print('Fresh and reused Wine prefixes passed the x64 probe with no forced update')
+        sys.exit(0)
     result=subprocess.run(command,env=dict(os.environ,PROOT_TMP_DIR=str(work/'t'),PROOT_NO_SECCOMP='1'),
                           timeout=480,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     print(result.stdout[-3500:])
