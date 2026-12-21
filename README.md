@@ -2,7 +2,7 @@
 
 An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
 
-**Foundation preview · December 20, 2026.** The [signed ARM64 test builds](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.1-foundation) exercise setup, runtime checks, a disposable profile and recovery. Start with the [Thor walkthrough](docs/FOUNDATION.md). This preview cannot run Path of Exile. Physical device checks and all gameplay performance targets remain open.
+**Foundation 0.1.2 · December 20, 2026.** Install the [signed ARM64 update](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation) over 0.1.1 and keep both runtime packages. The Thor passed the server check. This update addresses the Windows startup timeout. Follow the [Thor walkthrough](docs/FOUNDATION.md) to check the renderer, input, audio and test-profile recovery. This preview cannot run Path of Exile. All gameplay performance targets remain open.
 
 [![Launcher showing both runtime prerequisites on Android 13](docs/screens/home.png)](docs/FOUNDATION.md)
 
@@ -34,7 +34,7 @@ python3 -B -m unittest discover -s tests -v
 bash tests/profile.sh
 ```
 
-The checks cover the report, source pins, public signing identity, runtime archives, APK reconstruction and SQLite recovery cases. See [the engineering handoff](HANDOFF.md) for Android SDK and runtime build instructions. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
+The checks cover the report, source pins, public signing identity, runtime archives, Wine staging and diagnostics, APK reconstruction and SQLite recovery cases. See [the engineering handoff](HANDOFF.md) for Android SDK and runtime build instructions. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
 
 ## Scope and distribution
 

@@ -1,6 +1,10 @@
 # Thor acceptance tests
 
-Start with the [foundation walkthrough](FOUNDATION.md). No physical Thor run has been recorded. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
+Start with the [foundation walkthrough](FOUNDATION.md). The first Thor session on 0.1.1 verified both downloads, passed the local server probe and stopped at Wine initialization. Use 0.1.2 to retest Windows. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
+
+## Immediate Windows retest
+
+Keep the existing installation. In airplane mode with Wi-Fi off, run **Setup → Windows runtime → Run test** and export a report. On success, repeat once in the same frame mode to isolate Wine reuse. The report should include `REUSE` or “Reusing verified Wine environment” on the second start. Check the moving bar, stick, A button and click on each start. Then compare the other presentation mode. Save the first failure report before further changes.
 
 ## Session record
 
