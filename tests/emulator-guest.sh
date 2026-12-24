@@ -14,5 +14,8 @@ RUN mkdir -p /opt/exile/app /opt/exile/data/schema && cd /opt/exile/app \
       'for step in ARM64 BUILDS MISSING_CLIENT_REJECTED NODE SQLITE SERVER_OK; do echo E4A:$step; done' > /opt/probe.sh
 EOF
 id=$(docker create e4-guest)
-docker export "$id" -o "${1:?Pass the tar file to write}"
+files=$(mktemp -d)
+docker export "$id" | tar -x --exclude='dev/*' -C "$files"
 docker rm "$id"
+# Android does not let an app create hard links.
+tar -c --hard-dereference -f "${1:?Pass the tar file to write}" -C "$files" .

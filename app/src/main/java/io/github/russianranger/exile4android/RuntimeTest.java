@@ -73,7 +73,8 @@ final class RuntimeTest {
         long slow=check(false),quick=allowFast?check(true):-1;
         if(slow<0&&quick<0)throw new IOException("PRoot check failed");
         fast=quick>=0;
-        mode=(fast?"Fast mode":"Compatibility mode")+" · check "+(quick<0?allowFast?"failed":"off":quick+" ms")+" fast, "+(slow<0?"failed":slow+" ms")+" compatibility";
+        mode=fast?"Fast mode · check took "+quick+" ms"+(slow<0?"":", "+slow+" ms in compatibility mode")
+            :"Compatibility mode"+(allowFast?" · fast mode failed its check":"");
         events.detail(mode);
     }
     /** Returns how long the check took in one mode, or -1 if that mode does not work here. */

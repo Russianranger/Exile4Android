@@ -65,7 +65,7 @@ def servers():
     stopped('Servers started, saved and stopped')
     result = pref('serverResult')
     print(result)
-    assert re.fullmatch(r'Fast mode · check \d+ ms fast, \d+ ms compatibility · First start [\d.]+ s · Repeat start [\d.]+ s · Idle, .* MB', result), result
+    assert re.fullmatch(r'Fast mode · check took \d+ ms, \d+ ms in compatibility mode · First start [\d.]+ s · Repeat start [\d.]+ s · Idle, .* MB', result), result
     ui.find('Local server   ·   Test passed')
     ui.save('servers-passed')
 
@@ -93,7 +93,7 @@ def servers():
     ui.click('Setup')
     ui.click('Run test')
     stopped('Servers started, saved and stopped')
-    assert pref('serverResult').startswith('Compatibility mode · check off fast, '), pref('serverResult')
+    assert pref('serverResult').startswith('Compatibility mode · First start'), pref('serverResult')
     assert int(inside('ls files/logs | wc -l')) == 4
     ui.click('Diagnostics')
     ui.find('Export diagnostics')
