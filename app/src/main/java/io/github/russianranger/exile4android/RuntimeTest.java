@@ -26,19 +26,21 @@ final class RuntimeTest {
     void server(boolean allowFast)throws Exception {
         choose(allowFast);
         ServerProgress progress=new ServerProgress(device.now());
+        File state=new File(work,"state");
         try{
             run("tools.log",Collections.emptyList(),Collections.emptyList(),progress,120000,0,"/bin/bash","/opt/probe.sh","device");
             if(!progress.toolsPassed())progress.finish(1);
             asset("server_session.sh");
-            File state=new File(work,"state");
             // Up to ten minutes for each of the two starts. Stopping gets long enough for a slow save.
-            int exit=run("session.log",Collections.emptyList(),profile(root,state),progress,25*60000,90000,
-                "/bin/bash","/session/server_session.sh","test");
-            progress.finish(exit);
-            // 200 MB of databases. What is left after a failure goes when the next test starts.
-            try{ProfileStore.remove(state);}catch(IOException later){}
-        }finally{summary=mode+progress.summary;}
+            progress.finish(run("session.log",Collections.emptyList(),profile(root,state),progress,25*60000,90000,
+                "/bin/bash","/session/server_session.sh","test"));
+        }finally{
+            summary=mode+progress.summary;
+            discard(state);discard(tmp);   // 300 MB of databases and copied modules
+        }
     }
+    /** What cannot be deleted now goes when the next test starts. It must not hide this test's result. */
+    private static void discard(File folder){try{ProfileStore.remove(folder);}catch(IOException later){}}
 
     void windows(boolean allowFast,String runtime)throws Exception {
         choose(allowFast);
@@ -60,7 +62,7 @@ final class RuntimeTest {
                 String note=progress.accept(line,device.now());
                 if(note!=null)events.detail(note);
             });
-        }finally{guest.stop(0);}
+        }finally{guest.stop(0);discard(tmp);}
         progress.finish(exit);
     }
 

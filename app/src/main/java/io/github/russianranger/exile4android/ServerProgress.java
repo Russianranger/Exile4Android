@@ -98,7 +98,7 @@ final class ServerProgress {
     }
     void finish(int exit)throws Stop {
         if(failure!=null)throw new Stop(failure);
-        if(!done||exit!=0)throw new Stop("Server test ended early · exit "+exit);
+        if(!done||exit!=0)throw new Stop("Server test ended early after \""+label+"\" · exit "+exit);
     }
     Stop timeout(){return new Stop("Server test timed out: "+label);}
 }
