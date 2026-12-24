@@ -30,10 +30,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Build the patched PRoot for native Linux
         run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
       - name: Find the server package, released or still waiting for its pull request
@@ -52,5 +48,6 @@ jobs:
         env:
           KIND: ${{ matrix.kind }}
         run: |
+          java -version
           export PROOT_LOADER="$RUNNER_TEMP/proot/src/loader/loader"
           python3 -B tests/installed_pack.py "$KIND" "$RUNNER_TEMP/proot/src/proot"
