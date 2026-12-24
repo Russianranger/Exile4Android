@@ -64,6 +64,15 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(lines[-1], 'E4A:SERVERS_OK')
         self.assertTrue((self.base / 'exile/data/login-keys.json').is_file())
 
+    def test_the_game_server_waits_for_the_login_server(self):
+        # Both build missing databases. Doing so at the same time can fail.
+        code, lines = self.result(self.start(AUTH='late'))
+        self.assertEqual(code, 0, lines)
+        up = [x.split(':')[2] for x in lines if x.startswith('E4A:UP:')]
+        self.assertEqual(up[:4], ['AUTH', 'PATCH', 'GATEWAY', 'LINK'])
+        started = int(next(x for x in lines if x.startswith('E4A:UP:GATEWAY')).split(':')[3])
+        self.assertGreater(started, 2000)
+
     def test_a_server_that_stops_early_is_named(self):
         self.expect(1, 'E4A:FAIL:AUTH:EXIT:42', AUTH='crash')
         self.expect(1, 'E4A:FAIL:GATEWAY:EXIT:42', GATEWAY='crash')

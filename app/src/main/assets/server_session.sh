@@ -64,6 +64,7 @@ pause() {
 launch() {
     local name=$1
     shift
+    : >"$session/$name-$round.log"  # An older log must not count as this start's.
     # A background job ignores SIGINT until env resets it. env then becomes the server, so the process ID stays.
     env --default-signal=INT "$@" </dev/null >"$session/$name-$round.log" 2>&1 &
     pid[$name]=$!
@@ -81,16 +82,9 @@ is_ready() {
 
 connects() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
-start_all() {
-    local began name port waiting=(auth patch gateway link) still
-    for port in 12995 18080 20493 20495 6112; do
-        connects "$port" && fail PORTS BUSY "$port"
-    done
-    ready=
-    now; began=$ms
-    launch auth ./app/GameServer.Auth serve
-    launch patch ./app/GameServer.Patch
-    launch gateway ./app/GameServer.Gateway
+# Waits until each named part is up. Any server that has ended meanwhile is the failure to report.
+await() {
+    local name waiting=("$@") still
     while [ ${#waiting[@]} -gt 0 ]; do
         still=()
         for name in "${waiting[@]}"; do
@@ -101,7 +95,7 @@ start_all() {
             fi
         done
         waiting=("${still[@]}")
-        for name in auth patch gateway; do
+        for name in "${!pid[@]}"; do
             alive "$name" && continue
             wait "${pid[$name]}"
             fail "${name^^}" EXIT $?
@@ -110,6 +104,22 @@ start_all() {
         [ $((ms - began)) -lt $((start_limit * 1000)) ] || fail "${waiting[0]^^}" TIMEOUT
         [ ${#waiting[@]} -eq 0 ] || pause 0.5
     done
+}
+
+start_all() {
+    local port began
+    for port in 12995 18080 20493 20495 6112; do
+        connects "$port" && fail PORTS BUSY "$port"
+    done
+    ready=
+    now; began=$ms
+    launch patch ./app/GameServer.Patch
+    launch auth ./app/GameServer.Auth serve
+    # The game server waits for the login server. Both build missing databases, and when they did so at the same time
+    # one of them now and then stopped with "database schema has changed".
+    await auth
+    launch gateway ./app/GameServer.Gateway
+    await patch gateway link
     connects 18080 || fail PATCH WEB
     ready=1
     now; say "READY:$round:$((ms - began))"

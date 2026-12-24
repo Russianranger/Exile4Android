@@ -22,6 +22,7 @@ $SIG{INT} = sub {
 };
 exit 42 if $how eq 'crash';
 sleep 60 if $how eq 'mute';
+sleep 2 if $how eq 'late';
 if ($name eq 'auth') {
     say_line('instance control on 127.0.0.1:20495');
     say_line('login server on tcp/20493');
