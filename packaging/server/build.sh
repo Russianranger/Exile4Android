@@ -5,7 +5,7 @@ test "$(uname -m)" = aarch64
 repo=$PWD
 work=$RUNNER_TEMP/e4-server
 mkdir -p "$work/image" "$work/pwsh" out
-commit=0d4099c5d8cec65916fdf7f8a4d8ab0b792b0250
+commit=dea1ac23dd3d491a23083b205c54808951382011
 test "$(git rev-parse HEAD:upstream/localexile)" = "$commit"
 git submodule update --init --depth 1 -- upstream/localexile
 test "$(git -C upstream/localexile rev-parse HEAD)" = "$commit"
@@ -35,7 +35,7 @@ s=s[:a]+"""    Copy-Into $env:E4_NODE 'Tools/node/node'
 s=s.replace("'linux-x64'", "'linux-arm64'")
 p.write_text(s)
 PY
-pwsh -NoProfile -File upstream/localexile/scripts/release/build-release.ps1 -Version 0.1.0-foundation
+pwsh -NoProfile -File upstream/localexile/scripts/release/build-release.ps1 -Version 0.2.0-foundation
 mv upstream/localexile/artifacts/release/LocalExile "$work/image/"
 cp packaging/server/{Dockerfile,probe.sh} "$work/image/"
 (
@@ -49,6 +49,17 @@ cp packaging/server/{Dockerfile,probe.sh} "$work/image/"
 docker build -t e4-server "$work/image"
 docker run --rm --network none e4-server | tee out/server-check.txt
 grep -q 'E4A:SERVER_OK' out/server-check.txt
+# Start the real login, patch and game servers twice with the app's own script, and stop them the way it does.
+docker create -i --name e4-session --network none -e HOME=/root -e TMPDIR=/tmp \
+  -v "$repo/app/src/main/assets/server_session.sh:/session/server_session.sh:ro" \
+  e4-server /bin/bash /session/server_session.sh test
+if ! docker start -ai e4-session < <(sleep 1500) | tee "$work/session.txt" || ! grep -q 'E4A:SERVERS_OK' "$work/session.txt"; then
+  docker cp e4-session:/session "$work/session"
+  tail -n 60 "$work"/session/*.log
+  exit 1
+fi
+cat "$work/session.txt" >> out/server-check.txt
+docker rm e4-session
 id=$(docker create e4-server)
 docker export "$id" -o "$work/server.tar"
 docker rm "$id"
