@@ -1,6 +1,6 @@
 # Exile4Android roadmap
 
-**December 20, 2026 · M0 complete · Foundation preview for M1–M4.** Use the [test guide](docs/FOUNDATION.md) and [handoff](HANDOFF.md) for the builds, evidence and open checks. The first Thor run passed the server check and stopped during Wine initialization. The [0.1.2 update](docs/WINDOWS-STARTUP.md) is ready for the Windows retest. M5–M16 are planned.
+**December 24, 2026 · M0 complete · 0.2.0 runs the real servers.** The [server test](docs/SERVER-TEST.md) is ready for the Thor. Setup from an existing client folder (M5) is next. The [handoff](HANDOFF.md) has the builds, evidence and open checks.
 
 The first decision is whether the Thor Max can run both workloads locally at native 1080p without losing progress. Prioritize client stability and recovery over extra launcher features. Follow the [handoff](HANDOFF.md) for the starting state and use the [device test plan](docs/DEVICE-TESTS.md) to record results.
 
@@ -17,9 +17,9 @@ The first decision is whether the Thor Max can run both workloads locally at nat
 ### Foundation evidence
 
 - **M1** · The [signed 0.1.1 to 0.1.2 update](https://github.com/Russianranger/Exile4Android/actions/runs/50730806490) retained a checkpoint and snapshot and exported a verified diagnostic bundle on Android 11 with ARM translation. The separate Android 13 debug test exercised the same profile transition. Repeat the in-place update, settings and export checks on the handheld.
-- **M2** · Linux ARM64 built and tested the pinned server in a network-disabled container and repeated its checks using the published ZIP under PRoot. The Thor completed the 0.1.1 server probe in 1.824 seconds. Repeat after an offline reimport with the test profile present. The full server stack is a later milestone.
+- **M2** · Linux ARM64 built and tested the pinned server in a network-disabled container and repeated its checks using the published ZIP under PRoot. The Thor completed the 0.1.1 server probe in 1.824 seconds. In 0.2.0 the login, patch and game servers start twice, save and stop on ARM64 Linux, run by the app's own code. The Thor still has to repeat that.
 - **M3** · An x64 diagnostic ran through Wine and FEX. DXVK produced 24 frames with software Vulkan on the ARM64 runner. The 0.1.1 Thor run reached `DISPLAY` and exited 124 during Wine setup. In 0.1.2, the [fresh and reused Wine environments](https://github.com/Russianranger/Exile4Android/actions/runs/50730403147) passed both the command and x64 stages on Linux ARM64. The Thor must still prove Turnip rendering, Android presentation, controller input and audible output. A failed graphics probe takes priority over a full client import.
-- **M4** · The disposable database pair survived host fault tests including a killed restore process. Real save acknowledgement, migration and encrypted exports belong to M6 and M10.
+- **M4** · The disposable database pair survived host fault tests including a killed restore process. The game server's own save line is now required after every stop. Real saves, migration and encrypted exports belong to M6 and M10.
 
 The foundation release is a device test. Keep gameplay claims and full-resolution performance targets open until M7 and M8.
 

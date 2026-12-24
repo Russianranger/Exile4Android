@@ -1,5 +1,7 @@
 # Thor acceptance tests
 
+Run the [server test](SERVER-TEST.md) first. It is the current open check.
+
 Start with the [foundation walkthrough](FOUNDATION.md). The first Thor session on 0.1.1 verified both downloads, passed the local server probe and stopped at Wine initialization. Use 0.1.2 to retest Windows. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
 
 ## Immediate Windows retest

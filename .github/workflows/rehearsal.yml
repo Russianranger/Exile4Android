@@ -1,20 +1,27 @@
 name: Rehearse installed runtimes
+# Runs the app's own start, stop and test code on ARM64 Linux against the exact packages that the app pins.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
+    paths: &paths
       - 'tests/installed_pack.py'
       - 'tests/build-host-proot.sh'
+      - 'tests/*.java'
+      - 'tests/compile.sh'
+      - 'delivery/server.json'
       - '.github/workflows/rehearsal.yml'
-      - 'app/**/RuntimePack.java'
+      - 'app/src/main/java/**'
       - 'app/src/main/assets/**'
+  pull_request:
+    paths: *paths
 permissions:
+  actions: read
   contents: read
 jobs:
   check:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -25,9 +32,22 @@ jobs:
           persist-credentials: false
       - name: Build the patched PRoot for native Linux
         run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
-      - name: Unpack the pinned app download and run its device entry point
+      - name: Find the server package, released or still waiting for its pull request
+        if: matrix.kind == 'server'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(jq -r .tag delivery/server.json)
+          file=$RUNNER_TEMP/server/exile-server-arm64.zip
+          mkdir -p "$RUNNER_TEMP/server"
+          curl -fLsS --retry 3 -o "$file" "https://github.com/Russianranger/Exile4Android/releases/download/$tag/exile-server-arm64.zip" ||
+            gh run download "$(jq -r .buildRun delivery/server.json)" --repo "$GITHUB_REPOSITORY" --name server-distribution --dir "$RUNNER_TEMP/server"
+          echo "E4_PACK=$file" >> "$GITHUB_ENV"
+      - name: Unpack the pinned runtime and run the app's tests against it
         env:
           KIND: ${{ matrix.kind }}
         run: |
+          java -version
           export PROOT_LOADER="$RUNNER_TEMP/proot/src/loader/loader"
           python3 -B tests/installed_pack.py "$KIND" "$RUNNER_TEMP/proot/src/proot"

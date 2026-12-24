@@ -1,17 +1,25 @@
 # Exile4Android handoff
 
-**December 20, 2026 · Foundation (M1–M4) · Server passed on the Thor. Windows retest pending.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the six donor snapshots and submodule revisions intact.
+**December 24, 2026 · 0.2.0 starts, saves and stops the real servers. Thor run pending.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. He asked for the server's, which now sits on his fork's newest commit.
 
 ## Current delivery
 
-Start with the [foundation test guide](docs/FOUNDATION.md) and [roadmap](ROADMAP.md). The release targets the AYN Thor Max, Android 13, Snapdragon 8 Gen 2 and Adreno 740. Use the [feasibility report](docs/LocalExile-Thor-Feasibility.pdf) for the original scope. The launcher runs component checks and a disposable SQLite profile. It cannot import or start the game yet.
+Start with the [server test](docs/SERVER-TEST.md) and [roadmap](ROADMAP.md). The target is the AYN Thor Max, Android 13, Snapdragon 8 Gen 2 and Adreno 740. The [feasibility report](docs/LocalExile-Thor-Feasibility.pdf) keeps the original scope. The app cannot set up a client or start the game yet.
 
 | Component | Evidence | Remaining device checks |
 | --- | --- | --- |
-| App | [0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation) from [05c995a8](https://github.com/Russianranger/Exile4Android/tree/05c995a82689585f10175bebacaafa2f132064ac). [Android build](https://github.com/Russianranger/Exile4Android/actions/runs/50730403152) and [release record](delivery/wine-startup.json). | Install directly over 0.1.1. Keep both runtime packages. Check controller navigation, notification cancellation, activity recreation and external ZIP export. |
-| Server | [Build 50624279589](https://github.com/Russianranger/Exile4Android/actions/runs/50624279589) at `3dbb4cd4` verified ARM64 executables and exercised the CLI, known builds, missing client, Node, ooz-wasm, both Auth schemas and SQLite. [Installer and sources](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-server-50624279589-1). | The 0.1.1 device probe passed. Reimport offline with a disposable checkpoint when testing recovery. Real account setup and the three-service session are later work. |
-| Windows | [Build 50625656289](https://github.com/Russianranger/Exile4Android/actions/runs/50625656289) at `f5d92e2e` passed its ARM64 qualification job. Its publication step failed. [Run 50626635849](https://github.com/Russianranger/Exile4Android/actions/runs/50626635849) checked and published the same ZIP and sources as the [Windows component](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-windows-50625656289-1). | Check KGSL, Turnip, the moving bar, physical controller, sound and both frame display modes. Repeat offline and keep the reports. |
-| Restore | Paired, closed SQLite files with a shared UUID, role and checkpoint. The host tests reject partial and mismatched input. A subprocess terminates just before pointer replacement to exercise recovery. | Try external export and import, cancel a task and relaunch on the Thor. Never use an actual player save here. |
+| App 0.2.0 | Not signed yet. The [Android workflow](.github/workflows/foundation.yml) builds the unsigned release and a test APK with its own ID, `….debug`. On an Android 13 emulator the app's own PRoot ran both modes, SIGINT saved, cancel ended every guest and the wake lock was released. The servers there were stand-ins. | Run the [server test](docs/SERVER-TEST.md). |
+| Server | [Build 51650186871](https://github.com/Russianranger/Exile4Android/actions/runs/51650186871) from LocalExile `dea1ac23`. The [rehearsal](.github/workflows/rehearsal.yml) ran the app's own code against this exact package on ARM64 Linux: two starts, two confirmed saves, a cancelled start, both PRoot modes. [Record](delivery/server.json). | Start times, idle cost and memory on the Thor. |
+| Windows | [Component](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-windows-50625656289-1), unchanged. It now runs in PRoot's fast mode. Command, x64 and reuse stages passed on ARM64 Linux in both modes. | KGSL, Turnip, the moving bar, controller, sound and both display modes. |
+| Restore | Unchanged. Paired, closed SQLite files with a shared ID, role and checkpoint. | External export and import. Never use a real save here. |
+
+### What 0.2.0 changed
+
+- **PRoot** ran with `PROOT_NO_SECCOMP=1`, which stops the guest on every system call. [RuntimeTest](app/src/main/java/io/github/russianranger/exile4android/RuntimeTest.java) now checks the fast mode first and uses it when PRoot itself reports it. On ARM64 Linux the [first server start](https://github.com/Russianranger/Exile4Android/actions/runs/51652664852) took 26 s instead of 43 s and a repeat start 9 s instead of 12 s.
+- **Stopping.** PRoot ignores SIGTERM, and SIGKILL leaves its guests running. [Guest](app/src/main/java/io/github/russianranger/exile4android/Guest.java) asks a listening script to stop, then sends PRoot SIGABRT, then checks that every traced process is gone.
+- **Logs** of the last six runs are kept and exported. 0.1.x deleted them, which is why the 0.1.1 Wine time-out was never explained.
+- **Awake.** A wake lock covers downloads and tests. Limits no longer count time asleep.
+- **Server package.** A release now publishes the bytes that were tested. Build with [server.yml](.github/workflows/server.yml) on any branch, then record the run in [delivery/server.json](delivery/server.json) and pin it in RuntimePack. [publish-server.yml](.github/workflows/publish-server.yml) releases it when that record reaches main. Build artifacts expire after 30 days.
 
 ### 0.1.2 Windows retest
 
@@ -43,7 +51,8 @@ The original release job stopped when its source run included a failed emulator 
 
 | File | GitHub release | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| Server | `foundation-server-50624279589-1` | 328,784,187 | `0fb7964b77a079b74488dda7fb3cb7db3b4e4c2b6ac33cac7ab7b1f0f36c5181` |
+| Server, 0.1.x | `foundation-server-50624279589-1` | 328,784,187 | `0fb7964b77a079b74488dda7fb3cb7db3b4e4c2b6ac33cac7ab7b1f0f36c5181` |
+| Server, 0.2.0 | `foundation-server-51650186871-1` | 334,726,772 | `1384507f6c410e889435e7099d2147350224ee415d934d8a015eee0bc2d644e6` |
 | Windows | `foundation-windows-50625656289-1` | 1,029,870,962 | `2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c` |
 | APK 0.1.0 | `v0.1.1-foundation` | 205,689 | `ae2b28e9165b482a85d81b05c0eb8f2d304c1903dfc14c56954f672cf2db5d57` |
 | APK 0.1.1 | `v0.1.1-foundation` | 205,689 | `c51954b400bc25fb26b57191d763759c085885a2338cbf3a3b70f4ba7004ff09` |
@@ -69,21 +78,28 @@ bash tools/build_native.sh
 - Use [server](.github/workflows/server.yml) and [Windows](.github/workflows/windows.yml) jobs on native ARM64 runners. Keep the release ZIPs and source archives available. A new build can have different bytes. Verify the new assets and update [RuntimePack](app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java) deliberately. A release tag alone cannot change an app's accepted bytes.
 - The app checks available space and checksum, stages files and relative links, verifies the ELF machine, then activates one directory. Reinstall replaces the private Wine prefix with the runtime. The test profile lives separately. A stopped download starts over. A successful activation discards older runtime directories. Runtime rollback and resume remain open.
 - Only the original x64 fixture understands the custom frame, click and gamepad files. The hardware-buffer option still copies the D3D11 readback to Android. General Windows audio, game input and zero-copy presentation require separate implementation. The app records launch stages, a sample of launcher PSS at report time, adapter tokens and Android draw counts. These are insufficient to determine client FPS, sustained heat or combined process memory.
-- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. Use versionCode 4 or greater next. Never commit keystores, passphrases, private logs, player files or game assets.
+- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. 0.2.0 is versionCode 4 and still unsigned. Never commit keystores, passphrases, private logs, player files or game assets.
 
 ## Next development decision
 
-Run the [Thor checklist](docs/FOUNDATION.md) before advancing to M5. If Windows fails before `X64`, inspect the private prefix, PRoot execution and Wine startup. A failure after `D3D11` calls for the GPU and display evidence. If the bar is blank, compare CPU and hardware-buffer modes. Record which mode was actually used. If a restore fails, preserve the original generation and exported snapshot. Fix failures at the earliest reproducible stage before preparing a full client.
+1. Read the Thor's [server test](docs/SERVER-TEST.md) report. If fast mode failed its check, look at `check-fast.log` first.
+2. Build setup from the client that is already on the device (M5). The owner has 3.29.3c. Bind that folder at `/opt/exile/Client` instead of copying about 70 GB. LocalExile's setup adds `Game.exe` and `Game.patched.exe` there and changes the login list inside `Content.ggpk`, so ask before the first write and keep the original list.
+3. Add a `serve` mode to [server_session.sh](app/src/main/assets/server_session.sh) for real sessions, with the profile folder in the app's permanent files.
+4. Start the game. The quickest route is the owner's Winlator fork: its `XServerDisplayActivity` is exported and accepts a shortcut, so Play can start the servers and then open it.
 
 ## Integration notes for M5–M8
 
 ### Server
 
-The reviewed [LocalExile revision](https://github.com/Russianranger/localexile/tree/0d4099c5d8cec65916fdf7f8a4d8ab0b792b0250) has a native Linux server model and a separate Windows client runner. The original release script uses x64 and `Directory.Build.targets` picks the build host for ReadyToRun. [Our packaging script](packaging/server/build.sh) adapts a disposable copy and runs on Linux ARM64 with .NET SDK 10.0.405 and Node 24.19.0. The [Debian base](packaging/server/Dockerfile) is pinned by digest and snapshot date. Preserve the native architecture checks when changing the build. Keep data writable outside the versioned runtime.
+The pinned [LocalExile revision](https://github.com/Russianranger/localexile/tree/dea1ac23dd3d491a23083b205c54808951382011) accepts client builds 327984 and 328126 (3.29.3c) and 328228 (3.29.3d). [Our packaging script](packaging/server/build.sh) adapts a disposable copy of its release script to Linux ARM64 with .NET SDK 10.0.405 and Node 24.19.0. The [Debian base](packaging/server/Dockerfile) is pinned by digest and snapshot date.
 
-LocalExile exposes `builds`, `check`, `setup` and `run` with JSON progress. For a server-only test use `run --no-client --json --no-update-check` after setup. The current launcher still checks its client and extraction on that route. A synthetic executable probe cannot substitute for an authorized full client when running the real stack.
-
-The order is Patch, Gateway, Auth. Default loopback ports are 12995 and 8080 for patch services, 6112 for Gateway and 20493/20495 for login and control. Keep optional Chat disabled unless explicitly loopback-bound. Replace `GetActiveTcpListeners()` with service-specific startup signals and bounded application checks. [Android restricts /proc/net](https://developer.android.com/about/versions/10/privacy/changes). A sleeping process or occupied port is insufficient evidence of readiness.
+- **Do not use `LocalExile run` on Android.** It reads the system's list of listening ports, which [Android blocks](https://developer.android.com/about/versions/10/privacy/changes), and it kills the game server on every way out. `setup`, `check`, `builds` and `account` are fine.
+- **Start the three servers directly.** [server_session.sh](app/src/main/assets/server_session.sh) holds the commands, settings and ready lines. An open port proves nothing: login listens before it can answer.
+- **Login before game server.** Both build missing databases. Started together on a new profile, one of them now and then stopped with "database schema has changed".
+- **Only SIGINT saves**, sent to the game server's own process. SIGTERM ends it unsaved. Its exit code is 0 even after a failed save, so require the line `unsaved progress saved (the Gateway stopped)` and no failure lines.
+- **Never use the game server's stop pipe from the app.** Under PRoot it refuses the caller, and the next SIGINT then crashes without saving.
+- `Game_GATEWAY_ENTER=1` is required, or a client never enters its area. The patch server's web port moved from 8080 to 18080.
+- .NET reserves address space for its heap. Android gives a process 39 bits, so `DOTNET_GCRegionRange` sets a size that fits. Do not cap the heap itself.
 
 ### Client and presentation
 
@@ -93,9 +109,11 @@ Use the upstream client build checks, dedicated account, private profile, separa
 
 ### Data safety
 
-Player state lives in `data/auth.db` and `data/characters.db`. Legacy `saves.db` needs a protected migration. Active progress can be buffered. The [Gateway](resources/localexile/src/GameServer.Gateway/Connection/Program.cs) defaults to 45-second dirty checkpoints. A shorter 10 to 15 second interval is an experiment.
+Player state lives in `data/auth.db` and `data/characters.db`. The servers write below their own folder, which the next runtime install deletes. `RuntimeTest.profile` binds `data`, `Config`, `logs` and `Mods` from elsewhere and refuses a folder inside the runtime. Use it for every real session.
 
-The [desktop launcher](resources/localexile/src/LocalExile/Servers.cs) can terminate servers abruptly. The [Gateway save routine](https://github.com/Russianranger/localexile/blob/0d4099c5d8cec65916fdf7f8a4d8ab0b792b0250/src/GameServer.Gateway/Connection/Program.Connection.cs#L34-L81) catches write errors. Add a positive acknowledgement after writes succeed and before the process exits. Retain the running session for retry on failure. Wait for writers to settle, then use the [Waypoint paired backup](resources/waypoint/src/Launcher.Core/SqliteSaveBackup.cs), verify both staged databases and switch profile generations atomically. Keep prior snapshots if verification fails.
+Active progress can be buffered. [Checkpoints](resources/localexile/src/GameServer.Gateway/Connection/Program.cs) default to 45 seconds and we ask for 15. A hard kill can lose that much. There is no command that saves and confirms while the game goes on. A small server mod could add one.
+
+After a confirmed stop, copy both databases, verify the copies and switch profile generations atomically. The server package includes `sqlite3`. Keep prior snapshots if verification fails.
 
 Separate clean exit, last committed checkpoint and last exported backup in the UI. A forced Android process death can lose uncommitted changes. Map portals, ground loot and monsters belong to memory. Never claim that a backup resumes an active instance.
 

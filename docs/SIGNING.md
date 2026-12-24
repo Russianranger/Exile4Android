@@ -52,7 +52,7 @@ Choose a fresh output path on a filesystem supporting hard links. The tool check
 
 ## Foundation delivery
 
-Version codes **1–3** are assigned. Use **4** or greater for the next release. The [0.1.2 record](../delivery/wine-startup.json) covers only the new update. The [0.1.2 workflow](../.github/workflows/wine-startup.yml) uses the preceding published APK by checksum to test the signed upgrade. The Gradle `first` variant is a test fixture and must never replace a previously published APK.
+Version codes **1–3** are published. **4** belongs to 0.2.0, which is not signed yet. Use **5** or greater after it. The [0.1.2 record](../delivery/wine-startup.json) covers only the new update. The [0.1.2 workflow](../.github/workflows/wine-startup.yml) uses the preceding published APK by checksum to test the signed upgrade. The Gradle `first` variant is a test fixture and must never replace a previously published APK.
 
 ### Original release pair
  The [build record](../delivery/foundation.json) contains public APK v2 signature blocks for two exact zipaligned inputs. The private signing operation ran outside GitHub. The [verification workflow](../.github/workflows/publish.yml) checks the build run and commit, reattaches the matching block, verifies the final checksum, then runs the Android SDK's `apksigner`, `zipalign` and `aapt2`. The upgrade job installs both verified releases on an emulator that accepts ARM64, checks recovery and reads the exported diagnostics ZIP. A signature block cannot sign a changed APK. Keep using the original private identity for every update.

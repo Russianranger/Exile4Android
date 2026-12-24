@@ -2,7 +2,9 @@
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -54,6 +56,17 @@ class Packages(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.create(files)
 
+    def test_the_app_pins_the_recorded_server_build(self):
+        record = json.loads((ROOT / "delivery/server.json").read_text())
+        app = (ROOT / "app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java").read_text()
+        pin = re.search(r'new RuntimePack\("server","([-\w]+)",\s*"([a-f0-9]{64})",(\d+)L,(\d+)L\)', app).groups()
+        self.assertEqual(pin, (record["tag"], record["sha256"], str(record["bytes"]), str(record["expanded"])))
+        self.assertIn(str(record["buildRun"]), record["tag"])
+        sources = json.loads((ROOT / "resources/sources.lock.json").read_text())["sources"]
+        self.assertEqual(record["localexile"], sources["localexile"]["commit"])
+        self.assertIn("commit=" + record["localexile"], (ROOT / "packaging/server/build.sh").read_text())
+
     def test_shell_scripts_parse(self):
-        for script in list((ROOT / "packaging").rglob("*.sh"))+[ROOT / "tools/build_native.sh"]:
+        for script in [*(ROOT / "packaging").rglob("*.sh"), *(ROOT / "tests").glob("*.sh"), ROOT / "tools/build_native.sh",
+                       *(ROOT / "app/src/main/assets").glob("*.sh")]:
             subprocess.run(["bash","-n",script],check=True)

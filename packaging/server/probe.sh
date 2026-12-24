@@ -2,7 +2,8 @@
 # Run in an isolated profile. No client access and no listener sockets.
 set -eu
 export DOTNET_EnableDiagnostics=0 DOTNET_PROCESSOR_COUNT=4 DOTNET_gcServer=0
-export DOTNET_GCHeapHardLimit=30000000
+# Reserve 32 GiB of addresses (hex). An Android process has 39 bits in all. This is no limit on memory use.
+export DOTNET_GCRegionRange=800000000
 export Game_AUTH_DB=/session/auth.db Game_CHARACTERS_DB=/session/characters.db
 cd /opt/exile
 test "$(uname -m)" = aarch64

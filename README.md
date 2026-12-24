@@ -2,7 +2,7 @@
 
 An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
 
-**Foundation 0.1.2 · December 20, 2026.** Install the [signed ARM64 update](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation) over 0.1.1 and keep both runtime packages. The Thor passed the server check. This update addresses the Windows startup timeout. Follow the [Thor walkthrough](docs/FOUNDATION.md) to check the renderer, input, audio and test-profile recovery. This preview cannot run Path of Exile. All gameplay performance targets remain open.
+**0.2.0 · December 24, 2026.** The app now starts the real login, patch and game servers in PRoot's fast mode, stops them and checks that the game server confirmed its save. Follow the [server test](docs/SERVER-TEST.md) on the Thor. The test app installs beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation). **You cannot play yet.** Setup from an existing client folder comes next. All gameplay performance targets remain open.
 
 [![Launcher showing both runtime prerequisites on Android 13](docs/screens/home.png)](docs/FOUNDATION.md)
 
@@ -10,6 +10,7 @@ The [Android 13 emulator test](https://github.com/Russianranger/Exile4Android/ac
 
 | Start here | What it covers |
 | --- | --- |
+| [Server test](docs/SERVER-TEST.md) | What to run on the Thor now and what to send back |
 | [Feasibility report](docs/LocalExile-Thor-Feasibility.pdf) | Original three-page assessment, device evidence and limitations |
 | [Roadmap](ROADMAP.md) | Milestones, dependencies and acceptance tests through stable releases |
 | [Handoff](HANDOFF.md) | Current state, known blockers and next implementation steps |
@@ -30,11 +31,11 @@ Use Python 3.11 or newer and Git. The default checks work offline and need no si
 ```sh
 python3 -B tools/check_baseline.py
 python3 -B -m unittest discover -s tests -v
-# With JDK 17+ installed, also run the Android profile transaction logic
+# With JDK 17+ installed, also test the app classes that need no Android
 bash tests/profile.sh
 ```
 
-The checks cover the report, source pins, public signing identity, runtime archives, Wine staging and diagnostics, APK reconstruction and SQLite recovery cases. See [the engineering handoff](HANDOFF.md) for Android SDK and runtime build instructions. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
+The checks cover the report, source pins, public signing identity, runtime archives, server start and stop with stand-in servers, Wine staging, kept logs, APK reconstruction and SQLite recovery cases. See [the engineering handoff](HANDOFF.md) for Android SDK and runtime build instructions. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
 
 ## Scope and distribution
 

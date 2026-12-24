@@ -1,12 +1,7 @@
 name: Build server runtime
+# Builds and tests only. publish-server.yml releases a build once delivery/server.json names it on main.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'packaging/server/**'
-      - 'packaging/pack_root.py'
-      - '.github/workflows/server.yml'
 permissions:
   contents: read
 jobs:
@@ -31,23 +26,4 @@ jobs:
           path: out/
           compression-level: 0
           if-no-files-found: error
-          retention-days: 7
-  publish:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Russianranger/Exile4Android'
-    needs: qualify
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: server-distribution
-          path: out
-      - name: Publish versioned runtime and sources
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          cd out
-          sha256sum --check exile-server-arm64.zip.sha256
-          gh release create "foundation-server-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'Foundation · ARM64 server test package' --notes "Offline component for the Exile4Android foundation tests, built from $GITHUB_SHA. Import the ZIP from Setup. Device qualification remains pending. Contains no game client or account data." ./*
+          retention-days: 30
