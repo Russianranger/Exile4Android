@@ -73,3 +73,7 @@ app/src/main/jniLibs/
 
 # The only bundled ZIP is the scrubbed stock Wine test template.
 !app/src/main/assets/wine-template.zip
+
+# Test builds of PRoot for the emulator
+app/src/debug/jniLibs/
+guest.tar

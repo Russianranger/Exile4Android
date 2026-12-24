@@ -128,6 +128,9 @@ public final class Home extends Activity {
     void render(boolean retain){
         int y=retain&&scroll!=null?scroll.getScrollY():0;
         panel=null;epoch=Session.change;
+        // Keep the picture on during a test. Installs only need the processor, and the service sees to that.
+        if(Session.busy.get()&&Session.action.startsWith("probe"))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         compact=getResources().getConfiguration().screenWidthDp<760||getResources().getConfiguration().screenHeightDp<395;
         LinearLayout base=layout(true);base.setBackgroundColor(BG);
         base.setOnApplyWindowInsetsListener((v,w)->{
@@ -211,8 +214,11 @@ public final class Home extends Activity {
         gap(buttons,8);job(buttons,"Import ZIP",false,()->pick("install-"+r.id,null));
     }
     void setup(){
-        pack(RuntimePack.SERVER,"Local server","Check ARM64, all three client versions, Node and SQLite. No game files are needed.");
+        pack(RuntimePack.SERVER,"Local server","Starts the login, patch and game servers twice, measures them and checks that they save when stopped. No game files are needed. Allow a few minutes and 0.5 GB free.");
         pack(RuntimePack.WINDOWS,"Windows runtime","First run prepares Wine offline. Allow 2.5 GB free. Move the left stick and press A when the bar appears.");
+        boolean fast=prefs.getBoolean("fast",true);
+        LinearLayout mode=card("Runtime speed","Fast mode uses far less CPU time. Every test checks it first and falls back by itself. Choose Compatibility only if a test still fails.");
+        job(row(mode),fast?"Fast  ·  Change":"Compatibility  ·  Change",false,()->{prefs.edit().putBoolean("fast",!fast).apply();render(true);});
         boolean hw=prefs.getBoolean("hardware",true);
         LinearLayout c=card("Frame display","Compare Android hardware buffers with a CPU bitmap. Both modes copy a 320 × 180 test frame.");
         job(row(c),hw?"Hardware buffer  ·  Change":"CPU bitmap  ·  Change",false,()->{prefs.edit().putBoolean("hardware",!hw).apply();render(true);});
@@ -235,9 +241,10 @@ public final class Home extends Activity {
         job(options,"Import ZIP",false,()->pick("import",null));
     }
     void diagnostics(){
-        LinearLayout card=card("Support report","Includes device and build details, stage timings, test results and free space. Excludes saved databases, file paths and raw process logs.");
+        LinearLayout card=card("Support report","Includes device and build details, timings, test results and the raw logs of the last six runs. The logs name folders on this device. Read them before you post them publicly. Saved databases stay out.");
         job(row(card),"Export diagnostics",true,()->pick("report","Exile4Android-diagnostics-"+System.currentTimeMillis()+".zip"));
-        text(page,"Frame display",14,GOLD,true);gap(page,5);text(page,prefs.getString("display","No frames measured yet."),12,DIM,false);
+        text(page,"Local server",14,GOLD,true);gap(page,5);text(page,prefs.getString("serverResult",prefs.getString("serverStage","Not tested yet.")),12,DIM,false);
+        gap(page,12);text(page,"Frame display",14,GOLD,true);gap(page,5);text(page,prefs.getString("display","No frames measured yet."),12,DIM,false);
         if(prefs.contains("wineStage"))text(page,"Wine · "+prefs.getString("wineStage","untested"),12,DIM,false);
         if(prefs.contains("adapter"))text(page,"DXVK adapter · "+prefs.getString("adapter","unreported"),12,DIM,false);
         gap(page,12);text(page,"Recent tasks",14,GOLD,true);gap(page,6);

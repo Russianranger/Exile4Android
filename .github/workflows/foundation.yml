@@ -3,16 +3,19 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
+    paths: &paths
       - 'app/**'
       - 'gradle/**'
       - 'gradle*'
       - '*.gradle'
       - 'native/**'
       - 'tools/build_native.sh'
-      - 'tests/android_smoke.py'
-      - 'tests/emulator-manifest.xml'
+      - 'tests/android_*.py'
+      - 'tests/*emulator*'
+      - 'tests/stub_server.pl'
       - '.github/workflows/foundation.yml'
+  pull_request:
+    paths: *paths
 permissions:
   contents: read
 jobs:
@@ -52,12 +55,29 @@ jobs:
             done
           done
           (cd out && sha256sum *.apk native-sources.tar.gz | tee SHA256SUMS)
+      - name: Build a test APK that installs beside the signed app
+        run: |
+          ./gradlew --no-daemon :app:assembleUpdateDebug
+          mkdir preview
+          apk=preview/Exile4Android-test-$(git rev-parse --short HEAD).apk
+          cp app/build/outputs/apk/update/debug/*.apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='io.github.russianranger.exile4android.debug'"
+          for f in libproot.so libproot-loader.so libframes.so; do
+            unzip -p "$apk" "lib/arm64-v8a/$f" | cmp - app/src/main/jniLibs/arm64-v8a/"$f"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: foundation-inputs
           path: out/
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-apk
+          path: preview/
+          if-no-files-found: error
+          retention-days: 30
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -71,14 +91,18 @@ jobs:
           java-version: '17'
           cache: gradle
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Build PRoot and a small server package for the emulator's x86_64 processor
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+          bash tests/build-emulator-proot.sh
+          bash tests/emulator-guest.sh guest.tar
       - name: Build isolated debug variants without ARM libraries
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           # Limit this overlay to the hosted x86 SQLite and UI check. Real APKs
           # keep Android hardware acceleration and are tested separately.
           mkdir -p app/src/debug
           cp tests/emulator-manifest.xml app/src/debug/AndroidManifest.xml
-          ./gradlew --no-daemon :app:assembleFirstDebug :app:assembleUpdateDebug
+          ./gradlew --no-daemon -Pabi=x86_64 :app:assembleFirstDebug :app:assembleUpdateDebug
           sudo chown "$USER" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -92,6 +116,7 @@ jobs:
           script: |
             adb shell getprop ro.build.version.sdk
             python3 tests/android_smoke.py
+            python3 tests/android_servers.py
       - name: Collect emulator failure indicators
         if: failure()
         run: |

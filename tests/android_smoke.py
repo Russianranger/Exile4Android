@@ -10,6 +10,9 @@ from pathlib import Path
 import re
 
 signed = os.environ.get("E4_SIGNED") == "1"
+# The fixture for the older version, then the version under test.
+codes = re.findall(r"versionCode (\d+); versionName '([^']+)'", Path("app/build.gradle").read_text())
+versions = dict(zip(("first","update"), codes, strict=True))
 id = "io.github.russianranger.exile4android" + ("" if signed else ".debug")
 out = Path("smoke")
 out.mkdir(exist_ok=True)
@@ -46,8 +49,7 @@ def click(name):
 
 def install(flavor):
     if signed:
-        version="0.1.1" if flavor=="first" else "0.1.2"
-        apk=Path("verified",f"Exile4Android-{version}-arm64.apk")
+        apk=Path("verified",f"Exile4Android-{versions[flavor][1]}-arm64.apk")
     else:
         apk=next(Path("app/build/outputs/apk",flavor,"debug").glob("*.apk"))
     result=adb("install","-r","-g",str(apk))
@@ -55,7 +57,7 @@ def install(flavor):
     print(adb("shell","am","start","-n",id+"/io.github.russianranger.exile4android.Home"))
     find("Open setup")
 
-try:
+def recovery():
     adb("shell","wm","size","1080x1920")
     adb("shell","wm","density","390")
     adb("shell","settings","put","system","accelerometer_rotation","0")
@@ -71,7 +73,7 @@ try:
     save("before-update")
     adb("shell","am","force-stop",id)
     install("update")
-    find("Foundation  0.1.2")
+    find("Foundation  "+versions["update"][1])
     click("Backups");find("Test checkpoint 1");click("Restore");click("Continue")
     find("Test checkpoint 0");save("restored")
     click("Roll back");click("Continue");find("Test checkpoint 1")
@@ -97,7 +99,7 @@ try:
         with zipfile.ZipFile(io.BytesIO(adb("exec-out","cat",path))) as z:
             assert z.testzip() is None and sorted(z.namelist())==["device.json","stages.txt"]
             device=json.loads(z.read("device.json"))
-            assert device["testStep"]==1 and device["versionCode"]==3 and device["sdk"]==sdk
+            assert device["testStep"]==1 and device["versionCode"]==int(versions["update"][0]) and device["sdk"]==sdk
             history=z.read("stages.txt").decode()
             for op in ["advance","backup","restore","rollback"]:
                 assert op+" · OK" in history
@@ -105,10 +107,16 @@ try:
                 assert marker not in history
             print("Verified exported diagnostic archive, recorded version, stages, checkpoint and privacy checks.")
 
-finally:
+def evidence():
     if subprocess.run(["adb","get-state"],capture_output=True).returncode:
         (out/"disconnected.txt").write_text("ADB lost the hosted emulator during the UI test.")
     else:
         save("last")
         (out/"crash.txt").write_bytes(adb("logcat","-b","crash","-d","-t","100"))
         (out/"launch.txt").write_bytes(adb("logcat","-d","-t","1000","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","WindowManager:W","*:S"))
+
+if __name__ == "__main__":
+    try:
+        recovery()
+    finally:
+        evidence()

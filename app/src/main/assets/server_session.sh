@@ -24,6 +24,8 @@ export Game_GATEWAY_ENTER=1               # Without it a client never enters its
 export Game_SAVE_CHECKPOINT_SECONDS=15    # What a hard kill can cost. The server's default is 45.
 export Game_PACKET_DUMPS=0
 
+# Seconds. Host tests shorten these. The first start builds the game databases, so it gets ten minutes.
+start_limit=${E4A_START_LIMIT:-600} save_limit=${E4A_SAVE_LIMIT:-60} settle=${E4A_SETTLE:-5} sample=${E4A_SAMPLE:-15}
 declare -A pid=()
 round=1
 ready=
@@ -105,8 +107,7 @@ start_all() {
             fail "${name^^}" EXIT $?
         done
         now
-        # The first start builds the game databases, so it gets ten minutes.
-        [ $((ms - began)) -lt 600000 ] || fail "${waiting[0]^^}" TIMEOUT
+        [ $((ms - began)) -lt $((start_limit * 1000)) ] || fail "${waiting[0]^^}" TIMEOUT
         [ ${#waiting[@]} -eq 0 ] || pause 0.5
     done
     connects 18080 || fail PATCH WEB
@@ -127,11 +128,11 @@ measure() {
     local name server=0 tracer=0 began kb=0 key value rest tracer_pid=0 comm=
     read -r comm <"/proc/$PPID/comm" 2>/dev/null
     case $comm in *proot*) tracer_pid=$PPID ;; esac
-    pause 5
+    pause "$settle"
     ticks=0; for name in auth patch gateway; do used "${pid[$name]}"; done; server=$ticks
     ticks=0; used "$tracer_pid"; tracer=$ticks
     now; began=$ms
-    pause 15
+    pause "$sample"
     ticks=0; for name in auth patch gateway; do used "${pid[$name]}"; done; server=$((ticks - server))
     ticks=0; used "$tracer_pid"; tracer=$((ticks - tracer))
     now
@@ -148,7 +149,7 @@ stop_all() {
     now; began=$ms
     if alive gateway; then
         kill -INT "$game"
-        for ((i = 0; i < 240; i++)); do alive gateway || break; sleep 0.25; done
+        for ((i = 0; i < save_limit * 4; i++)); do alive gateway || break; sleep 0.25; done
         if alive gateway; then
             say "FAIL:SAVE:TIMEOUT:0"
             kill -KILL "$game"

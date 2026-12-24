@@ -9,19 +9,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.zip.*;
 import javax.net.ssl.HttpsURLConnection;
 
 final class RuntimePack {
-    interface Events {
-        void status(String msg);
-        void check()throws InterruptedIOException;
-        void wine(String status,boolean frames);
-        void detail(String note);
-    }
-    static final RuntimePack SERVER=new RuntimePack("server","foundation-server-50624279589-1",
-            "0fb7964b77a079b74488dda7fb3cb7db3b4e4c2b6ac33cac7ab7b1f0f36c5181",328784187L,1117048053L);
+    static final RuntimePack SERVER=new RuntimePack("server","foundation-server-51650186871-1",
+            "1384507f6c410e889435e7099d2147350224ee415d934d8a015eee0bc2d644e6",334726772L,1134951717L);
     static final RuntimePack WINDOWS=new RuntimePack("windows","foundation-windows-50625656289-1",
             "2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c",1029870962L,3672619923L);
     final String id,tag,hash;
@@ -164,11 +157,10 @@ final class RuntimePack {
             }
         }
     }
-    private static final Set<String> MARKERS=new HashSet<>(Arrays.asList(
-        "ARM64","BUILDS","MISSING_CLIENT_REJECTED","NODE","SQLITE","SERVER_OK"));
-    // Only expose recognized device model and driver tokens from this probe's DXVK logs.
-    String adapter(Context ctx){
-        File[] logs=work(ctx).listFiles(f->f.getName().matches("probe_(d3d11|dxgi)[.]log"));
+    /** Recognized device and driver names from the DXVK logs of the last Windows test. */
+    volatile String adapter="unreported";
+    private static String adapter(File work){
+        File[] logs=work.listFiles(f->f.getName().matches("probe_(d3d11|dxgi)[.]log"));
         if(logs==null)return "unreported";
         java.util.regex.Pattern known=java.util.regex.Pattern.compile(
             "(?i)\\b(?:Adreno(?: ?[(]TM[)])? ?[0-9]{3,4}|FD[0-9]{3,4}|Turnip|Mesa [0-9]{1,2}[.][0-9]{1,2}[.][0-9]{1,2})\\b");
@@ -185,87 +177,31 @@ final class RuntimePack {
         }
         return names.isEmpty()?"unreported":String.join(" / ",names);
     }
-    private static void copyAsset(Context ctx,File dir,String name)throws IOException{
-        try(InputStream in=ctx.getAssets().open(name);
-            FileOutputStream out=new FileOutputStream(new File(dir,name))){
-            byte[] buffer=new byte[65536];
-            int n;
-            while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
-        }
-    }
-    void probe(Context ctx,Events events)throws Exception {
-        File dir=current(ctx), work=work(ctx);
-        ProfileStore.remove(work);ProfileStore.mkdir(work);
-        File tmp=new File(ctx.getCacheDir(),this==SERVER?"s":"w");ProfileStore.remove(tmp);ProfileStore.mkdir(tmp);
-        File nativeDir=new File(ctx.getApplicationInfo().nativeLibraryDir);
-        File proot=new File(nativeDir,"libproot.so"),loader=new File(nativeDir,"libproot-loader.so");
+    /** Runs this runtime's test. The result is one line of measurements. */
+    String probe(Context ctx,Events events,boolean allowFast)throws Exception {
+        File root=current(ctx),work=work(ctx),libs=new File(ctx.getApplicationInfo().nativeLibraryDir);
+        File proot=new File(libs,"libproot.so"),loader=new File(libs,"libproot-loader.so");
         if(!proot.canExecute()||!loader.canExecute())throw new IOException("Missing ARM64 launcher");
-        List<String> command=new ArrayList<>(Arrays.asList(proot.getPath(),"--kill-on-exit","-0","-r",dir.getPath(),
-            "-b","/dev","-b","/proc","-b","/sys","-b",work+":/session","-b",tmp+":/tmp","-w","/session",
-            "/usr/bin/env","-i","USER=root","HOME=/root","PATH=/usr/local/bin:/usr/bin:/bin:/sbin","LANG=C.UTF-8",
-            "TMPDIR=/tmp"));
-        if(this==WINDOWS){
-            copyAsset(ctx,work,"windows_probe.py");
-            copyAsset(ctx,work,"wine-template.zip");
-            command.addAll(1,Arrays.asList("--link2symlink","--sysvipc"));
-            Collections.addAll(command,"/usr/bin/python3","-I","-B","-u","/session/windows_probe.py",hash,WineProgress.TEMPLATE);
-        }else Collections.addAll(command,"/bin/bash","/opt/probe.sh","device");
-        ProcessBuilder pb=new ProcessBuilder(command);
-        Map<String,String> env=pb.environment();env.clear();env.put("PATH","/system/bin");
-        env.put("PROOT_TMP_DIR",tmp.getPath());env.put("PROOT_LOADER",loader.getPath());env.put("PROOT_NO_SECCOMP","1");
-        File log=new File(work,"private.log");
-        pb.redirectErrorStream(true);pb.redirectOutput(log);
-        events.status("Starting "+id+" test");
-        Process p=pb.start();
-        long started=android.os.SystemClock.elapsedRealtime();
-        long limit=started+(this==SERVER?120000:420000);
-        WineProgress wine=this==WINDOWS?new WineProgress(started):null;
-        boolean passed=false;
-        try(FileInputStream source=new FileInputStream(log)){
-            boolean stopped=false;
-            StringBuilder line=new StringBuilder();
-            String displayed="";
-            byte[] data=new byte[8192];
-            long total=0;
-            while(true){
-                events.check();
-                long now=android.os.SystemClock.elapsedRealtime();
-                if(now>limit)throw wine!=null?wine.timeout():new IOException("Probe timeout");
-                int n=source.read(data);
-                if(n>0){
-                    total+=n;
-                    if(total>8*1024*1024)throw new IOException("Probe log limit");
-                    for(int j=0;j<n;j++){
-                        char ch=(char)(data[j]&255);
-                        if(ch!='\n'){
-                            if(ch!='\r'&&line.length()<2048)line.append(ch);
-                            continue;
-                        }
-                        String row=line.toString();line.setLength(0);
-                        if(wine!=null){
-                            String note=wine.accept(row,now);
-                            if(note!=null)events.detail(note);
-                        }else if(row.startsWith("E4A:")&&MARKERS.contains(row.substring(4))){
-                            events.status(row.substring(4));
-                            if(row.equals("E4A:SERVER_OK"))passed=true;
-                        }
-                    }
-                }
-                if(wine!=null){
-                    String next=wine.status(now);
-                    if(!next.equals(displayed)){
-                        displayed=next;events.wine(next,wine.frames());
-                    }
-                }
-                if(n>0)continue;
-                if(stopped)break;
-                stopped=p.waitFor(150,TimeUnit.MILLISECONDS);
-            }
-            if(wine!=null)wine.finish(p.exitValue());
-            else if(!passed||p.exitValue()!=0)throw new IOException("Probe exit "+p.exitValue());
+        keepLogs(ctx,work,id+"-interrupted");
+        ProfileStore.remove(work);ProfileStore.mkdir(work);
+        // Not the cache folder: Android may empty that while the servers use it. The short name keeps socket paths legal.
+        File tmp=new File(ctx.getDir("t",Context.MODE_PRIVATE),id);
+        RuntimeTest test=new RuntimeTest(new RuntimeTest.Device(){
+            public InputStream asset(String name)throws IOException {return ctx.getAssets().open(name);}
+            public long now(){return android.os.SystemClock.uptimeMillis();}
+            public void send(int pid,int signal)throws Exception {Os.kill(pid,signal);}
+        },events,proot,loader,root,work,tmp);
+        try{
+            if(this==SERVER)test.server(allowFast);else test.windows(allowFast,hash);
         }finally{
-            if(p.isAlive()){p.destroy();if(!p.waitFor(3,TimeUnit.SECONDS))p.destroyForcibly();}
-            Files.deleteIfExists(log.toPath());
+            if(this==WINDOWS)adapter=adapter(work);
+            keepLogs(ctx,work,id);
         }
+        return test.summary;
+    }
+    static RunLogs logs(Context ctx){return new RunLogs(new File(ctx.getFilesDir(),"logs"));}
+    /** A full disk must not replace the reason why a test failed. */
+    private static void keepLogs(Context ctx,File work,String label){
+        try{logs(ctx).collect(work,label);}catch(IOException ignored){}
     }
 }

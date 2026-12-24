@@ -1,4 +1,4 @@
-"""Rehearse the ZIP installer and offline probe in a disposable ARM64 Linux root."""
+"""Unpack a pinned runtime on ARM64 Linux like the installer does, then run the app's own test code against it."""
 import hashlib
 import os
 from pathlib import Path
@@ -20,8 +20,10 @@ proot = str(Path(sys.argv[2]).resolve())
 assert os.uname().machine == 'aarch64'
 with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     work=Path(folder)
-    archive=work/'pack.zip'
-    subprocess.run(['curl','--retry','3','-fLsS',url,'-o',str(archive)],check=True)
+    # E4_PACK names a build that is not released yet. Its checksum still has to match the app's pin.
+    archive=Path(os.environ.get('E4_PACK') or work/'pack.zip')
+    if not os.environ.get('E4_PACK'):
+        subprocess.run(['curl','--retry','3','-fLsS',url,'-o',str(archive)],check=True)
     with archive.open('rb') as src:
         assert archive.stat().st_size==int(size) and hashlib.file_digest(src,'sha256').hexdigest()==expected
     root=work/('no_backup/packs/'+kind+'/'+expected+'-00000000-0000-4000-8000-000000000000')
@@ -56,46 +58,56 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     for name in ['dev','proc','sys','tmp','run','root','session','prefix','etc']:
         (root/name).mkdir(exist_ok=True)
     (root/'etc/hosts').write_text('127.0.0.1 localhost\n::1 localhost\n')
-    (work/'session').mkdir()
-    (work/'t').mkdir()
-    command=[proot,'--kill-on-exit','-0','-r',str(root),'-b','/dev','-b','/proc','-b','/sys',
-        '-b',str(work/'session')+':/session','-b',str(work/'t')+':/tmp','-w','/session',
-        '/usr/bin/env','-i','USER=root','HOME=/root','PATH=/usr/local/bin:/usr/bin:/bin:/sbin',
-        'LANG=C.UTF-8','TMPDIR=/tmp','/bin/bash','/opt/probe.sh','device']
-    if kind=='windows':
+    if sys.argv[3:]==['--template']:
+        # Builds the Wine environment that the app ships, with the package's own full setup. Needs no Adreno.
+        (work/'session').mkdir()
+        (work/'t').mkdir()
+        command=[proot,'--sysvipc','--kill-on-exit','-0','-r',str(root),'-b','/dev','-b','/proc','-b','/sys',
+            '-b',str(work/'session')+':/session','-b',str(work/'t')+':/tmp','-w','/session',
+            '/usr/bin/env','-i','USER=root','HOME=/root','PATH=/usr/local/bin:/usr/bin:/bin:/sbin',
+            'LANG=C.UTF-8','TMPDIR=/tmp','/bin/bash','/opt/probe.sh','device']
+        result=subprocess.run(command,env=dict(os.environ,PROOT_TMP_DIR=str(work/'t'),PROOT_NO_SECCOMP='1'),
+                              timeout=480,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        print(result.stdout[-3500:])
+        assert result.returncode==11 and 'E4A:X64' in result.stdout and 'E4A:NO_KGSL' in result.stdout
+        subprocess.run([sys.executable,'-B','tools/make_wine_seed.py',str(root),expected,'wine-template.zip'],check=True)
+        sys.exit(0)
+
+    classes=work/'classes'
+    classes.mkdir()
+    subprocess.run(['bash','tests/compile.sh',str(classes)],check=True)
+    java=['java','-Dstdout.encoding=UTF-8','-cp',str(classes)]
+    package='io.github.russianranger.exile4android.'
+    subprocess.run(java+[package+'GuestTest'],env=dict(os.environ,E4A_PROOT=proot),check=True)
+
+    def rehearse(mode,result,cancel=0):
+        start=time.monotonic()
+        print(f'--- {kind}, {mode}, cancel after {cancel}',flush=True)
+        done=subprocess.run(java+[package+'RuntimeRehearsal',kind,proot,str(root),str(work/'run'),mode,expected,str(cancel)],
+                            timeout=1800,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        print(done.stdout,'Seconds:',round(time.monotonic()-start,1),flush=True)
+        if done.returncode or 'Result: '+result not in done.stdout.splitlines():
+            for log in sorted((work/'run/logs').glob('*/*.log'))[-9:]:
+                print('==',log.name,'\n'+log.read_text(errors='replace')[-3000:])
+            raise SystemExit(f'Expected {result}')
+        assert 'Programs left running: 0' in done.stdout
+        return done.stdout
+
+    if kind=='server':
+        fast=rehearse('fast','passed')
+        assert 'Summary: Fast mode' in fast and 'Repeat start' in fast
+        # The 13th note is the first server that is up, while the others still build the game database.
+        rehearse('fast','cancelled',13)
+        rehearse('compatibility','passed')
+        print('The app started, measured, saved and stopped the real servers in both PRoot modes')
+    else:
         # There is no Adreno on a hosted runner. Stop after a real translated process.
-        command.insert(1,'--sysvipc')
-    if kind=='windows' and sys.argv[3:]!=['--template']:
-        # Use the same guest script, args and immutable template as the upgraded APK.
-        assets=Path('app/src/main/assets')
-        for filename in ('windows_probe.py','wine-template.zip'):
-            shutil.copyfile(assets/filename,work/'session'/filename)
-        seed=hashlib.sha256((assets/'wine-template.zip').read_bytes()).hexdigest()
-        command[-3:]=['/usr/bin/python3','-I','-B','-u','/session/windows_probe.py',expected,seed]
-        command.insert(1,'--link2symlink')
+        outcome='Wine and x64 passed. Adreno device unavailable.'
         # An interrupted 0.1.1 prefix must be ignored and preserved.
         (root/'prefix'/'system.reg').write_bytes(b'legacy-probe')
-        for attempt,marker in enumerate(['PREFIX_COPY','REUSE']):
-            start=time.monotonic()
-            result=subprocess.run(command,env=dict(os.environ,PROOT_TMP_DIR=str(work/'t'),PROOT_NO_SECCOMP='1'),
-                                  timeout=460,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-            print('Attempt',attempt+1,'elapsed',round(time.monotonic()-start,2),'exit',result.returncode)
-            print(result.stdout[-5500:],flush=True)
-            assert (root/'prefix'/'system.reg').read_bytes()==b'legacy-probe'
-            assert result.returncode==11 and 'E4A:FAIL:X64:NO_KGSL:11' in result.stdout
-            for required in [marker, 'DISPLAY','CMD_OK','X64','PREFIX_SAVED']:
-                assert ('E4A:'+required) in result.stdout.splitlines(),required
-            shutil.rmtree(work/'t')
-            (work/'t').mkdir()
-        print('Fresh and reused Wine prefixes passed the x64 probe with no forced update')
-        sys.exit(0)
-    result=subprocess.run(command,env=dict(os.environ,PROOT_TMP_DIR=str(work/'t'),PROOT_NO_SECCOMP='1'),
-                          timeout=480,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-    print(result.stdout[-3500:])
-    if kind=='windows':
-        assert result.returncode==11 and 'E4A:X64' in result.stdout and 'E4A:NO_KGSL' in result.stdout
-    else:
-        assert result.returncode==0 and 'E4A:SERVER_OK' in result.stdout
-    print(f'Installed {kind} root, verified architecture and completed the supported offline tests')
-    if kind=='windows' and sys.argv[3:]==['--template']:
-        subprocess.run([sys.executable,'-B','tools/make_wine_seed.py',str(root),expected,'wine-template.zip'],check=True)
+        assert 'PREFIX_COPY' in rehearse('fast',outcome)
+        assert 'Reusing verified Wine environment' in rehearse('fast',outcome)
+        assert 'Reusing verified Wine environment' in rehearse('compatibility',outcome)
+        assert (root/'prefix'/'system.reg').read_bytes()==b'legacy-probe'
+        rehearse('fast','cancelled',6)
+        print('Fresh and reused Wine environments passed the x64 test in both PRoot modes')
