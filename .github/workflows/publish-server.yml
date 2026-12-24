@@ -1,0 +1,47 @@
+name: Publish server runtime
+# Releases the exact package that was built and tested, not a new build with other bytes.
+on:
+  push:
+    branches: [main]
+    paths: ['delivery/server.json', '.github/workflows/publish-server.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'Russianranger/Exile4Android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check where the package came from
+        run: |
+          set -eu
+          run=$(jq -r .buildRun delivery/server.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > run.json
+          test "$(jq -r .head_repository.full_name run.json)" = "$GITHUB_REPOSITORY"
+          test "$(jq -r .path run.json)" = .github/workflows/server.yml
+          test "$(jq -r .conclusion run.json)" = success
+          test "$(jq -r .head_sha run.json)" = "$(jq -r .source delivery/server.json)"
+          echo "SOURCE_RUN=$run" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
+          name: server-distribution
+          path: out
+      - name: Release the recorded bytes
+        run: |
+          set -eu
+          tag=$(jq -r .tag delivery/server.json)
+          echo "$(jq -r .sha256 delivery/server.json)  out/exile-server-arm64.zip" | sha256sum --check
+          test "$(stat -c %s out/exile-server-arm64.zip)" = "$(jq -r .bytes delivery/server.json)"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already published."; exit 0; fi
+          gh release create "$tag" --prerelease --latest=false --target "$GITHUB_SHA" --title 'Foundation · ARM64 server test package' \
+            --notes "Server component for Exile4Android, built and tested in run $SOURCE_RUN from LocalExile $(jq -r .localexile delivery/server.json). Download it in the app under Setup, or import the ZIP there. Contains no game client or account data." out/*
