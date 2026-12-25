@@ -14,7 +14,7 @@ public final class RunLogsTest {
         try{
             ProfileStore.mkdir(work);
             RunLogs logs=new RunLogs(kept);
-            logs.collect(work,"nothing");
+            logs.collect("nothing",work);
             check(!kept.exists(),"empty run kept");
 
             byte[] big=new byte[3<<20];
@@ -24,7 +24,7 @@ public final class RunLogsTest {
             write(new File(work,"characters.db"),new byte[10]);
             write(new File(home,"private.txt"),new byte[10]);
             Files.createSymbolicLink(new File(work,"link.log").toPath(),new File(home,"private.txt").toPath());
-            logs.collect(work,"server");
+            logs.collect("server",work);
             check(new File(work,"characters.db").isFile(),"took more than logs");
             check(!new File(work,"session.log").exists(),"not moved");
             File run=Objects.requireNonNull(kept.listFiles())[0];
@@ -32,7 +32,7 @@ public final class RunLogsTest {
             byte[] cut=Files.readAllBytes(new File(run,"gateway-1.log").toPath());
             check(cut.length<(1<<20)+100&&cut[0]=='S'&&cut[cut.length-1]=='E'&&new String(cut,StandardCharsets.US_ASCII).contains("bytes left out"),"cut "+cut.length);
 
-            for(int i=0;i<9;i++){write(new File(work,"n.log"),new byte[]{(byte)('0'+i)});logs.collect(work,"server");}
+            for(int i=0;i<9;i++){write(new File(work,"n.log"),new byte[]{(byte)('0'+i)});logs.collect("server",work);}
             check(Objects.requireNonNull(kept.list()).length==6,"runs kept");
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             try(ZipOutputStream zip=new ZipOutputStream(out)){logs.exportTo(zip);}

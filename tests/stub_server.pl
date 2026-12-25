@@ -7,6 +7,8 @@ use Socket;
 
 $| = 1;
 my $name = shift;
+# The patch program is also the tool that refreshes the checksum of the game's archive.
+exit($ENV{STUB_HASH} // 0) if @ARGV && $ARGV[0] eq 'root-hash';
 my $how = $ENV{'STUB_' . uc $name} // 'ok';
 my $web;
 sub say_line { print "12:00:00.000 [$name] $_[0]\n" }

@@ -1,0 +1,163 @@
+"""A player's path on an Android 13 emulator: the permission, the system's folder picker, setup in the chosen folder, Play
+through Winlator's shortcut, and a confirmed save. LocalExile, the servers, the game and Winlator are stand-ins; the real
+programs take the same path in GameRehearsal."""
+import re
+import subprocess
+import time
+
+import android_servers as servers
+import android_smoke as ui
+
+GAME = '/sdcard/Download/My Games/PoE'
+LIST = 'Texas (US);Texas (US);203.0.113.7:20481;Realm'
+
+
+def shell(script):
+    return ui.adb('shell', script).decode()
+
+
+def shown(text, limit=40):
+    """Waits for a text that contains this one."""
+    deadline = time.monotonic() + limit
+    while time.monotonic() < deadline:
+        xml = ''
+        try:
+            ui.adb('shell', 'uiautomator', 'dump', '/sdcard/e4.xml')
+            xml = ui.adb('exec-out', 'cat', '/sdcard/e4.xml').decode()
+        except subprocess.CalledProcessError:
+            pass
+        if text in xml:
+            return xml
+        time.sleep(.4)
+    (ui.out / 'screen.xml').write_text(xml)
+    raise RuntimeError('The screen does not show ' + text)
+
+
+def result(text):
+    servers.until(text, lambda: servers.pref('last') == text and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml'))
+    assert not servers.guests(), servers.guests()
+    assert not servers.awake(), 'wake lock kept'
+
+
+def handed_over():
+    """The request that reached Winlator, and the shortcut file as Winlator read it."""
+    servers.until('Winlator', lambda: 'container' in shell('logcat -d -s StandIn:I'), 60)
+    time.sleep(1)
+    log = shell('logcat -d -s StandIn:I')
+    ui.adb('logcat', '-c')
+    return log
+
+
+def play():
+    # A game folder with a space in its path, as games have.
+    shell("mkdir -p '%s' && echo 'stand-in 3.29.3c' > '%s/PathOfExile.exe' && printf 'other data\\n%s\\n' > '%s/Content.ggpk'" % (GAME, GAME, LIST, GAME))
+    ui.adb('install', '-r', '-g', 'winlator.apk')
+    ui.adb('logcat', '-c')
+    ui.adb('shell', 'am', 'force-stop', ui.id)
+    ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
+    shown('Step 2 of 3: choose the folder')
+    ui.save('play-step-2')
+    ui.click('Open setup')
+    ui.reach('Choose folder')
+
+    # The permission comes first, with a reason, and the picker opens by itself afterwards.
+    ui.click('Choose folder')
+    shown('The game stays where it is')
+    ui.save('permission')
+    ui.click('Continue')
+    ui.click('Allow access to manage all files')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('My Games')
+    ui.click('My Games')
+    ui.click('PoE')
+    ui.click('Use this folder')
+    ui.click('Allow')
+    result('Found Path of Exile 3.29.3c (stand-in for tests, build 0)')
+    assert shell("ls '%s'" % GAME).split() == ['Content.ggpk', 'PathOfExile.exe'], 'the check changed the folder'
+    shown('Download / My Games / PoE')
+    ui.save('folder-chosen')
+
+    # Setup says what it changes, and asks for an account.
+    ui.click('Prepare')
+    shown('adds Game.exe and Game.patched.exe')
+    ui.save('prepare')
+    ui.reach('Password, at least 4 characters')
+    ui.click('Password, at least 4 characters')
+    ui.adb('shell', 'input', 'text', 'secret99')
+    if 'mInputShown=true' in shell('dumpsys input_method'):
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    ui.save('account')
+    ui.click('Prepare')
+    result('Ready to play')
+    files = shell("cd '%s' && find . -type f | sort" % GAME).splitlines()
+    print(files)
+    assert files[:4] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', './LocalExile/gateway_list.original.txt'], files
+    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[4]) and files[5:] == ['./PathOfExile.exe'], files
+    assert '127.0.0.1:20493' in shell("cat '%s/Content.ggpk'" % GAME)
+    assert 'secret99' not in servers.inside('cat shared_prefs/foundation.xml; cat files/logs/*/*.log')
+
+    # Play starts the servers and hands over to Winlator by itself. The first start brings the settings along.
+    ui.click('Play')
+    shown('Account: exile')
+    ui.save('play-ready')
+    play_button = [b for b in re.findall(r'text="Play"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shown('First login'))]
+    left, top, right, bottom = map(int, play_button[-1])   # The first one is the tab.
+    ui.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+    log = handed_over()
+    print(log)
+    path = '/storage/emulated/0/Download/My Games/PoE/LocalExile/LocalExile.desktop'
+    assert 'container 1, name LocalExile, path ' + path in log, log
+    assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in log and '| container_id:1' in log, log
+    assert not servers.awake(), 'the app keeps the processor awake during the game'
+    assert len(servers.guests()) >= 4, servers.guests()
+    assert 'device_type=DirectX11' in shell("cat '%s/LocalExile/settings.ini'" % GAME)
+
+    # Back in the app, with the settings in place: the shortcut now starts the game itself.
+    shell("cp '%s/LocalExile/settings.id' '%s/LocalExile/settings.applied'" % (GAME, GAME))
+    time.sleep(6)   # Coming back at once would mean that the game did not start.
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('The servers run on this device')
+    ui.save('playing')
+    ui.click('Open the game')
+    log = handed_over()
+    assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\Game.patched.exe' in log and '| execArgs=--patching-server 127.0.0.1:12995' in log, log
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('The game did not start?')
+    ui.save('hint')
+    ui.click('Cancel')
+    shown('The servers run on this device')
+    ui.click('Save and stop')
+    result('Progress saved. Servers stopped')
+    newest = servers.inside('ls files/logs | tail -1').strip()
+    assert 'unsaved progress saved' in servers.inside('cat files/logs/' + newest + '/gateway-1.log')
+    assert len(shell("ls '%s/LocalExile/saves'" % GAME).split()) == 2
+    print(servers.pref('sessionResult'))
+
+    # Cancel while the game data is read. Nothing may be left running.
+    servers.inside('rm no_backup/localexile/data/game-files.zip')
+    shell("touch '%s/slow'" % GAME)
+    ui.click('Setup')
+    ui.reach('Prepare again')
+    ui.click('Prepare again')
+    ui.click('Prepare')
+    servers.until('the slow setup', lambda: any('sleep 7777' in row for row in servers.guests()))
+    ui.save('preparing')
+    ui.click('Cancel')
+    result('Cancelled')
+    shell("rm '%s/slow'" % GAME)
+
+    # A game that has updated itself is refused, and its folder stays as it is.
+    shell("echo 'stand-in 3.30.0b' > '%s/PathOfExile.exe'" % GAME)
+    ui.reach('Prepare')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    result('This is another version of the game. The server runs 3.29.3c and 3.29.3d only.')
+    assert '127.0.0.1:20493' in shell("cat '%s/Content.ggpk'" % GAME)
+    print('Setup and Play worked in the chosen folder on Android', shell('getprop ro.build.version.release').strip())
+
+
+if __name__ == '__main__':
+    try:
+        play()
+    finally:
+        ui.evidence()

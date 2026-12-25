@@ -43,6 +43,19 @@ def find(text):
         time.sleep(.4)
     raise RuntimeError("UI did not expose "+text)
 
+def reach(text):
+    """Scrolls the page down until the text is on it."""
+    for _ in range(7):
+        try:
+            adb("shell","uiautomator","dump","/sdcard/e4.xml")
+            names=[t.attrib.get("text","").casefold() for t in ET.fromstring(adb("exec-out","cat","/sdcard/e4.xml")).iter("node")]
+            if text.casefold() in names:return
+        except (ET.ParseError,subprocess.CalledProcessError):
+            continue
+        adb("shell","input","swipe","1300","900","1300","400","400")
+        time.sleep(.5)
+    raise RuntimeError("Scrolling did not reveal "+text)
+
 def click(name):
     adb("shell","input","tap",*find(name))
     time.sleep(.7)
@@ -66,9 +79,9 @@ def recovery():
     adb("shell","input","keyevent","KEYCODE_HOME")
     time.sleep(7)
     install("first")
-    find("Windows runtime");save("home")
-    click("Setup");find("Local server   ·   Setup required");save("setup")
-    click("Backups");click("Create profile");find("Test checkpoint 0")
+    find("Path of Exile");save("home")
+    click("Setup");find("1   Local server   ·   Setup required");save("setup")
+    click("Backups");find("Your characters");click("Create profile");find("Test checkpoint 0")
     click("Snapshot");find("Restore");click("Advance");find("Test checkpoint 1")
     save("before-update")
     adb("shell","am","force-stop",id)

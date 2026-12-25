@@ -1,6 +1,7 @@
 """Host checks of the script that starts and stops the servers. Stubs print the real servers' lines."""
 import os
 from pathlib import Path
+import shutil
 import signal
 import socket
 import subprocess
@@ -23,14 +24,15 @@ class SessionTests(unittest.TestCase):
         app.mkdir(parents=True)
         for name in ('Auth', 'Patch', 'Gateway'):
             program = app / ('GameServer.' + name)
-            program.write_text('#!/bin/sh\nexec perl %s %s\n' % (ROOT / 'tests/stub_server.pl', name.lower()))
+            program.write_text('#!/bin/sh\nexec perl %s %s "$@"\n' % (ROOT / 'tests/stub_server.pl', name.lower()))
             program.chmod(0o700)
+        shutil.copy(ROOT / 'tests/stub_localexile.sh', self.base / 'exile/LocalExile')
 
-    def start(self, **stubs):
+    def start(self, *mode, **stubs):
         env = dict(os.environ, E4A_SESSION=str(self.logs), E4A_EXILE=str(self.base / 'exile'), HOME=str(self.base),
                    E4A_START_LIMIT='6', E4A_SAVE_LIMIT='2', E4A_SETTLE='0.1', E4A_SAMPLE='0.5',
                    **{'STUB_' + k: v for k, v in stubs.items()})
-        child = subprocess.Popen(['bash', SCRIPT, 'test'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        child = subprocess.Popen(['bash', SCRIPT, *(mode or ['test'])], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         self.addCleanup(child.stdout.close)
         self.addCleanup(self.none_left, child.pid)
@@ -115,6 +117,124 @@ class SessionTests(unittest.TestCase):
                 self.assertIn('unsaved progress saved', (self.logs / 'gateway-2.log').read_text())
                 if not child.stdin.closed:
                     child.stdin.close()
+
+    def game(self, name='client', version='3.29.3c'):
+        """A player's folder, bound at Client the way PRoot does it."""
+        folder = self.base / name
+        folder.mkdir()
+        (folder / 'PathOfExile.exe').write_text('stand-in %s\n' % version)
+        (folder / 'Content.ggpk').write_text('other data\nTexas (US);Texas (US);203.0.113.7:20481;Realm\n')
+        client = self.base / 'exile/Client'
+        client.unlink(missing_ok=True)
+        client.symlink_to(folder)
+        return folder
+
+    def setup_game(self, folder, account='exile', password='some secret', **stubs):
+        child = self.start('setup', account, str(folder), **stubs)
+        child.stdin.write(password + '\n')
+        child.stdin.flush()
+        return self.result(child)
+
+    def test_check_only_reads(self):
+        folder = self.game()
+        before = {p.name: p.read_text() for p in folder.iterdir()}
+        code, lines = self.result(self.start('check'))
+        self.assertEqual(code, 0, lines)
+        self.assertIn('is the 3.29.3c client', lines[0])
+        self.assertEqual({p.name: p.read_text() for p in folder.iterdir()}, before)
+        self.game('newer', '3.30.0b')
+        self.assertEqual(self.result(self.start('check'))[0], 3)
+
+    def test_setup_works_in_the_folder_and_keeps_its_original_list(self):
+        folder = self.game()
+        data = self.base / 'exile/data'
+        data.mkdir()
+        (data / 'game-files.zip.99.tmp').write_text('interrupted')
+        code, lines = self.setup_game(folder)
+        self.assertEqual(code, 0, lines)
+        self.assertEqual(lines[-1], 'E4A:SETUP_OK')
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['Content.ggpk', 'Game.exe', 'Game.patched.exe', 'LocalExile', 'PathOfExile.exe'])
+        self.assertIn('127.0.0.1:20493', (folder / 'Content.ggpk').read_text())
+        kept = folder / 'LocalExile/gateway_list.original.txt'
+        self.assertIn('203.0.113.7:20481', kept.read_text())
+        self.assertEqual(list(data.glob('*.tmp')), [])
+        self.assertNotIn('some secret', '\n'.join(lines))
+
+        # Again, without an account, after a reinstall of the app that took the profile's own copy of the list.
+        original = kept.read_text()
+        (data / 'gateway_list.original.txt').unlink()
+        code, lines = self.setup_game(folder, '', '')
+        self.assertEqual((code, lines[-1]), (0, 'E4A:SETUP_OK'))
+        self.assertEqual(kept.read_text(), original)
+        self.assertEqual((data / 'gateway_list.original.txt').read_text(), original)
+
+        # Another folder has a list of its own. The first folder's list must not end up there.
+        other = self.game('other')
+        (other / 'Content.ggpk').write_text('Amsterdam (EU);Amsterdam (EU);203.0.113.7:20481;Other\n')
+        self.assertEqual(self.setup_game(other, '', '')[0], 0)
+        self.assertIn('Amsterdam', (other / 'LocalExile/gateway_list.original.txt').read_text())
+        self.assertEqual(kept.read_text(), original)
+
+    def test_an_interrupted_setup_keeps_the_original_list(self):
+        # The list was changed, and then everything stopped before the copy in the folder was made.
+        folder = self.game()
+        self.assertEqual(self.setup_game(folder)[0], 0)
+        kept = folder / 'LocalExile/gateway_list.original.txt'
+        original = kept.read_text()
+        kept.unlink()
+        self.assertEqual(self.setup_game(folder, '', '')[0], 0)
+        self.assertEqual(kept.read_text(), original)
+
+    def test_setup_passes_on_what_goes_wrong(self):
+        folder = self.game()
+        code, lines = self.setup_game(folder, '', '')
+        self.assertEqual(code, 1)
+        self.assertIn('"NeedsInput"', lines[-1])
+        code, lines = self.setup_game(folder, password='x')
+        self.assertIn('WeakPassword', lines[-1])
+        code, lines = self.setup_game(folder, GATEWAY='crash')
+        self.assertEqual(code, 1)
+        self.assertIn('E4A:FAIL:GATEWAY:EXIT:42', lines)
+        self.assertNotIn('E4A:SETUP_OK', lines)
+
+    def test_a_game_session_lasts_until_it_is_stopped(self):
+        folder = self.game()
+        self.assertEqual(self.result(self.start('serve'))[1], ['E4A:FAIL:CLIENT:MISSING:0'])
+        self.assertEqual(self.setup_game(folder)[0], 0)
+        for way, stop in {'word': lambda c: (c.stdin.write('stop\n'), c.stdin.flush()), 'signal': lambda c: c.send_signal(signal.SIGTERM)}.items():
+            with self.subTest(way):
+                child = self.start('serve', HASH='1')
+                while not (line := child.stdout.readline()).startswith('E4A:READY:1:'):
+                    self.assertIsNone(child.poll())
+                time.sleep(.3)
+                self.assertIsNone(child.poll())
+                stop(child)
+                lines = child.stdout.read().splitlines()
+                self.assertEqual(child.wait(20), 0, lines)
+                self.assertRegex(lines[-1], r'^E4A:SAVED:1:\d+$')
+                child.stdin.close()
+
+    def test_a_session_ends_when_a_server_does(self):
+        self.assertEqual(self.setup_game(self.game())[0], 0)
+        child = self.start('serve')
+        while not child.stdout.readline().startswith('E4A:READY:1:'):
+            self.assertIsNone(child.poll())
+        subprocess.run(['pkill', '-KILL', '-g', str(child.pid), '-f', 'stub_server.pl auth'], check=True)
+        code, lines = self.result(child)
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(lines[0], 'E4A:FAIL:AUTH:EXIT:137')
+        self.assertRegex(lines[1], r'^E4A:SAVED:1:\d+$')
+
+    def test_a_session_without_its_save_is_a_failure(self):
+        self.assertEqual(self.setup_game(self.game())[0], 0)
+        child = self.start('serve', GATEWAY='unsaved')
+        while not child.stdout.readline().startswith('E4A:READY:1:'):
+            self.assertIsNone(child.poll())
+        child.stdin.write('stop\n')
+        child.stdin.flush()
+        lines = child.stdout.read().splitlines()
+        self.assertEqual((child.wait(20), lines[-1]), (1, 'E4A:FAIL:SAVE:MISSING:0'))
+        child.stdin.close()
 
 
 if __name__ == '__main__':

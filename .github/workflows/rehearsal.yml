@@ -9,6 +9,8 @@ on:
       - 'tests/build-host-proot.sh'
       - 'tests/*.java'
       - 'tests/compile.sh'
+      - 'tests/make_client.py'
+      - 'tests/build-test-server.sh'
       - 'delivery/server.json'
       - '.github/workflows/rehearsal.yml'
       - 'app/src/main/java/**'
@@ -25,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [server, windows]
+        kind: [server, windows, game]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -33,7 +35,7 @@ jobs:
       - name: Build the patched PRoot for native Linux
         run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
       - name: Find the server package, released or still waiting for its pull request
-        if: matrix.kind == 'server'
+        if: matrix.kind != 'windows'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -44,6 +46,13 @@ jobs:
           curl -fLsS --retry 3 -o "$file" "https://github.com/Russianranger/Exile4Android/releases/download/$tag/exile-server-arm64.zip" ||
             gh run download "$(jq -r .buildRun delivery/server.json)" --repo "$GITHUB_REPOSITORY" --name server-distribution --dir "$RUNNER_TEMP/server"
           echo "E4_PACK=$file" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        if: matrix.kind == 'game'
+        with:
+          dotnet-version: '10.0.405'
+      - name: Get the server's source for a build that knows the stand-in game
+        if: matrix.kind == 'game'
+        run: git submodule update --init --depth 1 -- upstream/localexile
       - name: Unpack the pinned runtime and run the app's tests against it
         env:
           KIND: ${{ matrix.kind }}

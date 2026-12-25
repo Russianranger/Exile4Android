@@ -32,12 +32,12 @@ def until(what, test, limit=150):
         if test():
             return
         time.sleep(.5)
-    raise RuntimeError('No sign of: ' + what + '\n' + pref('history') + '\n' + inside('for f in no_backup/probe-server/*.log; do echo "== $f"; cat $f; done', False))
+    raise RuntimeError('No sign of: ' + what + '\n' + pref('history') + '\n' + inside('for f in no_backup/probe-server/*.log no_backup/game/*.log; do echo "== $f"; cat $f; done', False))
 
 
 def guests():
     shown = ui.adb('shell', 'ps', '-A', '-o', 'PID,PPID,STAT,ARGS').decode()
-    return [row for row in shown.splitlines() if re.search(r'stub_server|libproot|server_session|sleep 7777', row) and ' Z ' not in row]
+    return [row for row in shown.splitlines() if re.search(r'stub_server|libproot|server_session|LocalExile|sleep 7777', row) and ' Z ' not in row]
 
 
 def awake():
@@ -57,7 +57,7 @@ def servers():
     ui.adb('shell', 'am', 'force-stop', ui.id)
     ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
     ui.click('Setup')
-    ui.find('Local server   ·   Ready to test')
+    ui.find('1   Local server   ·   Ready to test')
 
     # Both starts, both saves, in fast mode.
     ui.click('Run test')
@@ -66,7 +66,7 @@ def servers():
     result = pref('serverResult')
     print(result)
     assert re.fullmatch(r'Fast mode · check took \d+ ms, \d+ ms in compatibility mode · First start [\d.]+ s · Repeat start [\d.]+ s · Idle, .* MB', result), result
-    ui.find('Local server   ·   Test passed')
+    ui.find('1   Local server   ·   Test passed')
     ui.save('servers-passed')
 
     # Cancel while the servers run. They must save first.
@@ -87,7 +87,7 @@ def servers():
     inside('rm ' + root + '/opt/hang')
 
     # The slow mode stays available. Its switch is below the runtimes.
-    ui.adb('shell', 'input', 'swipe', '1300', '900', '1300', '200', '400')
+    ui.reach('Fast  ·  Change')
     ui.click('Fast  ·  Change')
     ui.find('Compatibility  ·  Change')
     ui.click('Setup')
@@ -95,6 +95,8 @@ def servers():
     stopped('Servers started, saved and stopped')
     assert pref('serverResult').startswith('Compatibility mode · First start'), pref('serverResult')
     assert int(inside('ls files/logs | wc -l')) == 4
+    ui.reach('Compatibility  ·  Change')
+    ui.click('Compatibility  ·  Change')
     ui.click('Diagnostics')
     ui.find('Export diagnostics')
     ui.save('servers-diagnostics')

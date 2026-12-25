@@ -12,7 +12,9 @@ on:
       - 'tools/build_native.sh'
       - 'tests/android_*.py'
       - 'tests/*emulator*'
-      - 'tests/stub_server.pl'
+      - 'tests/stub_*'
+      - 'tests/*winlator*'
+      - 'tests/winlator/**'
       - '.github/workflows/foundation.yml'
   pull_request:
     paths: *paths
@@ -96,6 +98,7 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
           bash tests/build-emulator-proot.sh
           bash tests/emulator-guest.sh guest.tar
+          bash tests/build-winlator.sh winlator.apk
       - name: Build isolated debug variants without ARM libraries
         run: |
           # Limit this overlay to the hosted x86 SQLite and UI check. Real APKs
@@ -117,6 +120,7 @@ jobs:
             adb shell getprop ro.build.version.sdk
             python3 tests/android_smoke.py
             python3 tests/android_servers.py
+            python3 tests/android_game.py
       - name: Collect emulator failure indicators
         if: failure()
         run: |
