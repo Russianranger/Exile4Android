@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 import android_game as game
 import android_servers as servers
@@ -13,6 +14,7 @@ import android_smoke as ui
 from android_game import GAME, press_play, shell, shown
 
 WINLATOR = 'com.winlator.vanilla'
+LAYER = '2.4.1-arm64ec-gplasync'
 app, winlator, client, taught, stand_in = sys.argv[1:]
 began = time.monotonic()
 
@@ -84,27 +86,72 @@ def back():
     shown('The servers run on this device')
 
 
+def page():
+    """What the screen shows: names of texts and pictures, whether they can be pressed, and where they are."""
+    for _ in range(10):
+        try:
+            ui.adb('shell', 'uiautomator', 'dump', '/sdcard/e4.xml')
+            nodes = ET.fromstring(ui.adb('exec-out', 'cat', '/sdcard/e4.xml')).iter('node')
+            return [(n.get('text') or n.get('content-desc'), n.get('enabled') == 'true', n.get('bounds')) for n in nodes if n.get('text') or n.get('content-desc')]
+        except (subprocess.CalledProcessError, ET.ParseError):
+            time.sleep(1)
+    return []
+
+
+def names():
+    return [name for name, _, _ in page()]
+
+
+def press(name, limit=40):
+    """Winlator's buttons are often pictures, which have a name for blind people only."""
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        for found, enabled, bounds in page():
+            if found == name and enabled:
+                left, top, right, bottom = map(int, re.findall(r'\d+', bounds))
+                shell('input tap %d %d' % ((left + right) // 2, (top + bottom) // 2))
+                time.sleep(1.5)
+                return
+        time.sleep(.4)
+    raise RuntimeError('Winlator does not show %s, but %s' % (name, names()))
+
+
 def first_run():
     """Winlator's own questions, answered as the guide says."""
     shell('am start -W -n %s/com.winlator.cmod.MainActivity' % WINLATOR)
     for _ in range(100):
-        try:
-            ui.adb('shell', 'uiautomator', 'dump', '/sdcard/e4.xml')
-            page = ui.adb('exec-out', 'cat', '/sdcard/e4.xml').decode()
-        except subprocess.CalledProcessError:
-            continue
-        if 'text="Container-1"' in page:
-            say('Winlator has container 1:', *re.findall(r'text="([^"]*Proton[^"]*)"', page))
+        shown_now = page()
+        if any(name == 'Container-1' for name, _, _ in shown_now):
+            say('Winlator has container 1:', *[name for name, _, _ in shown_now if 'Proton' in name])
             ui.save('winlator-ready')
             return
         for answer in 'Grant permissions', 'Continue':
-            node = re.search(r'<node [^>]*text="%s"[^>]*>' % answer, page)
-            if node and 'enabled="true"' in node[0]:
-                left, top, right, bottom = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node[0]).groups())
-                ui.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+            if any(name == answer and enabled for name, enabled, _ in shown_now):
+                press(answer)
                 break
-        time.sleep(2)
-    raise RuntimeError('Winlator asks something else')
+        time.sleep(1)
+    raise RuntimeError('Winlator asks something else: %s' % names())
+
+
+def native_layer():
+    """The change that the guide recommends: a graphics layer that needs no translation. Winlator downloads it."""
+    press('Edit')
+    press('Compatibility')
+    press('DXVK Version')
+    press('Search')
+    shell('input text 2.4.1-arm64ec')
+    press(LAYER)
+    servers.until('the graphics layer', lambda: LAYER in (now := names()) and 'Download' not in now, 90)
+    for _ in range(4):   # The keyboard, the list, and then the page itself.
+        shell('input keyevent KEYCODE_BACK')
+        time.sleep(1.5)
+        now = names()
+        if 'DXVK Version' in now and 'Search' not in now:
+            say('DXVK Version:', now[now.index('DXVK Version') + 1])
+            assert LAYER in now, now
+        if 'Container-1' in now and 'Container settings' not in now:
+            return
+    raise RuntimeError('No way back to the containers: %s' % now)
 
 
 def whole():
@@ -115,6 +162,7 @@ def whole():
         shell('appops set %s MANAGE_EXTERNAL_STORAGE allow' % name)
     say('Installed on Android', shell('getprop ro.build.version.release').strip(), shell('getprop ro.product.cpu.abi').strip())
     first_run()
+    native_layer()
 
     # The server from its release, over the network, and the test that the guide asks for.
     shell('am start -n %s/io.github.russianranger.exile4android.Home' % ui.id)
@@ -162,6 +210,10 @@ def whole():
     print(first)
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
+    # The graphics layer has written its log where the app looks for it. There is no Adreno here, so it cannot do more.
+    layer = shell("cat '%s/LocalExile/Game.patched_d3d11.log'" % GAME)
+    print(first['graphics'], *layer.splitlines()[:12], sep='\n')
+    assert 'DXVK: ' in layer and '2.4.1' in layer, 'another graphics layer'
     servers.until('the load of the game', lambda: re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), 60)
     programs = children()
     say(len(programs), 'child processes:', programs)
@@ -182,6 +234,16 @@ def whole():
     ui.save('covered')
     ui.click('Save and stop')
     result('Progress saved[.] Servers stopped')
+    closed()
+
+    # He leaves through Winlator's own menu. That ends the helper too, so nobody says how the game ended.
+    play('')
+    servers.until('some time in the game', lambda: seconds() >= 10, 60)
+    shell('input keyevent KEYCODE_BACK')
+    time.sleep(2)
+    ui.save('menu')
+    press('Exit')
+    result(r'The game was closed after \d+ s[.] Progress saved[.] Servers stopped[.] Try the other renderer on the Play page[.]')
     closed()
 
     # It crashes. Wine shows a window for that, which nobody has to close.

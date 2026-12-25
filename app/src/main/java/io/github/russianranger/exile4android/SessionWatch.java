@@ -39,7 +39,7 @@ final class SessionWatch {
     private GameState game;
     private String sign="";
     private long looked=-1,closing=-1,over=-1,warned=-1,signed=-1,active=-1;
-    private int memory;
+    private int memory,players;
     /** Why the session ends, if not because the player wanted it. */
     private String reason="";
     private boolean failed;
@@ -63,16 +63,19 @@ final class SessionWatch {
         String last=game.kind+game.seconds;
         if(!last.equals(sign)||signed<0){sign=last;signed=now;}
         boolean silent=now-signed>=SILENCE;
-        if(host.players()>0||!silent||active<0)active=now;
+        players=host.players();
+        if(players>0||!silent||active<0)active=now;
         if(reason.isEmpty())judge(now);
         if(!asked&&reason.isEmpty())return false;
         // It has closed, or it did not start.
-        if(game.over()&&!game.runs())return true;
+        if(over()&&!game.runs())return true;
         if(closing<0){closing=now;host.close();}
         // Without a word from the game nobody knows whether there is one. It reads the wish as soon as it can, also when it
         // is frozen now. Its progress is safe on the server.
         return !game.runs()||host.covered()||now-closing>=(silent?BRIEF:PATIENCE);
     }
+    /** Whether the game has ended. If only its helper is gone, the player is still connected. */
+    private boolean over(){return game.over()&&!(game.gone&&players>0);}
     private void judge(long now){
         if(guard&&vitals.tooHot()){
             reason="The device got too hot, "+Vitals.cause(vitals.last())+". Let it cool down";
@@ -82,7 +85,7 @@ final class SessionWatch {
             warned=now;
             host.warn("It is getting hot: "+vitals.live()+". Time for a break. With a battery at "+Vitals.STOP+" °C or a processor at "+Vitals.CRITICAL_CORE+" °C the game is closed and saved.");
         }
-        if(game.over()){
+        if(over()){
             if(over<0)over=now;
             if(now-over>=GRACE&&reason.isEmpty()&&closing<0){reason=game.end();failed=game.failed();}
         }else over=-1;

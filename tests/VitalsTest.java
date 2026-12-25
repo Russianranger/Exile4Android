@@ -62,6 +62,57 @@ public final class VitalsTest {
         check(ClientFolder.own(client).list().length==0,"leftovers of the last game");
     }
 
+    /** The helper as another process, which holds its lock for as long as it lives. */
+    private static Process helper()throws Exception {
+        Process holder=new ProcessBuilder(System.getProperty("java.home")+"/bin/java","-cp",System.getProperty("java.class.path"),VitalsTest.class.getName(),
+            new File(ClientFolder.own(client),GameState.LOCK).getPath()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        check(new BufferedReader(new InputStreamReader(holder.getInputStream())).readLine().equals("held"),"no lock");
+        return holder;
+    }
+    private static void hold(String path)throws Exception {
+        try(java.nio.channels.FileChannel file=java.nio.channels.FileChannel.open(Paths.get(path),StandardOpenOption.CREATE,StandardOpenOption.WRITE)){
+            System.out.println(file.tryLock(0,1,false)==null?"refused":"held");
+            Thread.sleep(300000);
+        }
+    }
+    private static void lost()throws Exception {
+        game("run 600 1200000 3072");
+        new File(ClientFolder.own(client),GameState.LOCK).createNewFile();
+        check(GameState.read(client).runs(),"a lock that nobody has ever held says nothing");
+        Process holder=helper();
+        try{
+            check(GameState.read(client).runs(),"helper at work");
+            new ProcessBuilder("kill","-STOP",String.valueOf(holder.pid())).start().waitFor();
+            check(GameState.read(client).runs(),"frozen is not gone");
+            holder.destroyForcibly().waitFor();
+            GameState gone=GameState.read(client);
+            check(gone.gone&&!gone.runs()&&gone.over()&&!gone.failed()&&gone.end().equals("The game was closed after 10 min"),gone.end());
+            game("run 20 1200 3072");check(GameState.read(client).failed(),"closed before anybody could have played");
+            game("wait");check(GameState.read(client).end().equals("The game did not start"),"closed while it was starting: "+GameState.read(client).end());
+            game("crash 90 9 1000");check(GameState.read(client).end().equals("The game crashed after 90 s")&&!GameState.read(client).runs(),"closed after a crash");
+            game("end 1200 9 0 00000000");check(!GameState.read(client).gone&&GameState.read(client).end().equals("The game closed after 20 min"),"it had ended before");
+            GameState.forget(client);
+            game("run 600 1200000 3072");check(GameState.read(client).runs(),"the next one starts from nothing");
+        }finally{holder.destroyForcibly();}
+
+        // The player leaves through Winlator's own menu. Nothing is left to say so.
+        Stage s=new Stage(true);
+        s.line="run 1200 600000 4096";holder=helper();
+        try{
+            check(s.run(60,false)==-1,"stopped in the middle of the game");
+            holder.destroyForcibly().waitFor();
+            // Only the helper can have failed. The game server still has its player.
+            s.players=1;check(s.run(60,false)==-1,"stopped although he plays");
+            s.players=0;long begun=s.now/1000,ended=s.run(60,false);
+            check(ended-begun>=5&&ended-begun<=15&&s.closes==0&&s.watch.reason().equals("The game was closed after 20 min")&&!s.watch.failed(),"after "+(ended-begun)+" s: "+s.watch.reason());
+            // He presses the button in this app instead. There is nothing to wait for, and nothing to ask.
+            s=new Stage(true);
+            s.line="run 1200 600000 4096";holder=helper();s.run(20,false);holder.destroyForcibly().waitFor();
+            check(s.run(5,true)>=0&&s.closes==0,"waited for a game that is gone");
+        }finally{holder.destroyForcibly();}
+        GameState.forget(client);
+    }
+
     /** A device, a game and a clock for one session. */
     private static final class Stage implements SessionWatch.Host {
         long now;
@@ -297,9 +348,10 @@ public final class VitalsTest {
         }finally{ProfileStore.remove(cpu);}
     }
     public static void main(String[] args)throws Exception {
+        if(args.length>0){hold(args[0]);return;}
         client=Files.createTempDirectory("e4-vitals").toFile();
         try{
-            measuring();states();endings();world();table();heat();sensors();cores();
+            measuring();states();lost();endings();world();table();heat();sensors();cores();
             System.out.println("Session watch passed: power, heat, every way a game ends, the server's log, the table of sessions, sensors and the kinds of cores");
         }finally{ProfileStore.remove(client);}
     }
