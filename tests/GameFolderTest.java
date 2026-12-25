@@ -204,11 +204,11 @@ public final class GameFolderTest {
         check(extras(shortcut).equals("cpuList=3,4,5,6 fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
         check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
         String[][] results={
-            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Turnip_Adreno_(TM)_740 picture=right frames=330 ms=11000 sound=1 pad=1",
+            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1",
                 "Turnip Adreno (TM) 740 draws 30 pictures a second. The controller is there."},
             {"done device=0 layer=translated chip=Turnip picture=right frames=110 ms=11000 sound=0",
                 "Turnip draws 10 pictures a second. No controller was seen. There is no sound. The graphics layer runs translated. Choose the DXVK version named above to save power."},
-            {"done device=0 layer=native vulkan=Turnip,_Vulkan_1.3.1 picture=000000_000000 frames=330 ms=11000",
+            {"done device=0 layer=native vulkan=Wrapper(Turnip),_Vulkan_1.3.1 picture=000000_000000 frames=330 ms=11000",
                 "DirectX 11 starts, but the picture comes out wrong. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
             {"done device=80070057 vulkan=error_-9","DirectX 11 does not start, error 80070057. Vulkan finds no graphics chip either. Look at the graphics driver of the container."},
             {"graphics vulkan=Turnip,_Vulkan_1.3.1","The test stopped while DirectX 11 started. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},

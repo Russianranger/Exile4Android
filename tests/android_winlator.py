@@ -137,7 +137,13 @@ def native_layer():
     """The change that the guide recommends: a graphics layer that needs no translation. Winlator downloads it."""
     press('Edit')
     press('Compatibility')
-    press('DXVK Version')
+    for _ in range(6):   # Most of the list comes over the network, and not always at the first try.
+        press('DXVK Version')
+        time.sleep(3)
+        if any('arm64ec' in name for name in names()):
+            break
+        shell('input keyevent KEYCODE_BACK')
+        time.sleep(5)
     for _ in range(12):
         if LAYER in names():
             break
@@ -201,8 +207,6 @@ def whole():
     ui.click('Test')
     ui.click('Start')
     servers.until('Winlator', lambda: front() == WINLATOR, 20)
-    time.sleep(12)
-    ui.save('testing')
     servers.until('the result', lambda: 'stage=done' in shell("cat '%s/LocalExile/check.txt' 2>/dev/null || true" % GAME), 60)
     facts = dict(line.split('=', 1) for line in shell("cat '%s/LocalExile/check.txt'" % GAME).splitlines())
     print(facts)
@@ -211,9 +215,9 @@ def whole():
     ui.save('tested')
     # The library that the guide recommends, and not the translated one. Without an Adreno it cannot start here.
     assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and facts['sound'] == '1' and facts['cores'] == '4', facts
-    layer = shell("cat '%s/LocalExile/watch_d3d11.log'" % GAME)
-    print(*layer.splitlines()[:12], sep='\n')
-    assert 'DXVK: ' in layer and '2.4.1' in layer, 'another graphics layer'
+    said = shell("cd '%s/LocalExile' && cat watch_*.log" % GAME)
+    print(*said.splitlines()[:40], sep='\n')
+    assert re.search(r'DXVK: +v?2[.]4[.]1', said), 'another graphics layer'
     ui.reach('Prepare')
     ui.click('Prepare')
     ui.click('Prepare')   # The fields are further down. Without a password this leads there.
@@ -243,7 +247,7 @@ def whole():
     closed()
     ui.save('closed')
     # The graphics layer has written its log where the app looks for it.
-    assert 'DXVK: ' in shell("cat '%s/LocalExile/Game.patched_d3d11.log'" % GAME), 'no log of the graphics layer'
+    assert 'DXVK: ' in shell("cd '%s/LocalExile' && cat Game.patched_*.log" % GAME), 'no log of the graphics layer'
 
     # The player looks at this app and stops there. Winlator freezes a covered game, so it has to come to the front first.
     play('')
