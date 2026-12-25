@@ -138,6 +138,7 @@ def whole():
     game.pick()
     result(re.escape('Found Path of Exile 3.29.3c (stand-in for tests, build 0)'), 300)
     ui.click('Prepare')
+    ui.click('Prepare')   # The fields are further down. Without a password this leads there.
     ui.click('Password')
     ui.adb('shell', 'input', 'text', 'secret99')
     if 'mInputShown=true' in shell('dumpsys input_method'):
@@ -226,5 +227,5 @@ if __name__ == '__main__':
     try:
         whole()
     finally:
-        print(shell('logcat -d | grep -E " E AndroidRuntime| F DEBUG|XServerDisplay|GuestProgram|winhandler|Exile4" | tail -60'))
+        print(shell('logcat -d | grep -E " E AndroidRuntime|XServerDisplay|GuestProgram|winhandler|Exile4" | tail -40'))
         ui.evidence()
