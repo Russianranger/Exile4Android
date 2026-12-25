@@ -279,7 +279,8 @@ class SessionTests(unittest.TestCase):
         other = self.game('other')
         changed = 'Amsterdam (EU);Amsterdam (EU);127.0.0.1:20493;Other\n'
         (other / 'Content.ggpk').write_text(changed)
-        self.assertEqual(self.setup_game(other, '', '')[0], 0)
+        for name in ('Game.exe', 'Game.patched.exe'):
+            shutil.copy(other / 'PathOfExile.exe', other / name)
         code, lines = self.result(self.start('undo', str(other)))
         self.assertEqual((code, lines), (0, ['E4A:UNDONE:LIST_LOST']))
         self.assertEqual((other / 'Content.ggpk').read_text(), changed)
