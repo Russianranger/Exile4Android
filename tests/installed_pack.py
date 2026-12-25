@@ -91,13 +91,16 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
         subprocess.run(['bash','tests/build-test-server.sh',str(root),made[1],made[3]],check=True)
         for layout,mode in (('standalone','fast'),('steam','compatibility')):
             print(f'--- {layout}, {mode}',flush=True)
-            done=subprocess.run(java+[package+'GameRehearsal',proot,str(root),str(work/'run'),str(work/layout),mode],
-                                timeout=1500,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-            print(done.stdout,flush=True)
-            if done.returncode or 'Programs left running: 0' not in done.stdout:
+            command=java+[package+'GameRehearsal',proot,str(root),str(work/'run'),str(work/layout),mode]
+            try:
+                ended=subprocess.run(command,timeout=600).returncode
+            except subprocess.TimeoutExpired:
+                ended='timeout'
+                subprocess.run(['ps','-eo','pid,ppid,stat,wchan:20,etimes,args'])
+            if ended!=0:
                 for log in sorted((work/'run').glob('logs/*/*.log'))[-12:]+sorted((work/'run/session').glob('*.log'))+sorted((work/'run/profile/logs').glob('*.log')):
                     print('==',log.name,'\n'+log.read_text(errors='replace')[-2500:])
-                raise SystemExit('The player\'s path failed')
+                raise SystemExit(f'The player\'s path failed: {ended}')
         print('LocalExile\'s real setup worked in the game folder itself, and the servers played, saved and came back')
         sys.exit(0)
 

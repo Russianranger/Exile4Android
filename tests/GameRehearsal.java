@@ -152,6 +152,6 @@ public final class GameRehearsal {
         Files.delete(new File(client,"Game.patched.exe").toPath());
         refused("Prepare the folder again",()->play(client,()->{}));
         System.out.println("Result: passed");
-        System.out.println("Programs left running: "+RuntimeRehearsal.left());
+        check(RuntimeRehearsal.left()==0,"programs left running");
     }
 }
