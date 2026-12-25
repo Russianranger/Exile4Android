@@ -1,5 +1,6 @@
 """The whole path on Android 13 with an ARM64 processor: this app, the real servers, and the real Winlator with a small
 Windows program in the game's place. Only the game itself and the Thor's graphics card are missing."""
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -118,18 +119,23 @@ def whole():
     # The server from its release, over the network, and the test that the guide asks for.
     shell('am start -n %s/io.github.russianranger.exile4android.Home' % ui.id)
     ui.click('Open setup')
-    ui.click('Download')
-    ui.click('Continue')
+    pack = os.environ.get('E4_PACK')
+    if pack:   # This one has no release yet, so it takes the way of an imported file.
+        ui.adb('push', pack, '/data/local/tmp/pack.zip')
+        servers.inside('am start-foreground-service -n %s/io.github.russianranger.exile4android.Session -a install-server -d file:///data/local/tmp/pack.zip' % ui.id)
+    else:
+        ui.click('Download')
+        ui.click('Continue')
     result('Package verified and installed', 900)
     ui.click('Run test')
     result('Servers started, saved and stopped', 300)
     say(servers.pref('serverResult'))
 
     # LocalExile takes a game only by its checksum. This one has been told that of the stand-in.
-    pack = 'no_backup/packs/server/' + servers.inside('cat no_backup/packs/server/active').strip() + '/opt/exile/'
+    place = 'no_backup/packs/server/' + servers.inside('cat no_backup/packs/server/active').strip() + '/opt/exile/'
     for name in 'LocalExile', 'app/GameServer.Core.dll':
         ui.adb('push', taught + '/opt/exile/' + name, '/data/local/tmp/taught')
-        servers.inside('cat /data/local/tmp/taught > ' + pack + name)
+        servers.inside('cat /data/local/tmp/taught > ' + place + name)
     shell("mkdir -p '%s'" % Path(GAME).parent)
     ui.adb('push', client, GAME)
     ui.reach('Choose folder')

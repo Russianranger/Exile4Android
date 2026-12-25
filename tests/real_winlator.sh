@@ -11,7 +11,8 @@ trap 'docker rm -f android13 >/dev/null 2>&1 || true; sudo rm -rf "$work"' EXIT
 
 # Android talks to its parts through this. The kernel of the hosted machines has it, but not switched on.
 sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
-docker run -itd --privileged --name android13 -p 5600:5555 "$image" androidboot.redroid_width=1920 androidboot.redroid_height=1080 \
+# Sometimes Android restarts itself while it starts, which ends a container.
+docker run -itd --restart always --privileged --name android13 -p 5600:5555 "$image" androidboot.redroid_width=1920 androidboot.redroid_height=1080 \
     androidboot.redroid_dpi=390 androidboot.redroid_gpu_mode=guest >/dev/null
 curl -fsSL --retry 3 -o "$work/winlator.apk" "https://github.com/StevenMXZ/Winlator-Ludashi/releases/download/$version/bionic-vanilla.apk"
 echo "$sum  $work/winlator.apk" | sha256sum -c
