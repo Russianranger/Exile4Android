@@ -263,7 +263,7 @@ public final class Home extends Activity {
         if(applied){
             gap(choice,8);button(choice,"Apply again",false,()->confirm("Start over with these settings?","The next start of the game replaces its settings, your key bindings and the saved login with the first ones.",
                 "Start over",()->{
-                    try{new FileOutputStream(Winlator.again(Session.client(this))).close();}
+                    try{new FileOutputStream(Winlator.again(Session.client(this),settings)).close();}
                     catch(IOException e){say("The game folder cannot be changed. Check the memory card.");}
                     render(true);
                 }));

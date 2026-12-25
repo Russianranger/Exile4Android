@@ -13,23 +13,21 @@ import java.util.zip.CRC32;
 /**
  * The list of login servers that the game reads, gateway_list.txt: a file inside Content.ggpk, or a loose one in a Steam
  * copy. LocalExile can change it too, but its library writes in several places of the archive, and for the player that
- * archive is the only copy of the game. A list that leads to this device is shorter than the original. So it goes into the
- * original's own place, in a single write that nothing else in the archive notices, and every byte can be put back.
+ * archive is the only copy of the game. This writes only where the archive already has the list, and always exactly as many
+ * bytes as are there. So nothing else in the archive has to change, and even a write that is cut off leaves it readable.
  * LocalExile leaves a list alone that leads to it already.
  */
 final class LoginList {
     private static final String NAME="gateway_list.txt",ARCHIVE="Content.ggpk",HERE="127.0.0.1:20493";
     /** The game reads both, and the one in Bundles2 counts. */
     private static final String[] LOOSE={"Bundles2/"+NAME,NAME};
-    /** A file in the archive: its length, "FILE", the length of its name, a checksum, the name and then the content. */
-    private static final int HEAD=44+2*(NAME.length()+1);
-    /** The same for a gap: its length, "FREE" and where the next one is. */
-    private static final int GAP=16;
+    /** A file in the archive: its length, "FILE", the length of its name, the checksum of its content, its name, its content. */
+    private static final int HEAD=44+2*(NAME.length()+1),SUM=12;
     /** Lists have a few kilobytes. A folder has twelve bytes for each of its files. */
     private static final int LIMIT=1<<20,FOLDER=16<<20;
     private static final int MAGIC=0x45344c31;
-    /** The server's address is the third field. */
-    private static final Pattern ROW=Pattern.compile("(?:^|(?<=\n))([^;\r\n]*;[^;\r\n]*;)([^;\r\n]*)");
+    /** A row begins with an ID, a name and the server's address. */
+    private static final Pattern ROW=Pattern.compile("(?:^|(?<=\n))([^;\r\n]*;[^;\r\n]*);([^;\r\n]*)");
 
     /** The archive or the loose list, as a path in the game folder. */
     private final String file;
@@ -39,34 +37,35 @@ final class LoginList {
     private final byte[] data;
     private LoginList(String file,long at,byte[] data){this.file=file;this.at=at;this.data=data;}
     private boolean loose(){return !file.equals(ARCHIVE);}
-    private byte[] text(){return loose()?data:Arrays.copyOfRange(data,HEAD,data.length);}
+    private int head(){return loose()?0:HEAD;}
+    private byte[] text(){return Arrays.copyOfRange(data,head(),data.length);}
 
     /**
      * Leads the game's login to this device. The original is kept in the game folder before anything changes. Repeating
      * this completes whatever was cut off.
      */
     static void point(File client)throws IOException {
-        LoginList now=find(client),original=original(client);
-        if(original==null||!mine(client,now,original)){
+        LoginList now=find(client),kept=original(client),original=kept;
+        if(kept==null||!kept.fits(client,now)||official(now)&&!Arrays.equals(now.data,kept.data)){
             List<String> servers=servers(now);
             if(servers.isEmpty())throw new Stop("The login list of the game was not found. Its files are damaged or built in an unknown way.");
             // Prepared by LocalExile somewhere else. Nobody here knows the original.
             if(Collections.frequency(servers,HERE)==servers.size())return;
             original=now;
             original.local();
-            original.keep(client);
+            // An update brings a new original. A list for another local server, or a damaged one, is worth less than what
+            // was kept before.
+            if(official(now)||kept==null&&!local(servers))original.keep(client);
         }
         original.write(client,original.local());
     }
-    /** Puts the original back. Returns false if there is no telling what that is, or where. */
+    /** Puts the original back. Returns false if the list that is there now is not the one that this has put there. */
     static boolean restore(File client)throws IOException {
-        LoginList now=find(client),original=original(client);
-        if(original!=null&&mine(client,now,original))original.write(client,original.data);
-        else{
-            // A list that leads to some local server is not the game's own, and here nobody has put it there. Without any
-            // list the archive is damaged, and what was kept may still be of use.
-            List<String> servers=servers(now);
-            if(servers.isEmpty()?original!=null:servers.stream().anyMatch(server->server.startsWith("127.0.0.1:")))return false;
+        LoginList now=find(client),kept=original(client);
+        // The game can have its own list again already, or a newer one.
+        if(!official(now)){
+            if(kept==null?local(servers(now)):!kept.fits(client,now))return false;
+            if(kept!=null)kept.write(client,kept.data);
         }
         Files.deleteIfExists(kept(client).toPath());
         return true;
@@ -114,60 +113,41 @@ final class LoginList {
             return new LoginList(ARCHIVE,at,named?list:null);
         }
     }
-    /**
-     * Whether the place of the list still belongs to us: it holds the original, our own list, a mix of both, or nothing
-     * that is a list. Another program may have put its own there meanwhile, and then the bytes behind it can be in use.
-     */
-    private static boolean mine(File client,LoginList now,LoginList original)throws IOException {
-        // A loose list is replaced as a whole. It is only missing if that was cut off.
-        if(original.loose()&&!new File(client,original.file).isFile())return !new File(client,ARCHIVE).isFile();
-        if(now==null||!now.file.equals(original.file)||now.at!=original.at)return false;
-        if(now.data==null)return true;
-        byte[] was=original.data,ours=original.local(),is=now.data;
-        if(original.loose())return servers(now).isEmpty()||Arrays.equals(is,was)||Arrays.equals(is,ours);
-        try(FileChannel archive=FileChannel.open(new File(client,ARCHIVE).toPath(),StandardOpenOption.READ)){is=bytes(archive,now.at,was.length);}
-        if(is==null||!known(is,was,ours,0,HEAD))return false;
-        // Another program can have written the very same list. But then a gap of its own, or a file, begins behind it.
-        int gap=little(ours).getInt(0);
-        return gap==was.length||known(is,was,ours,gap,GAP)||!Arrays.asList("FREE","FILE","PDIR").contains(new String(is,gap+4,4,StandardCharsets.US_ASCII));
+    /** Whether this has exactly the size of the list that is there now. A loose list is replaced as a whole. */
+    private boolean fits(File client,LoginList now){
+        if(loose())return !new File(client,ARCHIVE).isFile()&&(!new File(client,file).isFile()||now.file.equals(file));
+        return now!=null&&now.file.equals(file)&&now.at==at&&now.data!=null&&now.data.length==data.length;
     }
-    /** Whether each of these bytes is the original's or ours. */
-    private static boolean known(byte[] is,byte[] was,byte[] ours,int from,int length){
-        for(int i=from;i<from+length;i++)if(is[i]!=was[i]&&is[i]!=ours[i])return false;
-        return true;
+    /** Whether this is a list that the game itself has brought: whole, and none of its rows leads to a local server. */
+    private static boolean official(LoginList list){
+        List<String> servers=servers(list);
+        return !servers.isEmpty()&&!local(servers)&&(list.loose()||Arrays.equals(Arrays.copyOfRange(list.data,SUM,SUM+32),checksum(list.text())));
     }
 
     /** Where the rows of a list lead. Empty if there is no list, or nothing in it that is a row. */
     private static List<String> servers(LoginList list){
         List<String> found=new ArrayList<>();
-        if(list!=null&&list.data!=null)for(Matcher row=ROW.matcher(decode(list.text()));row.find();)found.add(row.group(2));
+        if(list!=null&&list.data!=null)for(Matcher row=ROW.matcher(new String(list.text(),StandardCharsets.UTF_16LE));row.find();)found.add(row.group(2));
         return found;
     }
-    private static String decode(byte[] text){
-        String list=new String(text,StandardCharsets.UTF_16LE);
-        return list.startsWith("\uFEFF")?list.substring(1):list;
-    }
-    /**
-     * The same list with this device in every row, and in an archive with the same size: what it needs less becomes a gap.
-     * {@link #mine} knows a list of an earlier version of this app by these bytes, so they must stay the same.
-     */
+    /** Whether LocalExile has had its hands on a list. */
+    private static boolean local(List<String> servers){return servers.stream().anyMatch(server->server.startsWith("127.0.0.1:"));}
+    /** The same list with this device in every row. Spaces behind the names, which nobody sees, keep it as long as it was. */
     private byte[] local()throws Stop {
-        Matcher row=ROW.matcher(decode(text()));
-        StringBuffer list=new StringBuffer("\uFEFF");
-        while(row.find())row.appendReplacement(list,Matcher.quoteReplacement(row.group(1)+HERE));
-        row.appendTail(list);
-        if(loose())return list.toString().getBytes(StandardCharsets.UTF_16LE);
-        int left=data.length-HEAD-2*list.length();
-        // Too little for a gap. It makes the first server's name longer, with spaces at its end.
-        if(left>0&&left<GAP)for(int at=list.indexOf(";",list.indexOf(";")+1);left>0;left-=2)list.insert(at," ");
-        if(left<0)throw new Stop("The login list of the game is built in an unknown way.");
-        byte[] text=list.toString().getBytes(StandardCharsets.UTF_16LE);
-        ByteBuffer out=little(data.clone());
-        out.putInt(0,HEAD+text.length);
-        out.position(12);out.put(checksum(text));
-        out.position(HEAD);out.put(text);
-        if(left>0){out.putInt(left);out.put("FREE".getBytes(StandardCharsets.US_ASCII));out.putLong(0);}
-        return out.array();
+        int spare=0;
+        for(String server:servers(this))spare+=server.length()-HERE.length();
+        Matcher row=ROW.matcher(new String(text(),StandardCharsets.UTF_16LE));
+        StringBuffer list=new StringBuffer();
+        while(row.find()){
+            StringBuilder name=new StringBuilder(row.group(1));
+            for(int left=row.group(2).length()-HERE.length();left>0&&spare>0;left--,spare--)name.append(' ');
+            row.appendReplacement(list,Matcher.quoteReplacement(name+";"+HERE));
+        }
+        byte[] text=row.appendTail(list).toString().getBytes(StandardCharsets.UTF_16LE),all=data.clone();
+        if(text.length!=data.length-head())throw new Stop("The login list of the game is built in an unknown way.");
+        System.arraycopy(text,0,all,head(),text.length);
+        if(!loose())System.arraycopy(checksum(text),0,all,SUM,32);
+        return all;
     }
     private static byte[] checksum(byte[] text){
         try{return MessageDigest.getInstance("SHA-256").digest(text);}
@@ -187,7 +167,9 @@ final class LoginList {
         // Without the option to create it: if the card is gone, no empty archive may take its place.
         try(FileChannel archive=FileChannel.open(target.toPath(),StandardOpenOption.READ,StandardOpenOption.WRITE)){
             byte[] now=bytes(archive,at,wanted.length);
+            // The last look before the only write into the archive: there is a list, and it has this very size.
             if(now==null)throw new IOException("Archive too short");
+            for(int i=0;i<HEAD;i++)if((i<SUM||i>=SUM+32)&&now[i]!=wanted[i])throw new IOException("Not the list");
             if(!Arrays.equals(now,wanted))for(ByteBuffer data=ByteBuffer.wrap(wanted);data.hasRemaining();)archive.write(data,at+data.position());
             archive.force(true);
         }
@@ -227,10 +209,10 @@ final class LoginList {
     }
     /** A whole record of this kind, or null. */
     private static byte[] record(FileChannel file,long at,String kind,int limit)throws IOException {
-        byte[] head=bytes(file,at,GAP);
+        byte[] head=bytes(file,at,16);
         if(head==null||!new String(head,4,4,StandardCharsets.US_ASCII).equals(kind))return null;
         int length=little(head).getInt(0);
-        return length<GAP||length>limit?null:bytes(file,at,length);
+        return length<16||length>limit?null:bytes(file,at,length);
     }
     /** Where a folder says that this name is, or -1. */
     private static long entry(byte[] folder,String name){

@@ -27,12 +27,12 @@ final class SaveCopies {
         return found;
     }
     static Date date(File copy)throws ParseException {return stamp().parse(copy.getName().substring(6,21));}
-    /** Whether the profile holds accounts, and with them characters. */
-    static boolean exist(File data){return new File(data,"characters.db").length()>0;}
+    /** Whether the profile holds accounts and their characters. One without the other is what a cut has left of a copy. */
+    static boolean exist(File data){return new File(data,"auth.db").length()>0&&new File(data,"characters.db").length()>0;}
 
     /** @param data the profile's data folder, with all servers stopped */
     void create(File data,String account)throws Exception {
-        if(!exist(data)||new File(data,"auth.db").length()==0)throw new IOException("No saves to copy");
+        if(!exist(data))throw new IOException("No saves to copy");
         ProfileStore.mkdir(home);
         // A clock that was set back must not make this copy look older than the ones before.
         File[] before=list();

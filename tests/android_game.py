@@ -178,7 +178,7 @@ def play():
     ui.click('Apply again')
     ui.click('Start over')
     ui.reach('Game settings   ·   DirectX 11, with the next start')
-    shell("rm '%s/LocalExile/settings.again'" % GAME)   # What the script does inside Winlator.
+    shell("rm '%s/LocalExile/dx11.again'" % GAME)   # What the script does inside Winlator.
     ui.click('Play')   # The tab, which goes back to the top.
     ui.click('Open the game')
     assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in handed_over()

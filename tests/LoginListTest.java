@@ -23,15 +23,20 @@ public final class LoginListTest {
             rows.append(town).append(";").append(town).append(" (X);").append(town.toLowerCase(Locale.ROOT).replace(' ','-')).append(".login.example.com:20481;speed.example.com;false\r\n");
         return rows.toString();
     }
-    /** What LocalExile itself would make of a list. It must take ours for its own. */
+    /** The rows as LocalExile itself would write them. Ours may only differ in spaces behind the names. */
     private static String expected(String list){
-        String[] rows=list.replace("\uFEFF","").split("\r\n",-1);
+        String[] rows=list.split("\r\n",-1);
         for(int i=0;i<rows.length;i++){
             String[] fields=rows[i].split(";",-1);
-            if(fields.length>=3)fields[2]=HERE;
+            if(fields.length>=3){fields[1]=fields[1].trim();fields[2]=HERE;}
             rows[i]=String.join(";",fields);
         }
-        return "\uFEFF"+String.join("\r\n",rows);
+        return String.join("\r\n",rows);
+    }
+    private static void ours(String original,byte[] now){
+        String list=new String(now,StandardCharsets.UTF_16LE);
+        check(list.length()==original.length()&&expected(list).equals(expected(original)),"list "+list);
+        for(String row:list.split("\r\n",-1))if(row.split(";",-1).length>=3)check(row.split(";",-1)[2].equals(HERE),"row "+row);
     }
 
     /** An archive in the game's format, as LibGGPK3 reads it. */
@@ -95,10 +100,13 @@ public final class LoginListTest {
     private static File game,archive;
     private static void set(byte[] all)throws IOException {Files.write(archive.toPath(),all);}
     private static byte[] get()throws IOException {return Files.readAllBytes(archive.toPath());}
-    /** Only the length bytes from there on may differ. */
+    /** Only the checksum and the text of the list may differ. Everything that holds the archive together stays, in every state. */
     private static void around(byte[] before,byte[] after,long at,int length,String what){
         check(before.length==after.length,"the archive's size changed: "+what);
-        for(int i=0;i<before.length;i++)if(i==at)i+=length-1;else check(before[i]==after[i],"byte "+i+" changed: "+what);
+        for(int i=0;i<before.length;i++){
+            boolean free=i>=at+12&&i<at+44||i>=at+44+2*LIST.length()+2&&i<at+length;
+            check(free||before[i]==after[i],"byte "+i+" changed: "+what);
+        }
     }
     private interface Job { void run()throws Exception; }
     private static void refused(Job job)throws Exception {
@@ -106,44 +114,28 @@ public final class LoginListTest {
     }
 
     private static void inPlace()throws Exception {
-        String shortest="a;b;192.0.2.1:20481;c";   // As long as ours, so nothing is left over.
-        String[] lists={real(),real().substring(1),shortest,"\uFEFFTexas (US);Texas (US);203.0.113.7:20481;Realm\r\n","\uFEFF"+shortest+"\r\n\r\nno row\r\n"};
+        String same="a;b;192.0.2.1:20481;c";   // An address as long as ours.
+        String[] lists={real(),real().substring(1),same,"\uFEFF"+same+"\r\n\r\nno row\r\n","\uFEFFTexas (US);Texas (US);203.0.113.7:20481;Realm\r\n",
+            "\uFEFFa;b;1.2.3.4:20481;c\r\na;b;some.long.host.example.com:20481;c\r\nd;e;x.example.com:20481;f"};
         for(String list:lists)for(boolean last:new boolean[]{false,true}){
             long[] at={0};
             byte[] before=archive(utf16(list),last,at);
             int length=little(before).getInt((int)at[0]);
-            if(list.equals(shortest)){
-                // Ours begins with a mark, which this list lacks. There is no room for that.
-                set(before);refused(()->LoginList.point(game));
-                check(Arrays.equals(before,get())&&!LoginList.kept(game).exists(),"a refused archive was changed");
-                continue;
-            }
             set(before);LoginList.point(game);
             byte[] after=get();
             around(before,after,at[0],length,list);
-            String text=new String(list(after,at[0]),StandardCharsets.UTF_16LE);
-            check(text.replace("(US) ","(US)").replace("(US) ","(US)").equals(expected(list)),"list "+text);
+            ours(list,list(after,at[0]));
             check(Arrays.equals(Arrays.copyOfRange(after,(int)at[0]+12,(int)at[0]+44),sha(list(after,at[0]))),"checksum");
-            int used=little(after).getInt((int)at[0]);
-            check(used==length||little(after).getInt((int)at[0]+used)==length-used&&length-used>=16
-                &&new String(after,(int)at[0]+used+4,4,StandardCharsets.US_ASCII).equals("FREE")&&little(after).getLong((int)at[0]+used+8)==0,"gap");
             check(LoginList.describe(game).contains(" lead here, original kept"),LoginList.describe(game));
             LoginList.point(game);
             check(Arrays.equals(after,get()),"changed twice");
             check(LoginList.restore(game)&&Arrays.equals(before,get())&&!LoginList.kept(game).exists(),"not the original");
             check(LoginList.restore(game)&&Arrays.equals(before,get()),"undone twice");
         }
+        byte[] tight=archive(utf16("a;b;1.2.3.4:20481;c"),false,new long[1]);
+        set(tight);refused(()->LoginList.point(game));
+        check(Arrays.equals(tight,get())&&!LoginList.kept(game).exists(),"a refused archive was changed");
     }
-    /** An earlier version of the app may have written the list, so these bytes are a promise. */
-    private static void promise()throws Exception {
-        Archive a=new Archive();
-        long list=a.file(LIST,utf16(real()));
-        set(a.finish(3,a.folder("",LIST,list),0));
-        LoginList.point(game);
-        check(ProfileStore.hash(sha(get())).equals("47099c6075046de1e57e06247d99a6da3ce2d31b17de613dc776eaf88f3da516"),"ours looks different now: "+ProfileStore.hash(sha(get())));
-        Files.delete(LoginList.kept(game).toPath());
-    }
-
     private static void cuts()throws Exception {
         long[] place={0};
         byte[] before=archive(utf16(real()),false,place);
@@ -167,15 +159,19 @@ public final class LoginListTest {
             }
             states.add(cut);
         }
+        int whole=0;
         for(byte[] cut:states){
-            Files.write(LoginList.kept(game).toPath(),kept);set(cut);LoginList.point(game);
-            byte[] now=get();
-            around(before,now,at,length,"after a cut");
-            // Nonsense inside the text of a list that is sound otherwise shows only when it is written again, which happens always.
-            check(Arrays.equals(now,after)||new String(list(now,at),StandardCharsets.UTF_16LE).equals(expected(real())),"not completed");
+            // Unless the card has written nonsense, the archive is sound after every cut, and the list is there.
+            boolean sound=Arrays.equals(Arrays.copyOfRange(cut,at,at+12),Arrays.copyOfRange(before,at,at+12))&&Arrays.equals(Arrays.copyOfRange(cut,at+44,at+78),Arrays.copyOfRange(before,at+44,at+78));
             Files.write(LoginList.kept(game).toPath(),kept);set(cut);
-            check(LoginList.restore(game)&&Arrays.equals(get(),before),"not restored after a cut");
+            if(sound){LoginList.point(game);whole++;}
+            else refused(()->LoginList.point(game));
+            check(Arrays.equals(get(),sound?after:cut),"not completed after a cut");
+            Files.write(LoginList.kept(game).toPath(),kept);set(cut);
+            check(LoginList.restore(game)==sound&&Arrays.equals(get(),sound?before:cut),"not restored after a cut");
+            check(sound||Arrays.equals(kept,Files.readAllBytes(LoginList.kept(game).toPath())),"the original is lost with a damaged head");
         }
+        check(whole>200&&whole<states.size(),"cuts "+whole+" of "+states.size());
         // Or it stopped while the original was being kept. The game still has its own list then.
         for(int i=0;i<=kept.length;i+=1+RANDOM.nextInt(30)){
             byte[] part=Arrays.copyOf(kept,i);
@@ -198,12 +194,14 @@ public final class LoginListTest {
         byte[] after=get(),kept=Files.readAllBytes(LoginList.kept(game).toPath());
 
         // The game has updated itself. Its list may be at another place now, or at the same one. It is the original from then on.
-        for(int i=0;i<2;i++){
-            byte[] updated=i==0?archive(utf16(real().replace("example.com","example.org").replace("\uFEFF","\uFEFFnew;new;new.login.example.com:20481\r\n")),true,second)
-                :before.clone();
-            if(i==1){
-                byte[] text=utf16(real().replace("example.com","example.org"));
-                System.arraycopy(text,0,updated,at+length-text.length,text.length);System.arraycopy(sha(text),0,updated,at+12,32);
+        byte[] text=utf16(real().replace("example.com","example.org")),same=before.clone();
+        System.arraycopy(text,0,same,at+length-text.length,text.length);
+        for(byte[] updated:new byte[][]{archive(utf16(real()+"new;new;new.login.example.com:20481\r\n"),true,second),same}){
+            // Without its checksum it is no whole list, and what was kept is the better one.
+            if(updated==same){
+                Files.write(LoginList.kept(game).toPath(),kept);set(updated);
+                check(LoginList.restore(game)&&Arrays.equals(get(),before),"a damaged list was taken for a new one");
+                System.arraycopy(sha(text),0,updated,at+12,32);
             }
             Files.write(LoginList.kept(game).toPath(),kept);set(updated);
             check(LoginList.restore(game)&&Arrays.equals(get(),updated)&&!LoginList.kept(game).exists(),"an update was undone");
@@ -222,15 +220,49 @@ public final class LoginListTest {
             check(Arrays.equals(moved,get())==undo&&LoginList.restore(game)&&Arrays.equals(moved,get()),"a list that has moved");
         }
 
-        // LocalExile on a computer has written the same list, with its own gap behind it, or a file is in that gap now.
-        int used=little(after).getInt(at);
-        for(String kind:new String[]{"FREE","FILE"}){
-            byte[] foreign=after.clone();
-            System.arraycopy(kind.getBytes(StandardCharsets.US_ASCII),0,foreign,at+used+4,4);
-            little(foreign).putLong(at+used+8,4711);
-            Files.write(LoginList.kept(game).toPath(),kept);set(foreign);
-            LoginList.point(game);
-            check(Arrays.equals(get(),foreign)&&!LoginList.restore(game)&&Arrays.equals(get(),foreign),"a foreign gap was overwritten");
+        // Another program was cut off while it moved the list. What was kept is worth more than such a half one.
+        byte[] torn=moved.clone();
+        torn[(int)second[0]+12]^=1;
+        Files.write(LoginList.kept(game).toPath(),kept);set(torn);
+        check(!LoginList.restore(game)&&Arrays.equals(torn,get()),"half a list was taken for the original");
+        LoginList.point(game);
+        around(torn,get(),second[0],length,"half a list elsewhere");
+        ours(real(),list(get(),second[0]));
+        check(!LoginList.restore(game)&&Arrays.equals(kept,Files.readAllBytes(LoginList.kept(game).toPath())),"half a list replaced the original");
+
+        // LocalExile on a computer has written a shorter list. The rest belongs to whatever the archive has put there since.
+        for(String login:new String[]{HERE,"127.0.0.1:20481"}){
+            byte[] shorter=utf16(expected(real()).replace(HERE,login)),foreign=before.clone();
+            int used=44+2*LIST.length()+2+shorter.length;
+            little(foreign).putInt(at,used);System.arraycopy(sha(shorter),0,foreign,at+12,32);System.arraycopy(shorter,0,foreign,at+used-shorter.length,shorter.length);
+            little(foreign).putInt(at+used,length-used).put(at+used+4,(byte)'F').put(at+used+5,(byte)'R').put(at+used+6,(byte)'E').put(at+used+7,(byte)'E').putLong(at+used+8,0);
+            for(boolean known:new boolean[]{true,false}){
+                if(known)Files.write(LoginList.kept(game).toPath(),kept);else Files.deleteIfExists(LoginList.kept(game).toPath());
+                set(foreign);LoginList.point(game);
+                byte[] now=get();
+                around(foreign,now,at,used,"a list of LocalExile on a computer");
+                ours(expected(real()),list(now,at));
+                check(!LoginList.restore(game)&&Arrays.equals(get(),now),"a foreign list was undone");
+                check(known?Arrays.equals(kept,Files.readAllBytes(LoginList.kept(game).toPath())):!LoginList.kept(game).exists(),"a local list was taken for the original");
+            }
+        }
+        // It has found our list half written, and has given that a checksum. The place and the size are still those of the original.
+        byte[] half=after.clone();
+        System.arraycopy(before,at+length/2,half,at+length/2,length-length/2);
+        System.arraycopy(sha(list(half,at)),0,half,at+12,32);
+        for(boolean undo:new boolean[]{false,true}){
+            Files.write(LoginList.kept(game).toPath(),kept);set(half);
+            if(undo)check(LoginList.restore(game),"half a list was not undone");else LoginList.point(game);
+            check(Arrays.equals(get(),undo?before:after),"half a list");
+        }
+        // The folder still names the old place, but there is something else now.
+        for(String kind:new String[]{"FREE","PDIR","FILE","none"}){
+            byte[] other=after.clone();
+            if(kind.equals("none"))System.arraycopy(noise(length),0,other,at,length);
+            else{System.arraycopy(kind.getBytes(StandardCharsets.US_ASCII),0,other,at+4,4);other[at+44]='x';}
+            Files.write(LoginList.kept(game).toPath(),kept);set(other);
+            refused(()->LoginList.point(game));
+            check(!LoginList.restore(game)&&Arrays.equals(get(),other)&&LoginList.kept(game).isFile(),"something else was overwritten");
         }
         Files.delete(LoginList.kept(game).toPath());
 
@@ -307,11 +339,12 @@ public final class LoginListTest {
         ProfileStore.mkdir(new File(game,"Bundles2"));
         for(String name:new String[]{LIST,"Bundles2/"+LIST}){
             Path list=new File(game,name).toPath();
-            byte[] before=utf16(real()),after=utf16(expected(real())),newer=utf16(real().replace(".com",".org"));
+            byte[] before=utf16(real()),newer=utf16(real().replace(".com",".org")),shorter=utf16(expected(real()));
             Files.write(list,before);LoginList.point(game);
-            check(Arrays.equals(Files.readAllBytes(list),after),"loose list");
+            byte[] after=Files.readAllBytes(list);
+            ours(real(),after);
             byte[] kept=Files.readAllBytes(LoginList.kept(game).toPath());
-            for(byte[] cut:new byte[][]{after,before,{},new byte[2000],null}){
+            for(byte[] cut:new byte[][]{after,before,shorter,Arrays.copyOf(shorter,900),{},new byte[2000],null}){
                 for(boolean undo:new boolean[]{false,true}){
                     Files.write(LoginList.kept(game).toPath(),kept);
                     if(cut==null)Files.delete(list);else Files.write(list,cut);
@@ -325,15 +358,18 @@ public final class LoginListTest {
             Files.write(list,after);
             check(!LoginList.restore(game)&&Arrays.equals(Files.readAllBytes(list),after),"loose list prepared elsewhere");
             check(ClientFolder.own(game).list().length==0,"leftovers "+Arrays.toString(ClientFolder.own(game).list()));
-            Files.write(list,before);
+            Files.delete(list);
         }
-        check(LoginList.describe(game).startsWith("Bundles2/"+LIST+", "),LoginList.describe(game));
+        byte[] list=utf16(real());
+        for(String name:new String[]{LIST,"Bundles2/"+LIST})Files.write(new File(game,name).toPath(),list);
+        LoginList.point(game);
+        check(LoginList.describe(game).startsWith("Bundles2/"+LIST+", ")&&Arrays.equals(Files.readAllBytes(new File(game,LIST).toPath()),list),"two loose lists");
     }
 
     public static void main(String[] args)throws Exception {
         game=Files.createTempDirectory("e4-list").toFile();archive=new File(game,"Content.ggpk");
         try{
-            inPlace();promise();cuts();others();far();loose();
+            inPlace();cuts();others();far();loose();
             System.out.println("Login list passed: one place, every cut, other programs, damaged archives and loose lists");
         }finally{ProfileStore.remove(game);}
     }

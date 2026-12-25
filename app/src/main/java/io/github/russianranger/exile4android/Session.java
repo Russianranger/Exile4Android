@@ -267,7 +267,7 @@ public final class Session extends Service {
         try{whole=ClientFolder.undo(client);}
         catch(IOException e){throw new Stop("The changes could not all be taken out. Close the game, check the memory card and press Undo again.");}
         return whole?"Changes taken out of the game folder"
-            :"The copies of the game program are deleted. The login list stays as it is, because another program had changed it.";
+            :"The copies of the game program are deleted. The login list stays as it is, because it is not the one that this app has put there.";
     }
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");

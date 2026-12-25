@@ -102,6 +102,15 @@ public final class GameFolderTest {
         check(copies.list().length==3,"the replaced state has no copy");
         check(copies.restore(copies.list()[0],data,"exile").equals("exile")&&text(data,"characters.db").equals("characters 2")&&text(data,"auth.db-wal").equals("newer"),"forward again");
 
+        // Going back to a copy was cut off, and only one of the two is there. The next try must not stumble over that.
+        File[] all=copies.list();
+        for(String lost:new String[]{"auth.db","characters.db"}){
+            Files.delete(new File(data,lost).toPath());
+            check(!SaveCopies.exist(data),"half a profile");
+            copies.restore(all[1],data,"");
+            check(SaveCopies.exist(data)&&text(data,"characters.db").equals("characters 2")&&Arrays.equals(copies.list(),all),"half a profile stays");
+        }
+
         // The oldest of the five can be chosen too, although a new copy pushes it out.
         for(int i=0;i<4;i++){text(data,"characters.db","characters 2, day "+i);copies.create(data,"exile");}
         check(copies.list().length==5,"kept "+copies.list().length);
@@ -159,9 +168,13 @@ public final class GameFolderTest {
             text(own,"settings.applied",text(own,"settings.id"));   // what the script does inside Winlator
             check(Winlator.applied(client,kind)&&text(own,"settings.id").matches("[a-z0-9]+\r\n"),"mark");   // Part of a file name.
             check(Winlator.chosen(client).equals(kind),"a new installation does not know the choice");
-            text(own,Winlator.again(client).getName(),"");
+            text(own,Winlator.again(client,kind).getName(),"");
             check(!Winlator.applied(client,kind),"apply again");
-            Files.delete(Winlator.again(client).toPath());
+            Files.delete(Winlator.again(client,kind).toPath());
+            File other=Winlator.again(client,kind.equals(Winlator.VULKAN)?Winlator.DIRECTX:Winlator.VULKAN);
+            text(own,other.getName(),"");
+            check(Winlator.applied(client,kind),"apply the other one again");
+            Files.delete(other.toPath());
         }
         check(!Winlator.applied(client,Winlator.DIRECTX),"another renderer counts as applied");
         String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1).getName());

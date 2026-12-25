@@ -64,7 +64,7 @@ final class ClientFolder {
     }
     /**
      * Takes out what setup has put in. The patched copy goes first: if this is cut off, no game starts any more, and it can
-     * be repeated. Returns false if the login list stays changed, because another program has changed it.
+     * be repeated. Returns false if the login list stays, because it is not the one that setup has put there.
      */
     static boolean undo(File folder)throws IOException {
         Files.deleteIfExists(new File(folder,"Game.patched.exe").toPath());

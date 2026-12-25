@@ -39,7 +39,7 @@ final class Winlator {
     }
 
     /** Whether these settings were in place at the last start, and the next one leaves them alone. */
-    static boolean applied(File folder,String settings){return settings.equals(mark(folder,"settings.applied"))&&!again(folder).exists();}
+    static boolean applied(File folder,String settings){return settings.equals(mark(folder,"settings.applied"))&&!again(folder,settings).exists();}
     /** The settings that the player chose last in this folder, or null. They outlive the app, like everything in there. */
     static String chosen(File folder){
         String last=mark(folder,"settings.id");
@@ -51,8 +51,8 @@ final class Winlator {
             return mark.length()<64?new String(Files.readAllBytes(mark.toPath()),StandardCharsets.US_ASCII).trim():null;
         }catch(IOException none){return null;}
     }
-    /** While this is there, the next start puts the first settings in place again. The script then deletes it. */
-    static File again(File folder){return new File(ClientFolder.own(folder),"settings.again");}
+    /** While this is there, the next start with these settings puts the first ones in place again. The script then deletes it. */
+    static File again(File folder,String settings){return new File(ClientFolder.own(folder),settings+".again");}
 
     /**
      * Writes the shortcut that starts the game. Winlator's files are closed to other apps, so the settings go along: a
