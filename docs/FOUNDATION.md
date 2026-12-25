@@ -1,6 +1,6 @@
 # Foundation test on the AYN Thor Max
 
-> This guide covers the signed 0.1.2. For the current build, use the [server test](SERVER-TEST.md).
+> This guide covers the signed 0.1.2. For the current build, see [Play on the Thor](PLAY.md).
 
 Use the [0.1.2 foundation release](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation) to test an in-place Android update, paired save recovery and two offline runtime checks. **No Path of Exile installation, account or game files are needed. Gameplay is unavailable.**
 

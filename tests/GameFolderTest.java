@@ -117,7 +117,7 @@ public final class GameFolderTest {
             // Every start goes through the script, because only it can see whether this container has the settings.
             String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,0,1).getName());
             check(start.contains("start.cmd")&&!start.contains("execArgs"),start);
-            check(text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
+            check(text(own,"settings.ini").startsWith("\uFEFF[DISPLAY]\r\n")&&text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
             check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
             check(!Winlator.applied(client,kind,0),"counts as applied before the start");
             text(own,"settings.applied",text(own,"settings.id"));   // what the script does inside Winlator
@@ -129,11 +129,22 @@ public final class GameFolderTest {
         check(keep.contains("Game.patched.exe")&&keep.contains("execArgs"),"settings of the player replaced");
     }
 
+    private static void logs(File home)throws Exception {
+        File client=new File(home,"game"),storage=new File(home,"storage"),winlator=new File(storage,"Winlator/logs");
+        check(ClientFolder.logs(client,storage).isEmpty(),"logs of nothing");
+        text(new File(client,"logs"),"Client.txt","own");
+        text(ClientFolder.own(client),"Game.patched_d3d11.log","graphics layer");text(ClientFolder.own(client),"settings.ini","no log");
+        String[] names={"start_2026-12-25_10-00-00.txt","start_2026-12-25_11-00-00.txt","game.patched_2026-12-25_09-00-00.txt","othergame_2026-12-25_12-00-00.txt","start_menu.txt"};
+        for(int i=0;i<names.length;i++){text(winlator,names[i],"x");check(new File(winlator,names[i]).setLastModified(1800000000000L+i*1000L*(i==2?-1:1)),"date");}
+        List<String> found=new ArrayList<>();
+        for(File log:ClientFolder.logs(client,storage))found.add(log.getName());
+        check(found.equals(Arrays.asList("Client.txt","Game.patched_d3d11.log",names[1])),"found "+found);
+    }
     public static void main(String[] args)throws Exception {
         File home=Files.createTempDirectory("e4-folder").toFile();
         try{
-            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));
-            System.out.println("Game folder, copies of the characters and first settings passed");
+            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));logs(new File(home,"d"));
+            System.out.println("Game folder, copies of the characters, first settings and logs passed");
         }finally{ProfileStore.remove(home);}
     }
 }

@@ -1,6 +1,6 @@
 # Thor acceptance tests
 
-Run the [server test](SERVER-TEST.md) first. It is the current open check.
+Start with [Play on the Thor](PLAY.md). Whether the real game starts that way is the current open check.
 
 Start with the [foundation walkthrough](FOUNDATION.md). The first Thor session on 0.1.1 verified both downloads, passed the local server probe and stopped at Wine initialization. Use 0.1.2 to retest Windows. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
 
@@ -12,7 +12,7 @@ Keep the existing installation. In airplane mode with Wi-Fi off, run **Setup →
 
 Capture the APK versionCode, signing fingerprint, app and LocalExile revisions, runtime hashes, client build, save schema, Android version, SoC, RAM, renderer, driver, FEX version, fan mode, display refresh, starting temperature and battery. Redact credentials, names, personal paths and database contents before sharing logs.
 
-Keep the initial comparison at **1920 × 1080, 60 Hz, 30 FPS cap**. Disable dynamic resolution for the comparison and verify actual render size. Keep all other video settings, character, route, skill loadout and fan profile fixed. Record first-use shader warmup separately.
+Keep the initial comparison at **1280 × 720, 60 Hz, 30 FPS cap**, which is how the app starts the game. Repeat it at 1920 × 1080 once that holds. Disable dynamic resolution for the comparison and verify actual render size. Keep all other video settings, character, route, skill loadout and fan profile fixed. Record first-use shader warmup separately.
 
 | Check | Exercise | Proposed pass condition |
 | --- | --- | --- |

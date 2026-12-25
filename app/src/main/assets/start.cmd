@@ -13,5 +13,7 @@ copy /y settings.ini "%OWN%\production_Config.ini" >nul && copy /y settings.id "
 rem The app reads this one to say that they are in place.
 if "%HERE%"=="%WANTED%" copy /y settings.id settings.applied >nul
 cd ..
+rem The graphics layer writes its short log there. The app puts it into the diagnostics.
+set DXVK_LOG_PATH=LocalExile
 rem With "start" this window closes, and nothing but the game is left to have the focus.
 start "" Game.patched.exe --patching-server 127.0.0.1:12995

@@ -319,9 +319,9 @@ public final class Session extends Service {
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             zip.putNextEntry(new ZipEntry("stages.txt"));zip.write(p.getString("history","").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             RuntimePack.logs(this).exportTo(zip);
-            File client=client(this),log=client==null?null:new File(client,"logs/Client.txt");
-            if(log!=null&&log.isFile())try{
-                zip.putNextEntry(new ZipEntry("logs/game/Client.txt"));RunLogs.copy(log,zip);zip.closeEntry();
+            File client=client(this);
+            if(client!=null)for(File log:ClientFolder.logs(client,Environment.getExternalStorageDirectory()))try{
+                zip.putNextEntry(new ZipEntry("logs/game/"+log.getName()));RunLogs.copy(log,zip);zip.closeEntry();
             }catch(IOException gone){/* The card may be out. The rest of the report still counts. */}
         }
     }

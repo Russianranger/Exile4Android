@@ -70,6 +70,19 @@ def install(flavor):
     print(adb("shell","am","start","-n",id+"/io.github.russianranger.exile4android.Home"))
     find("Open setup")
 
+def exported():
+    """Saves a report with the system's file picker, and opens it."""
+    click("Export diagnostics")
+    click("Save")
+    find("Diagnostics exported")
+    # /sdcard is a symlink, so search inside it. This emulator is fresh and disposable.
+    for _ in range(10):
+        found=adb("shell","cd /sdcard && { find . -maxdepth 6 -type f -name 'Exile4Android-diagnostics-*' 2>/dev/null || true; }").decode().splitlines()
+        if found:break
+        time.sleep(.5)
+    assert len(found)==1 and re.fullmatch(r"[.]/[A-Za-z0-9_ /-]+(?:[.]zip)?",found[0]), found
+    return zipfile.ZipFile(io.BytesIO(adb("exec-out","cat","'/sdcard/"+found[0][2:]+"'")))
+
 def recovery():
     adb("shell","wm","size","1080x1920")
     adb("shell","wm","density","390")
@@ -95,21 +108,7 @@ def recovery():
     print("API", sdk, "signed" if signed else "debug",
           "upgrade retained checkpoint and snapshot. Paired restore and rollback passed.")
     if signed:
-        click("Export diagnostics")
-        click("Save")
-        find("Diagnostics exported")
-        # /sdcard is a symlink. Search inside its target, then allow only the app's
-        # generated filename on this fresh, disposable emulator.
-        paths=[]
-        for _ in range(10):
-            listing=adb("shell","cd /sdcard && { find . -maxdepth 3 -type f -name 'Exile4Android-diagnostics-*' 2>/dev/null || true; }")
-            paths=[p for p in listing.decode().splitlines()
-                   if re.fullmatch(r"[.]/(?:[A-Za-z0-9_-]+/){0,2}Exile4Android-diagnostics-[0-9]+(?:[.]zip)?",p)]
-            if paths:break
-            time.sleep(.5)
-        assert len(paths)==1, "Expected one exported diagnostics file"
-        path="/sdcard/"+paths[0][2:]
-        with zipfile.ZipFile(io.BytesIO(adb("exec-out","cat",path))) as z:
+        with exported() as z:
             assert z.testzip() is None and sorted(z.namelist())==["device.json","stages.txt"]
             device=json.loads(z.read("device.json"))
             assert device["testStep"]==1 and device["versionCode"]==int(versions["update"][0]) and device["sdk"]==sdk

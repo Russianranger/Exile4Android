@@ -1,6 +1,7 @@
 package io.github.russianranger.exile4android;
 
 import java.io.File;
+import java.util.*;
 
 /** The player's own folder with the Windows game. The app works in it where it is. */
 final class ClientFolder {
@@ -57,4 +58,21 @@ final class ClientFolder {
     static File own(File folder){return new File(folder,OWN);}
     /** Whether setup has changed this folder. The copy of the original login list appears with the first change and goes with undo. */
     static boolean changed(File folder){return new File(own(folder),"gateway_list.original.txt").isFile();}
+
+    /**
+     * The files that can explain a start of the game: its own log, those of the graphics layer, and the newest that
+     * Winlator has written about one of our starts. Winlator writes one only while its setting "Enable Wine debug" is on.
+     *
+     * @param storage the internal shared storage, where Winlator has its folder
+     */
+    static List<File> logs(File folder,File storage){
+        List<File> found=new ArrayList<>();
+        File game=new File(folder,"logs/Client.txt");
+        if(game.isFile())found.add(game);
+        File[] own=own(folder).listFiles(f->f.isFile()&&f.getName().endsWith(".log"));
+        if(own!=null)Collections.addAll(found,own);
+        File[] winlator=new File(storage,"Winlator/logs").listFiles(f->f.isFile()&&f.getName().matches("(?:start|game[.]patched)_[0-9_-]+[.]txt"));
+        if(winlator!=null&&winlator.length>0)found.add(Collections.max(Arrays.asList(winlator),Comparator.comparingLong(File::lastModified)));
+        return found;
+    }
 }

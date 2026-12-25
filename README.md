@@ -2,7 +2,7 @@
 
 An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
 
-**0.2.0 · December 24, 2026.** The app now starts the real login, patch and game servers in PRoot's fast mode, stops them and checks that the game server confirmed its save. Follow the [server test](docs/SERVER-TEST.md) on the Thor. The test app installs beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation). **You cannot play yet.** Setup from an existing client folder comes next. All gameplay performance targets remain open.
+**0.3.0 · December 25, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 and on ARM64 Linux with stand-ins for the game and for Winlator. **It has not run with the real game yet**, so all performance targets stay open. The test app installs beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
 
 [![Launcher showing both runtime prerequisites on Android 13](docs/screens/home.png)](docs/FOUNDATION.md)
 
@@ -10,7 +10,8 @@ The [Android 13 emulator test](https://github.com/Russianranger/Exile4Android/ac
 
 | Start here | What it covers |
 | --- | --- |
-| [Server test](docs/SERVER-TEST.md) | What to run on the Thor now and what to send back |
+| [Play on the Thor](docs/PLAY.md) | Set up your own client folder, play, and what to do when something fails |
+| [Server test](docs/SERVER-TEST.md) | Optional. Checks and measures the servers without any game files |
 | [Feasibility report](docs/LocalExile-Thor-Feasibility.pdf) | Original three-page assessment, device evidence and limitations |
 | [Roadmap](ROADMAP.md) | Milestones, dependencies and acceptance tests through stable releases |
 | [Handoff](HANDOFF.md) | Current state, known blockers and next implementation steps |
@@ -20,9 +21,9 @@ The [Android 13 emulator test](https://github.com/Russianranger/Exile4Android/ac
 
 ## Intended experience
 
-Import a compatible client once, create a local account and choose a backup folder. After setup, **Play** should start Patch, Gateway and Auth on loopback, open the game on the top screen and return to the launcher after a confirmed save. No PC, streaming, external launcher or network connection should be required during play. A lower-screen panel is optional.
+Choose the folder with a compatible client once and create a local account. After that, **Play** starts Patch, Gateway and Auth on loopback, opens the game on the top screen and confirms the save at the end. Playing needs no PC, no streaming and no network connection. For now the game runs in Winlator, a separate app. This app's own Windows runtime is still a test. A lower-screen panel is optional.
 
-The first performance target is a stable **30 FPS at 1920 × 1080** during the campaign. Dense endgame maps and 60 FPS need separate device measurements. The intended client builds are 3.29.3c (327984 or 328126) and 3.29.3d (328228). The [pinned upstream allowlist](resources/localexile/src/GameServer.Core/Protocol/ClientBuilds.cs) defines the exact files.
+The first performance target is a stable **30 FPS** during the campaign at the lowest power. The app starts at 1280 × 720, and 1920 × 1080 follows from measurements on the device. Dense endgame maps and 60 FPS need measurements of their own. The intended client builds are 3.29.3c (327984 or 328126) and 3.29.3d (328228). The [pinned upstream allowlist](resources/localexile/src/GameServer.Core/Protocol/ClientBuilds.cs) defines the exact files.
 
 ## Verify the checkout
 
@@ -35,8 +36,8 @@ python3 -B -m unittest discover -s tests -v
 bash tests/profile.sh
 ```
 
-The checks cover the report, source pins, public signing identity, runtime archives, server start and stop with stand-in servers, Wine staging, kept logs, APK reconstruction and SQLite recovery cases. See [the engineering handoff](HANDOFF.md) for Android SDK and runtime build instructions. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
+The checks cover the report, source pins, public signing identity, runtime archives, server start and stop with stand-in servers, setup and undo in a game folder, Wine staging, kept logs, APK reconstruction and SQLite recovery cases. See [the engineering handoff](HANDOFF.md) for Android SDK and runtime build instructions. The [source inventory](resources/README.md) explains how to fetch the full repositories when development needs them.
 
 ## Scope and distribution
 
-Exile4Android is independent of Grinding Gear Games. No retail client, extracted game data, login credentials, player database or private signing key is included. The linked projects retain their own terms. LocalExile modifies a copy of the client. Review [section 7 of the game terms](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) and obtain the applicable permission before client modification. Synthetic runtime and save tests can run independently.
+Exile4Android is independent of Grinding Gear Games. No retail client, extracted game data, login credentials, player database or private signing key is included. The linked projects retain their own terms. Setup changes the client folder that you choose: it adds two copies of the game program and edits the login list. Undo takes both out again. Review [section 7 of the game terms](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) and obtain the applicable permission before client modification. Synthetic runtime and save tests can run independently.

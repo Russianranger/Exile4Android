@@ -1,17 +1,26 @@
 # Exile4Android handoff
 
-**December 24, 2026 · 0.2.0 starts, saves and stops the real servers. Thor run pending.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. He asked for the server's, which now sits on his fork's newest commit.
+**December 25, 2026 · 0.3.0 prepares the owner's own game folder and starts the game through Winlator. The first run with a real client is pending.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. He asked for the server's, which now sits on his fork's newest commit.
 
 ## Current delivery
 
-Start with the [server test](docs/SERVER-TEST.md) and [roadmap](ROADMAP.md). The target is the AYN Thor Max, Android 13, Snapdragon 8 Gen 2 and Adreno 740. The [feasibility report](docs/LocalExile-Thor-Feasibility.pdf) keeps the original scope. The app cannot set up a client or start the game yet.
+Start with [Play on the Thor](docs/PLAY.md) and the [roadmap](ROADMAP.md). The target is the AYN Thor Max, Android 13, Snapdragon 8 Gen 2 and Adreno 740. The owner plays and tests on the Thor alone, without a PC. He has the 3.29.3c client and asked for his folder to be used in place. The [feasibility report](docs/LocalExile-Thor-Feasibility.pdf) keeps the original scope.
 
 | Component | Evidence | Remaining device checks |
 | --- | --- | --- |
-| App 0.2.0 | Not signed yet. The [Android workflow](.github/workflows/foundation.yml) builds the unsigned release and a test APK with its own ID, `….debug`. On an Android 13 emulator the app's own PRoot ran both modes, SIGINT saved, cancel ended every guest and the wake lock was released. The servers there were stand-ins. | Run the [server test](docs/SERVER-TEST.md). |
-| Server | [Build 51650186871](https://github.com/Russianranger/Exile4Android/actions/runs/51650186871) from LocalExile `dea1ac23`. The [rehearsal](.github/workflows/rehearsal.yml) ran the app's own code against this exact package on ARM64 Linux: two starts, two confirmed saves, a cancelled start, both PRoot modes. [Record](delivery/server.json). | Start times, idle cost and memory on the Thor. |
-| Windows | [Component](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-windows-50625656289-1), unchanged. It now runs in PRoot's fast mode. Command, x64 and reuse stages passed on ARM64 Linux in both modes. | KGSL, Turnip, the moving bar, controller, sound and both display modes. |
+| App 0.3.0 | Not signed. The [Android workflow](.github/workflows/foundation.yml) builds the unsigned release and a test APK with its own ID, `….debug`, and publishes that one as release `test-<version>` when a new version reaches main. On an Android 13 emulator a test takes the player's path through the screens: permission, system folder picker, setup, hand-over to Winlator, confirmed save, cancel, undo, a game that has updated itself. LocalExile, the servers, the game and Winlator are stand-ins there. | Everything with the real client and the real Winlator. Follow [Play on the Thor](docs/PLAY.md). |
+| Server | [Build 51650186871](https://github.com/Russianranger/Exile4Android/actions/runs/51650186871) from LocalExile `dea1ac23`. The [rehearsal](.github/workflows/rehearsal.yml) runs the app's own code against this exact package on ARM64 Linux: the server test, and with `game` the whole path from choosing a folder to undo. The game there is a stand-in with a real archive structure, which a build of the same LocalExile source knows. [Record](delivery/server.json). | Setup and start times, idle cost and memory on the Thor. |
+| Windows | [Component](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-windows-50625656289-1), unchanged. Play does not use it. It runs in PRoot's fast mode. Command, x64 and reuse stages passed on ARM64 Linux in both modes. | KGSL, Turnip, the moving bar, controller, sound and both display modes. |
 | Restore | Unchanged. Paired, closed SQLite files with a shared ID, role and checkpoint. | External export and import. Never use a real save here. |
+
+### What 0.3.0 changed
+
+- **The folder is used where it is.** [FolderAccess](app/src/main/java/io/github/russianranger/exile4android/FolderAccess.java) asks for access to all files, opens the system's folder picker and turns its answer into a real path, as AzeRRoth Multi does. PRoot binds the folder at `/opt/exile/Client`, where LocalExile uses it without a copy. Checking it only reads.
+- **Setup** runs LocalExile's own `check` and `setup`, then starts and stops the servers once. LocalExile's setup falls back to an old `Game.exe` without saying so when it does not know the original program, so the check comes first and refuses a game that has updated itself. The original login list is kept in the folder, under `LocalExile/`.
+- **Undo** uses `GameServer.Patch gateway Client --restore` and deletes the two program copies. The archive then has its original checksum again.
+- **Play** starts the servers and opens the game in Winlator by a shortcut file. The rules for that file are strict, see [Winlator](app/src/main/java/io/github/russianranger/exile4android/Winlator.java). [start.cmd](app/src/main/assets/start.cmd) runs inside Winlator and puts [the first settings](app/src/main/assets/settings.ini) in place once per container. Without them the game starts with DirectX 12, which a Winlator container lacks by default.
+- **Characters** are copied into the game folder after every session. Five copies stay there and outlive the app. A new installation picks up the newest.
+- **Cost.** A session reports the processor time of the servers and of PRoot, their memory and the cores that Android gave them. The wake lock is released while the game runs.
 
 ### What 0.2.0 changed
 
@@ -78,14 +87,15 @@ bash tools/build_native.sh
 - Use [server](.github/workflows/server.yml) and [Windows](.github/workflows/windows.yml) jobs on native ARM64 runners. Keep the release ZIPs and source archives available. A new build can have different bytes. Verify the new assets and update [RuntimePack](app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java) deliberately. A release tag alone cannot change an app's accepted bytes.
 - The app checks available space and checksum, stages files and relative links, verifies the ELF machine, then activates one directory. Reinstall replaces the private Wine prefix with the runtime. The test profile lives separately. A stopped download starts over. A successful activation discards older runtime directories. Runtime rollback and resume remain open.
 - Only the original x64 fixture understands the custom frame, click and gamepad files. The hardware-buffer option still copies the D3D11 readback to Android. General Windows audio, game input and zero-copy presentation require separate implementation. The app records launch stages, a sample of launcher PSS at report time, adapter tokens and Android draw counts. These are insufficient to determine client FPS, sustained heat or combined process memory.
-- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. 0.2.0 is versionCode 4 and still unsigned. Never commit keystores, passphrases, private logs, player files or game assets.
+- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. 0.3.0 is versionCode 5 and unsigned. Never commit keystores, passphrases, private logs, player files or game assets.
 
 ## Next development decision
 
-1. Read the Thor's [server test](docs/SERVER-TEST.md) report. If fast mode failed its check, look at `check-fast.log` first.
-2. Build setup from the client that is already on the device (M5). The owner has 3.29.3c. Bind that folder at `/opt/exile/Client` instead of copying about 70 GB. LocalExile's setup adds `Game.exe` and `Game.patched.exe` there and changes the login list inside `Content.ggpk`, so ask before the first write and keep the original list.
-3. Add a `serve` mode to [server_session.sh](app/src/main/assets/server_session.sh) for real sessions, with the profile folder in the app's permanent files.
-4. Start the game. The quickest route is the owner's Winlator fork: its `XServerDisplayActivity` is exported and accepts a shortcut, so Play can start the servers and then open it.
+1. Read the report of the first real start. `device.json` says under `game` how far it came: version, prepared, settings in place, sizes of the files. The raw logs are under `logs/`: setup in `…-game/setup.log`, a session in `…-game/session.log` and `gateway-1.log`, the game's own in `game/Client.txt` and DXVK's in `game/Game.patched_*.log`. Winlator's log is there only if **Enable Wine debug** was ticked in its settings. If fast mode failed its check, look at `check-fast.log` first.
+2. Get the game to a stable start with whatever that shows. Otherwise ask for a picture of Winlator's screen.
+3. Measure as in the [device tests](docs/DEVICE-TESTS.md): 1280 × 720, a fixed route, one change at a time. The servers' share is the line **During … min of play**. If it matters, look at `cores.log` for the cores that Android gave them.
+4. Only then decide whether a runner inside this app is worth building. It would replace Winlator, not add to it.
+5. Test builds have a throwaway signature, so every new one costs the owner an uninstall, the download and setup. A permanent key for the test ID in this repository's secrets would end that. He uses that arrangement in his AzeRRoth Multi project. It is his decision, and the key is his to create and to add.
 
 ## Integration notes for M5–M8
 
@@ -93,6 +103,7 @@ bash tools/build_native.sh
 
 The pinned [LocalExile revision](https://github.com/Russianranger/localexile/tree/dea1ac23dd3d491a23083b205c54808951382011) accepts client builds 327984 and 328126 (3.29.3c) and 328228 (3.29.3d). [Our packaging script](packaging/server/build.sh) adapts a disposable copy of its release script to Linux ARM64 with .NET SDK 10.0.405 and Node 24.19.0. The [Debian base](packaging/server/Dockerfile) is pinned by digest and snapshot date.
 
+- **Raise the version for every app change that should reach the owner.** The release workflow skips a version that is out already.
 - **Do not use `LocalExile run` on Android.** It reads the system's list of listening ports, which [Android blocks](https://developer.android.com/about/versions/10/privacy/changes), and it kills the game server on every way out. `setup`, `check`, `builds` and `account` are fine.
 - **Start the three servers directly.** [server_session.sh](app/src/main/assets/server_session.sh) holds the commands, settings and ready lines. An open port proves nothing: login listens before it can answer.
 - **Login before game server.** Both build missing databases. Started together on a new profile, one of them now and then stopped with "database schema has changed".
@@ -105,15 +116,17 @@ The pinned [LocalExile revision](https://github.com/Russianranger/localexile/tre
 
 The current Windows candidate combines Wine ARM64EC, FEX, DXVK 2.7.1 and Mesa Turnip 25.2.8. Verify the [x64 fixture](packaging/windows/probe.c) and [Android frame reader](app/src/main/java/io/github/russianranger/exile4android/FramePanel.java) on the actual Thor. For the full game, investigate DRI3 buffer import and measure what Android displays. A glibc driver from a Linux runtime cannot simply replace an Android Bionic driver.
 
-Use the upstream client build checks, dedicated account, private profile, separate working copy and normal LocalExile launch contract. A direct client start can update the copy. Extract only from a compatible, authorized installation. Do not share the retail installation, credentials or generated game data. Account for roughly 70 GB of client files plus working space and caches. Check the actual selected files and free space before copying.
+Use the upstream client build checks, a dedicated account and a private profile. The owner decided against a working copy, so every change to his folder has to be listed before it is made, small, and covered by undo. Never start the original program there: it updates the game past the supported build. Do not share the retail installation, credentials or generated game data.
+
+Winlator's drive `D:` is Download. A game elsewhere needs a drive in the container, and for a memory card its path has to be typed or pasted, because Winlator's own folder button gives a wrong one. The container needs a Wine of the kind `arm64ec`. The screen class is exported under the same name in all variants of this Winlator line, whatever the package is called. It closes without a word when the container number does not exist.
 
 ### Data safety
 
-Player state lives in `data/auth.db` and `data/characters.db`. The servers write below their own folder, which the next runtime install deletes. `RuntimeTest.profile` binds `data`, `Config`, `logs` and `Mods` from elsewhere and refuses a folder inside the runtime. Use it for every real session.
+Player state lives in `data/auth.db` and `data/characters.db`. The servers write below their own folder, which the next runtime install deletes. `Runner.profile` binds `data`, `Config`, `logs` and `Mods` from elsewhere and refuses a folder inside the runtime. Use it for every real session.
 
 Active progress can be buffered. [Checkpoints](resources/localexile/src/GameServer.Gateway/Connection/Program.cs) default to 45 seconds and we ask for 15. A hard kill can lose that much. There is no command that saves and confirms while the game goes on. A small server mod could add one.
 
-After a confirmed stop, copy both databases, verify the copies and switch profile generations atomically. The server package includes `sqlite3`. Keep prior snapshots if verification fails.
+After a confirmed stop, [SaveCopies](app/src/main/java/io/github/russianranger/exile4android/SaveCopies.java) copies both databases with their unmerged parts into one ZIP file in the game folder and reads it back. Going back to a copy first copies what it replaces. Copies during a session and exports elsewhere remain open.
 
 Separate clean exit, last committed checkpoint and last exported backup in the UI. A forced Android process death can lose uncommitted changes. Map portals, ground loot and monsters belong to memory. Never claim that a backup resumes an active instance.
 

@@ -60,7 +60,8 @@ final class Winlator {
         if(settings.equals(KEEP))text=shortcut(windows,GAME,ARGUMENTS,container);
         else{
             text=shortcut(windows+"\\"+ClientFolder.OWN,FIRST,"",container);
-            write(new File(own,"settings.ini"),read(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
+            // With a byte order mark, as the game itself writes this file.
+            write(new File(own,"settings.ini"),"\uFEFF"+read(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
             write(new File(own,"settings.id"),id(settings,round)+"\r\n");
             write(new File(own,FIRST),read(assets,FIRST));
         }
@@ -77,5 +78,5 @@ final class Winlator {
         }
         return new String(text.toByteArray(),StandardCharsets.US_ASCII);
     }
-    private static void write(File file,String text)throws IOException {Files.write(file.toPath(),text.getBytes(StandardCharsets.US_ASCII));}
+    private static void write(File file,String text)throws IOException {Files.write(file.toPath(),text.getBytes(StandardCharsets.UTF_8));}
 }

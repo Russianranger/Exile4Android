@@ -1,11 +1,11 @@
-# Server test on the Thor · 0.2.0
+# Server test on the Thor
 
-This build starts the real login, patch and game servers on the Thor, measures them at rest, stops them and checks that the game server confirms its save. No game files are needed. **You cannot play yet.** Setup from your client folder comes next.
+This test is optional. It starts the real login, patch and game servers on the Thor, measures them at rest, stops them and checks that the game server confirms its save. It needs no game files. To play, go straight to [Play on the Thor](PLAY.md).
 
 ## Run it
 
-1. Get **Exile4Android-test-….apk** from the [test release](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-server-51650186871-1) and install it. It appears as **Exile4Android test** beside the signed app and leaves that app alone.
-2. Keep **2 GB free**. Open **Setup → Local server → Download** (335 MB), or import `exile-server-arm64.zip` from the same release.
+1. Install the test app as described in [Play on the Thor](PLAY.md). It appears as **Exile4Android test** beside the signed app and leaves that app alone.
+2. Keep **2 GB free**. Open **Setup → Local server → Download** (335 MB), or import `exile-server-arm64.zip` from the [server release](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-server-51650186871-1).
 3. Choose **Run test** and keep the app open. The first start builds the game databases, so allow a few minutes.
 4. Open **Diagnostics → Export diagnostics** and keep the ZIP, whether the test passed or not.
 

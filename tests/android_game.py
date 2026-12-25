@@ -1,6 +1,7 @@
 """A player's path on an Android 13 emulator: the permission, the system's folder picker, setup in the chosen folder, Play
 through Winlator's shortcut, and a confirmed save. LocalExile, the servers, the game and Winlator are stand-ins; the real
 programs take the same path in GameRehearsal."""
+import json
 import re
 import subprocess
 import time
@@ -133,6 +134,19 @@ def play():
     assert 'unsaved progress saved' in servers.inside('cat files/logs/' + newest + '/gateway-1.log')
     assert len(shell("ls '%s/LocalExile/saves'" % GAME).split()) == 2
     print(servers.pref('sessionResult'))
+
+    # The report gathers what can explain a start: the game's own log, the graphics layer's and Winlator's newest of ours.
+    shell("mkdir -p '%s/logs' && echo own > '%s/logs/Client.txt' && echo layer > '%s/LocalExile/Game.patched_dxgi.log'" % (GAME, GAME, GAME))
+    shell('mkdir -p /sdcard/Winlator/logs && cd /sdcard/Winlator/logs && for name in start_2026-12-24_10-00-00 start_2026-12-25_10-00-00 other_2026-12-25_11-00-00; do echo $name > $name.txt; sleep 1; done')
+    ui.click('Diagnostics')
+    ui.find('Last game session')
+    with ui.exported() as report:
+        names = report.namelist()
+        assert [n for n in names if n.startswith('logs/game/')] == ['logs/game/Client.txt', 'logs/game/Game.patched_dxgi.log', 'logs/game/start_2026-12-25_10-00-00.txt'], names
+        game = json.loads(report.read('device.json'))['game']
+        print(game)
+        assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
+        assert not any(b'secret99' in report.read(n) for n in names), 'the report holds the password'
 
     # Cancel while the game data is read. Nothing may be left running.
     servers.inside('rm no_backup/localexile/data/game-files.zip')
