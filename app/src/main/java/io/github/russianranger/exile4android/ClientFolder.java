@@ -88,8 +88,10 @@ final class ClientFolder {
         if(game.isFile())found.add(game);
         File[] own=own(folder).listFiles(f->f.isFile()&&f.getName().endsWith(".log"));
         if(own!=null)Collections.addAll(found,own);
-        File sessions=new File(own(folder),SessionList.NAME);
-        if(sessions.isFile())found.add(sessions);
+        for(String name:new String[]{SessionList.NAME,WinlatorCheck.RESULT}){
+            File file=new File(own(folder),name);
+            if(file.isFile())found.add(file);
+        }
         for(String kind:new String[]{"","_winlator"}){
             File[] winlator=new File(storage,"Winlator/logs").listFiles(f->f.isFile()&&f.getName().matches("(?:start|game[.]patched)"+kind+"_[0-9_-]+[.]txt"));
             if(winlator!=null&&winlator.length>0)found.add(Collections.max(Arrays.asList(winlator),Comparator.comparingLong(File::lastModified)));

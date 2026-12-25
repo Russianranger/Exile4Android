@@ -1,0 +1,267 @@
+/*
+ * What Winlator offers the game on this device, found out without the game: "watch.exe check" shows a moving picture for
+ * twelve seconds, plays a tone and listens to the controller. check.txt tells the app what came of it, one name=value in
+ * each line. It is written after every step, so a step that never ends is known too.
+ *
+ *   stage    the step that has begun last: start, vulkan, graphics, picture, done
+ *   cores    how many of them it may use
+ *   vulkan   the graphics chip and the version of its driver interface, or why there is none
+ *   layer    native or translated: the kind of the DirectX library
+ *   device   0 or Windows' error code, hexadecimal
+ *   chip     its name through DirectX
+ *   picture  right, or the color that came out in place of the expected one
+ *   frames, ms, slowest   how many pictures in how much time, and the longest wait for one
+ *   sound, pad, touch     1 if there was any
+ */
+#define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
+#define __USE_MINGW_ANSI_STDIO 0   /* The one of Windows itself is enough. */
+#include <windows.h>
+#include <d3d11.h>
+#include <mmsystem.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <xinput.h>
+#include "check.h"
+#include "shaders.h"
+
+#define SECONDS 12
+
+static const GUID DXGI_DEVICE = {0x54ec77fa, 0x1377, 0x44e6, {0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c}};
+static const GUID TEXTURE = {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
+
+static struct { char name[12], value[200]; } facts[20];
+static int touched, pressed;
+
+/* Notes one fact, in place of an older one of the same name, and writes all of them. */
+static void fact(const char *name, const char *format, ...)
+{
+    char text[sizeof facts + 200];
+    int i = 0, length = 0;
+    DWORD written;
+    va_list values;
+    while (i < 19 && facts[i].name[0] && strcmp(facts[i].name, name)) i++;
+    lstrcpynA(facts[i].name, name, sizeof facts[i].name);
+    va_start(values, format);
+    _vsnprintf(facts[i].value, sizeof facts[i].value - 1, format, values);
+    va_end(values);
+    for (i = 0; i < 20 && facts[i].name[0]; i++) length += sprintf(text + length, "%s=%s\r\n", facts[i].name, facts[i].value);
+    HANDLE out = CreateFileW(L"check.txt.new", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+    if (out == INVALID_HANDLE_VALUE) return;
+    WriteFile(out, text, length, &written, NULL);
+    CloseHandle(out);
+    MoveFileExW(L"check.txt.new", L"check.txt", MOVEFILE_REPLACE_EXISTING);
+}
+
+/* The game's other renderer uses this interface directly. There are no headers for it here, so these are its fixed layouts. */
+static void vulkan(void)
+{
+    typedef void *(WINAPI *find)(void *, const char *);
+    struct { int type; const void *next; unsigned flags; const void *app; unsigned layers; const void *names; unsigned extensions; const void *more; } how = {.type = 1};
+    HMODULE library = LoadLibraryW(L"vulkan-1.dll");
+    find get = library ? (find)(void *)GetProcAddress(library, "vkGetInstanceProcAddr") : NULL;
+    int (WINAPI *create)(const void *, const void *, void **) = get ? get(NULL, "vkCreateInstance") : NULL;
+    void *instance = NULL, *chips[4] = {0};
+    unsigned count = 4, facts_of[256] = {0};
+    if (!create) { fact("vulkan", "no library"); return; }
+    int error = create(&how, NULL, &instance);
+    if (error) { fact("vulkan", "error %d", error); return; }
+    int (WINAPI *list)(void *, unsigned *, void **) = get(instance, "vkEnumeratePhysicalDevices");
+    void (WINAPI *describe)(void *, void *) = get(instance, "vkGetPhysicalDeviceProperties");
+    error = list(instance, &count, chips);
+    if (error < 0 || !count) { fact("vulkan", "no chip, error %d", error); return; }
+    describe(chips[0], facts_of);
+    fact("vulkan", "%.120s, Vulkan %u.%u.%u", (const char *)(facts_of + 5), facts_of[0] >> 22 & 127, facts_of[0] >> 12 & 1023, facts_of[0] & 4095);
+}
+
+/* A library for ARM64EC has a table of its native parts. All others have to be translated on this processor. */
+static const char *kind(HMODULE library)
+{
+    const BYTE *base = (const BYTE *)library;
+    const IMAGE_NT_HEADERS64 *head = (const void *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY place = head->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
+    if (head->FileHeader.Machine == 0xaa64) return "native";
+    if (!place.VirtualAddress || *(const DWORD *)(base + place.VirtualAddress) < 0xd0) return "translated";
+    return *(const ULONGLONG *)(base + place.VirtualAddress + 0xc8) ? "native" : "translated";
+}
+
+/* A short, soft tone. */
+static void tone(void)
+{
+    enum { RATE = 22050, COUNT = RATE * 6 / 10 };
+    struct { char riff[4]; DWORD size; char wave[8]; DWORD length; WORD format, channels; DWORD rate, bytes; WORD block, bits; char data[4]; DWORD all; } head =
+        {"RIFF", sizeof head - 8 + COUNT * 2, "WAVEfmt ", 16, 1, 1, RATE, RATE * 2, 2, 16, "data", COUNT * 2};
+    char *sound = malloc(sizeof head + COUNT * 2);   /* It has to stay until the tone is over. */
+    if (!sound) return;
+    short *samples = (short *)(memcpy(sound, &head, sizeof head) + sizeof head);
+    double before = -0.13951, now = 0, next;   /* 490 Hz: every value follows from the two before it. */
+    for (int i = 0; i < COUNT; i++, before = now, now = next) {
+        next = 1.98050 * now - before;
+        samples[i] = (short)(now * 9000 * (COUNT - i) / COUNT * (i < 400 ? i / 400.0 : 1));
+    }
+    HMODULE library = LoadLibraryW(L"winmm.dll");
+    BOOL (WINAPI *play)(const char *, HMODULE, DWORD) = library ? (void *)GetProcAddress(library, "PlaySoundA") : NULL;
+    fact("sound", "%d", play && play(sound, NULL, SND_MEMORY | SND_ASYNC | SND_NODEFAULT));
+}
+
+static DWORD (WINAPI *pad_state)(DWORD, XINPUT_STATE *);
+
+/* Looks for a controller, and for what is done with it. Returns where its stick wants the bar, or -1. */
+static float pads(void)
+{
+    static const WCHAR *const names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
+    static int seen;
+    XINPUT_STATE state;
+    float place = -1;
+    for (int i = 0; i < 3 && !pad_state; i++) {
+        HMODULE library = LoadLibraryW(names[i]);
+        if (library) pad_state = (void *)GetProcAddress(library, "XInputGetState");
+    }
+    pressed = 0;
+    for (DWORD i = 0; i < 4 && pad_state; i++) {
+        if (pad_state(i, &state) != ERROR_SUCCESS) continue;
+        if (!seen++) fact("pad", "1");
+        if (state.Gamepad.wButtons) pressed = 1;
+        if (abs(state.Gamepad.sThumbLX) > 8000) place = 0.5f + state.Gamepad.sThumbLX / 70000.0f;
+    }
+    return place;
+}
+
+static LRESULT CALLBACK listen(HWND window, UINT message, WPARAM a, LPARAM b)
+{
+    if ((message == WM_LBUTTONDOWN || message == WM_KEYDOWN) && !touched++) fact("touch", "1");
+    if (message == WM_CLOSE) PostQuitMessage(0);
+    return message == WM_CLOSE ? 0 : DefWindowProcW(window, message, a, b);
+}
+
+/* One dot of the picture has to have this color, give or take a little. */
+static int right(const BYTE *dot, float red, float green, float blue)
+{
+    return abs(dot[0] - (int)(red * 255)) < 8 && abs(dot[1] - (int)(green * 255)) < 8 && abs(dot[2] - (int)(blue * 255)) < 8;
+}
+
+static void picture(HWND window)
+{
+    typedef HRESULT (WINAPI *start)(void *, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL *, UINT, UINT, const DXGI_SWAP_CHAIN_DESC *,
+                                    IDXGISwapChain **, ID3D11Device **, D3D_FEATURE_LEVEL *, ID3D11DeviceContext **);
+    const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    DXGI_SWAP_CHAIN_DESC screen = {.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT, .BufferCount = 2, .OutputWindow = window, .Windowed = TRUE, .SampleDesc = {1, 0}};
+    IDXGISwapChain *chain = NULL;
+    ID3D11Device *device = NULL;
+    ID3D11DeviceContext *context = NULL;
+    ID3D11Texture2D *back = NULL, *copy = NULL;
+    ID3D11RenderTargetView *target = NULL;
+    ID3D11VertexShader *vs = NULL;
+    ID3D11PixelShader *ps = NULL;
+    ID3D11Buffer *numbers = NULL;
+    HMODULE library = LoadLibraryW(L"d3d11.dll");
+    start make = library ? (start)(void *)GetProcAddress(library, "D3D11CreateDeviceAndSwapChain") : NULL;
+    RECT area;
+    HRESULT hr;
+    if (!make) { fact("device", "no library"); return; }
+    fact("layer", "%s", kind(library));
+    GetClientRect(window, &area);
+    screen.BufferDesc.Width = area.right;
+    screen.BufferDesc.Height = area.bottom;
+    screen.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    hr = make(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, &level, 1, D3D11_SDK_VERSION, &screen, &chain, &device, NULL, &context);
+    fact("device", "%lx", (unsigned long)hr);
+    if (FAILED(hr)) return;
+
+    IDXGIDevice *dxgi = NULL;
+    IDXGIAdapter *adapter = NULL;
+    DXGI_ADAPTER_DESC chip;
+    if (SUCCEEDED(ID3D11Device_QueryInterface(device, &DXGI_DEVICE, (void **)&dxgi)) && SUCCEEDED(IDXGIDevice_GetAdapter(dxgi, &adapter)) &&
+        SUCCEEDED(IDXGIAdapter_GetDesc(adapter, &chip))) {
+        char name[128 * 3] = "";
+        WideCharToMultiByte(CP_UTF8, 0, chip.Description, -1, name, sizeof name, NULL, NULL);
+        fact("chip", "%.150s", name);
+    }
+
+    D3D11_TEXTURE2D_DESC dots = {2, 1, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
+    D3D11_BUFFER_DESC room = {16, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
+    D3D11_VIEWPORT view = {0, 0, area.right, area.bottom, 0, 1};
+    if (FAILED(hr = IDXGISwapChain_GetBuffer(chain, 0, &TEXTURE, (void **)&back)) ||
+        FAILED(hr = ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)back, NULL, &target)) ||
+        FAILED(hr = ID3D11Device_CreateVertexShader(device, vs_code, sizeof vs_code, NULL, &vs)) ||
+        FAILED(hr = ID3D11Device_CreatePixelShader(device, ps_code, sizeof ps_code, NULL, &ps)) ||
+        FAILED(hr = ID3D11Device_CreateBuffer(device, &room, NULL, &numbers)) ||
+        FAILED(hr = ID3D11Device_CreateTexture2D(device, &dots, NULL, &copy))) {
+        fact("picture", "error %lx", (unsigned long)hr);
+        return;
+    }
+    fact("stage", "picture");
+    ULONGLONG began = GetTickCount64(), last = began, looked = 0;
+    DWORD frames = 0, slowest = 0;
+    for (MSG message;;) {
+        while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
+            if (message.message == WM_QUIT) goto over;
+            DispatchMessageW(&message);
+        }
+        float stick = pads();
+        float now[4] = {stick >= 0 ? stick : 0.1f + (GetTickCount64() - began) % 4000 / 5000.0f, pressed, area.right, area.bottom};
+        ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)numbers, 0, NULL, now, 0, 0);
+        ID3D11DeviceContext_OMSetRenderTargets(context, 1, &target, NULL);
+        ID3D11DeviceContext_RSSetViewports(context, 1, &view);
+        ID3D11DeviceContext_IASetPrimitiveTopology(context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ID3D11DeviceContext_VSSetShader(context, vs, NULL, 0);
+        ID3D11DeviceContext_PSSetShader(context, ps, NULL, 0);
+        ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &numbers);
+        ID3D11DeviceContext_Draw(context, 3, 0);
+        /* Looks at the picture itself once a second: a dot in the bar, and one beside it. */
+        if (GetTickCount64() - looked >= 1000) {
+            int at[2] = {(int)(now[0] * area.right), (int)((now[0] < 0.5f ? now[0] + 0.3f : now[0] - 0.3f) * area.right)}, half = area.bottom / 2;
+            D3D11_MAPPED_SUBRESOURCE seen;
+            for (int i = 0; i < 2; i++) {
+                D3D11_BOX one = {at[i], half, 0, at[i] + 1, half + 1, 1};
+                ID3D11DeviceContext_CopySubresourceRegion(context, (ID3D11Resource *)copy, 0, i, 0, 0, (ID3D11Resource *)back, 0, &one);
+            }
+            if (SUCCEEDED(ID3D11DeviceContext_Map(context, (ID3D11Resource *)copy, 0, D3D11_MAP_READ, 0, &seen))) {
+                const BYTE *dot = seen.pData;
+                float light = 0.1f * (1 - (half + 0.5f) / area.bottom);
+                if ((pressed ? right(dot, 0.5f, 0.85f, 0.76f) : right(dot, 0.94f, 0.76f, 0.49f)) && right(dot + 4, 0.05f + light, 0.08f + light, 0.13f + light))
+                    fact("picture", "right");
+                else fact("picture", "%02x%02x%02x %02x%02x%02x", dot[0], dot[1], dot[2], dot[4], dot[5], dot[6]);
+                ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)copy, 0);
+            }
+            looked = GetTickCount64();
+        }
+        hr = IDXGISwapChain_Present(chain, 1, 0);
+        ULONGLONG time = GetTickCount64();
+        if (FAILED(hr)) { fact("picture", "error %lx", (unsigned long)hr); break; }
+        /* The first second goes to everything that is only made once. */
+        if (time - began >= 1000) {
+            if (frames++ && time - last > slowest) slowest = (DWORD)(time - last);
+        }
+        last = time;
+        if (time - began >= SECONDS * 1000) break;
+    }
+over:
+    fact("frames", "%lu", frames);
+    fact("ms", "%lu", last - began > 1000 ? (DWORD)(last - began - 1000) : 0);
+    fact("slowest", "%lu", slowest);
+    ID3D11DeviceContext_ClearState(context);
+    ID3D11DeviceContext_Flush(context);
+}
+
+void check(HINSTANCE self)
+{
+    DWORD_PTR mine = 0, all = 0;
+    int cores = 0;
+    fact("stage", "start");
+    GetProcessAffinityMask(GetCurrentProcess(), &mine, &all);
+    for (; mine; mine >>= 1) cores += mine & 1;
+    fact("cores", "%d", cores);
+    WNDCLASSW kind_of = {.lpfnWndProc = listen, .hInstance = self, .lpszClassName = L"Exile4AndroidCheck", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW)};
+    RegisterClassW(&kind_of);
+    HWND window = CreateWindowW(kind_of.lpszClassName, L"Exile4Android", WS_POPUP | WS_VISIBLE, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL, NULL, self, NULL);
+    SetForegroundWindow(window);
+    tone();
+    fact("stage", "vulkan");
+    vulkan();
+    fact("stage", "graphics");
+    picture(window);
+    fact("stage", "done");
+    DestroyWindow(window);
+}

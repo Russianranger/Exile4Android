@@ -59,10 +59,6 @@ static void note(HWND window, HRESULT graphics)
     if (!out) return;
     fwprintf(out, L"command=%ls\nfolder=%ls\nfront=%d\nkeys=%d\ncores=%llx\n", GetCommandLineW(), folder, GetForegroundWindow() == window, keys, (unsigned long long)mine);
     fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics);
-    for (char **one = environ; one && *one; one++) if (!strncmp(*one, "DXVK", 4) || !strncmp(*one, "WINE", 4)) fwprintf(out, L"env %hs\n", *one);
-    WCHAR layer[MAX_PATH] = L"";
-    GetModuleFileNameW(GetModuleHandleW(L"d3d11.dll"), layer, MAX_PATH);
-    fwprintf(out, L"layer=%ls\n", layer);
     ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, 700);
     in = _wfopen(path, L"r, ccs=UTF-8");
     fwprintf(out, L"settings=%ls\n", in ? L"yes" : L"no");

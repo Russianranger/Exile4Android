@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -mwindows -Wl,--no-insert-timestamp \
-    -o app/src/main/assets/watch.exe native/watch.c -lpsapi
+    -o app/src/main/assets/watch.exe native/watch.c native/check.c -lpsapi
 # Only what every Windows has, so nothing else has to be in the container.
 imports=$(x86_64-w64-mingw32-objdump -p app/src/main/assets/watch.exe | sed -n 's/^\s*DLL Name: //p' | sort | tr '[:upper:]' '[:lower:]' | tr '\n' ' ')
 echo "watch.exe imports $imports"

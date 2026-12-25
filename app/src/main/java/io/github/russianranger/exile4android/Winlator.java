@@ -109,7 +109,27 @@ final class Winlator {
         ProfileStore.mkdir(own);
         write(new File(own,"settings.id"),settings+"\r\n");
         // Starting over includes what the player has changed in Winlator's menu.
-        Map<String,String> extras=again(folder,settings).exists()?new LinkedHashMap<>():kept(shortcut);
+        Map<String,String> extras=extras(choice,again(folder,settings).exists()?new LinkedHashMap<>():kept(shortcut));
+        // With a byte order mark, as the game itself writes this file.
+        if(!settings.equals(KEEP))
+            write(new File(own,"settings.ini"),"\uFEFF"+text(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
+        write(new File(own,FIRST),text(assets,FIRST));
+        helper(assets,own);
+        write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,choice.container,extras));
+        return shortcut;
+    }
+    /** Writes the shortcut for {@link WinlatorCheck}: the same start with the same settings, without the game. */
+    static File check(Assets assets,File folder,String windows,Choice choice)throws IOException {
+        File own=ClientFolder.own(folder),shortcut=WinlatorCheck.shortcut(folder);
+        ProfileStore.mkdir(own);
+        Files.deleteIfExists(new File(own,WinlatorCheck.RESULT).toPath());
+        write(new File(own,WinlatorCheck.FIRST),text(assets,WinlatorCheck.FIRST));
+        helper(assets,own);
+        write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,WinlatorCheck.FIRST,choice.container,extras(choice,new LinkedHashMap<>())));
+        return shortcut;
+    }
+    /** Adds our own settings for Winlator to those that the player has made there. */
+    private static Map<String,String> extras(Choice choice,Map<String,String> extras){
         // Winlator's overlay shows the frame rate and the power. Its own menu switches it off for good.
         extras.putIfAbsent("hudMode","2");
         extras.put("nativeFpsLimit",String.valueOf(choice.limit));
@@ -120,24 +140,20 @@ final class Winlator {
         }
         // Otherwise the container decides, and that is a careful one unless the player has changed it.
         if(choice.fast)extras.put("fexcorePreset","PERFORMANCE");
-        // With a byte order mark, as the game itself writes this file.
-        if(!settings.equals(KEEP))
-            write(new File(own,"settings.ini"),"\uFEFF"+text(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
-        write(new File(own,FIRST),text(assets,FIRST));
+        return extras;
+    }
+    private static void helper(Assets assets,File own)throws IOException {
         // An older game can still be open with its helper. That one keeps its file, and the new one gets another.
         File helper=new File(own,GameState.PROGRAM),fresh=new File(own,GameState.PROGRAM+".new");
         byte[] program=read(assets,GameState.PROGRAM);
-        if(!helper.isFile()||!Arrays.equals(program,Files.readAllBytes(helper.toPath()))){
-            Files.write(fresh.toPath(),program);
-            Files.move(fresh.toPath(),helper.toPath(),StandardCopyOption.REPLACE_EXISTING);
-        }
-        write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,choice.container,extras));
-        return shortcut;
+        if(helper.isFile()&&Arrays.equals(program,Files.readAllBytes(helper.toPath())))return;
+        Files.write(fresh.toPath(),program);
+        Files.move(fresh.toPath(),helper.toPath(),StandardCopyOption.REPLACE_EXISTING);
     }
     /** Takes out everything that a start has put into the game folder. */
     static void clean(File folder)throws IOException {
         File[] files=ClientFolder.own(folder).listFiles(f->f.isFile()&&f.getName().matches(
-            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close)|Game[.]patched_[a-z0-9]+[.]log"));
+            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock)|Check[.]desktop|check[.](?:cmd|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
         if(files!=null)for(File file:files)Files.deleteIfExists(file.toPath());
     }
     private static byte[] read(Assets assets,String name)throws IOException {

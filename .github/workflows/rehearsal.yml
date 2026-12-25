@@ -1,26 +1,43 @@
 name: Rehearse installed runtimes
-# Temporary: why Android sometimes does not start in its container
+# Temporary: the whole path with the real Winlator in Android on an ARM64 machine
 on:
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    timeout-minutes: 50
     steps:
-      - name: Boot
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.405'
+      - name: Test app
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set +e
-          uname -r; grep -m1 "CPU part" /proc/cpuinfo; nproc; free -g | sed -n 2p; lsmod | grep -i binder || echo "no binder module";  grep -i binder /proc/filesystems || true; stat -fc %T /sys/fs/cgroup
-          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder; echo "modprobe $?"; lsmod | grep -i binder; cat /sys/module/binder_linux/parameters/devices; ls -la /dev/binder* 2>&1 || true
-          docker run -itd --privileged --name android13 -p 5600:5555 redroid/redroid:13.0.0_64only-latest androidboot.redroid_width=1920 androidboot.redroid_height=1080 androidboot.redroid_dpi=390 androidboot.redroid_gpu_mode=guest 2>&1 | grep -i "digest\|status\|error\|manifest"
-          sleep 4; docker ps -a; sudo dmesg | tail -60 | cut -c1-220
-          sudo apt-get install -qy adb >/dev/null 2>&1
-          for i in $(seq 1 30); do adb connect localhost:5600 >/dev/null 2>&1; [ "$(adb -s localhost:5600 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { echo "RESULT booted after $((i*2)) s"; exit 0; }; sleep 2; done
-          echo "RESULT failed"; docker ps -a; docker logs android13 | tail -20; sudo dmesg | tail -120 | cut -c1-220
-          docker start android13; sleep 3; docker ps -a
+          gh run download "$(cat apk-run.txt)" --repo "$GITHUB_REPOSITORY" --name test-apk --dir apk; ls -la apk
+          git submodule update --init --depth 1 -- upstream/localexile
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -qy --no-install-recommends adb python3-pil gcc-mingw-w64-x86-64 >/dev/null
+      - name: The whole path
+        run: bash tests/real_winlator.sh apk/*.apk
+      - name: Pictures
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, io
+          from pathlib import Path
+          from PIL import Image
+          for f in sorted(Path('smoke').glob('*.png'), key=lambda f: f.stat().st_mtime):
+              try: im = Image.open(f).convert('RGB')
+              except Exception as e: print(f, e); continue
+              im.thumbnail((900, 900)); b = io.BytesIO(); im.save(b, 'JPEG', quality=55); d = base64.b64encode(b.getvalue()).decode()
+              print('@@@', f.stem)
+              for i in range(0, len(d), 900): print('@@', d[i:i+900])
+          for f in sorted(Path('smoke').glob('*.txt')) + sorted(Path('smoke').glob('*.xml')): print('==', f.name, '\n' + f.read_text(errors='replace')[-6000:])
+          PY

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The start script and the helper beside a stand-in game, in a real Wine. Needs wine64, Xvfb, gcc-mingw-w64-x86-64 and a JDK.
-# Without a graphics card and on x86-64, but with the same calls as inside Winlator.
+# The start script and the helper beside a stand-in game, in a real Wine. Needs wine64, Xvfb, gcc-mingw-w64-x86-64, Mesa and
+# a JDK. Without a graphics card and on x86-64, but with the same calls as inside Winlator.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 wine=${WINE:-$(command -v wine64 || echo /usr/lib/wine/wine64)}
@@ -55,6 +55,14 @@ begin 'again 4'; await 'run 1' 30; sleep 2; case $(status) in run*) ;; *) fail '
 echo "The player's own settings"
 prepare keep; rm -rf "$home"/prefix/drive_c/users/*/Documents
 begin 'for 5'; await end 40; gone; grep -q 'settings=no' "$game/started.txt" || fail 'settings of ours'
+echo "The test without the game"
+rm -f "$own"/check.txt "$own"/game.status
+(cd "$own" && "${run[@]}" "$wine" explorer /desktop=shell,1280x720 cmd /c "Z:${own//\//\\}\\check.cmd" >/dev/null 2>&1) &
+for ((i = 0; i < 300; i++)); do ! grep -q 'stage=done' "$own/check.txt" 2>/dev/null || break; sleep 0.2; done
+gone; tr -d '\r' <"$own/check.txt"; [ ! -e "$own/game.status" ] || fail 'taken for a game'
+for fact in stage=done device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan=; do
+    grep -q "^$fact" "$own/check.txt" || fail "no $fact"
+done
 echo "There is no game"
 mv "$game/Game.patched.exe" "$game/gone.exe"; begin ''; await none 50; gone
 echo "Result: passed"

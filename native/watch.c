@@ -2,7 +2,8 @@
  * Runs beside the game inside Winlator, without a window. It tells the app that the game runs and how it ended, what it
  * costs, and closes it when the app asks. The app cannot see into Winlator, but both see the game folder.
  *
- * It starts nothing and holds nothing: if this program fails, the game goes on without it.
+ * It starts nothing and holds nothing: if this program fails, the game goes on without it. "watch.exe check" does something
+ * else, see check.c.
  *
  *   game.status   one line, replaced every ten seconds:
  *                 wait                        looking for the game
@@ -11,11 +12,14 @@
  *                 crash <s> <cpu ms> <MB>     it has crashed, and Wine still shows that
  *                 end <s> <cpu ms> <MB> <exit code, hexadecimal>
  *   game.close    from the app: close the game, also one that is only just starting. The app deletes it before a start.
+ *   game.lock     locked for as long as this program lives, also while Winlator has frozen everything. So the app can tell a
+ *                 game that waits from one that is gone, after Winlator's own Exit for example.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
+#include "check.h"
 
 static const WCHAR GAME[] = L"Game.patched.exe", DEBUGGER[] = L"winedbg.exe";
 #define LOOK 1000   /* milliseconds between two looks */
@@ -67,6 +71,16 @@ static void tell(const char *kind, HANDLE game, ULONGLONG since, const char *mor
     WriteFile(out, line, lstrlenA(line), &written, NULL);
     CloseHandle(out);
     MoveFileExW(L"game.status.new", L"game.status", MOVEFILE_REPLACE_EXISTING);
+}
+
+static void hold(void)
+{
+    OVERLAPPED start = {0};
+    HANDLE lock = CreateFileW(L"game.lock", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              NULL, OPEN_ALWAYS, 0, NULL);
+    /* The app tries the lock now and then, and has it for a moment. */
+    for (int i = 0; i < 20 && lock != INVALID_HANDLE_VALUE; i++, Sleep(50))
+        if (LockFileEx(lock, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &start)) return;
 }
 
 /* A program with this name, of this parent if one is given. */
@@ -136,7 +150,13 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
     ULONGLONG since = 0;
     DWORD id = 0;
     HANDLE game;
-    (void)self, (void)none, (void)arguments, (void)show;
+    (void)none, (void)show;
+    if (*arguments) {
+        check(self);
+        leave();
+        return 0;
+    }
+    hold();
     tell("wait", NULL, 0, "");
     /* The game starts right before this. Winlator stays open as long as any program runs, so do not wait for long. */
     if (!(game = await(&id, 30))) {
