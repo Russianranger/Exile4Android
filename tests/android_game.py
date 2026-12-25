@@ -49,6 +49,22 @@ def handed_over():
     return log
 
 
+def kill_app():
+    """What Android's low memory killer does: it ends the app's own process, without a word to anyone."""
+    pid = shell('pidof ' + ui.id).strip()
+    for command in (['root'], ['wait-for-device'], ['shell', 'kill -9 ' + pid], ['unroot'], ['wait-for-device']):
+        ui.adb(*command)
+    assert shell('pidof %s || true' % ui.id).strip() != pid, 'the app still runs'
+
+
+def press_play():
+    """The button, not the tab of the same name."""
+    ui.click('Play')
+    buttons = re.findall(r'text="Play"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shown('First login'))
+    left, top, right, bottom = map(int, buttons[-1])
+    ui.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+
+
 def play():
     # A game folder with a space in its path, as games have.
     shell("mkdir -p '%s' && echo 'stand-in 3.29.3c' > '%s/PathOfExile.exe' && printf 'other data\\n%s\\n' > '%s/Content.ggpk'" % (GAME, GAME, LIST, GAME))
@@ -82,8 +98,10 @@ def play():
     ui.click('Prepare')
     shown('adds Game.exe and Game.patched.exe')
     ui.save('prepare')
-    ui.reach('Password, at least 4 characters')
-    ui.click('Password, at least 4 characters')
+    ui.click('Prepare')   # Without a password this has to say what is missing.
+    shown('Password')
+    ui.save('no-password')
+    ui.click('Password')
     ui.adb('shell', 'input', 'text', 'secret99')
     if 'mInputShown=true' in shell('dumpsys input_method'):
         ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
@@ -101,9 +119,7 @@ def play():
     ui.click('Play')
     shown('Account: exile')
     ui.save('play-ready')
-    play_button = [b for b in re.findall(r'text="Play"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shown('First login'))]
-    left, top, right, bottom = map(int, play_button[-1])   # The first one is the tab.
-    ui.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+    press_play()
     log = handed_over()
     print(log)
     path = '/storage/emulated/0/Download/My Games/PoE/LocalExile/LocalExile.desktop'
@@ -120,6 +136,7 @@ def play():
     shown('The servers run on this device')
     ui.save('playing')
     ui.reach('Game settings   ·   DirectX 11, in place')
+    ui.save('settings')
     ui.click('Play')   # The tab, which goes back to the top.
     ui.click('Open the game')
     assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in handed_over()
@@ -140,6 +157,7 @@ def play():
     shell('mkdir -p /sdcard/Winlator/logs && cd /sdcard/Winlator/logs && for name in start_2026-12-24_10-00-00 start_2026-12-25_10-00-00 other_2026-12-25_11-00-00; do echo $name > $name.txt; sleep 1; done')
     ui.click('Diagnostics')
     ui.find('Last game session')
+    ui.save('report')
     with ui.exported() as report:
         names = report.namelist()
         assert [n for n in names if n.startswith('logs/game/')] == ['logs/game/Client.txt', 'logs/game/Game.patched_dxgi.log', 'logs/game/start_2026-12-25_10-00-00.txt'], names
@@ -147,6 +165,24 @@ def play():
         print(game)
         assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
         assert not any(b'secret99' in report.read(n) for n in names), 'the report holds the password'
+    shell("rm -rf '%s/logs' '%s'/Exile4Android-diagnostics-*" % (GAME, GAME))
+
+    # Android may end the app in the middle of a session. The servers must go with it, and the next session must start.
+    press_play()
+    handed_over()
+    assert len(servers.guests()) >= 4, servers.guests()
+    kill_app()
+    servers.until('the end of the servers', lambda: not servers.guests(), 20)
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')   # Closes the game. Winlator would only bring an open one to the front.
+    ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
+    shown('The last session was cut off')
+    press_play()
+    handed_over()
+    time.sleep(6)
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('The servers run on this device')
+    ui.click('Save and stop')
+    result('Progress saved. Servers stopped')
 
     # Cancel while the game data is read. Nothing may be left running.
     servers.inside('rm no_backup/localexile/data/game-files.zip')
@@ -167,6 +203,7 @@ def play():
     ui.click('Prepare')
     result('Ready to play')
     ui.reach('Undo')
+    ui.save('folder-ready')
     ui.click('Undo')
     shown('Take the changes out again?')
     ui.save('undo')
@@ -205,6 +242,17 @@ def play():
     result(refusal)
     ui.reach('Check version')
     assert 'text="Prepare"' not in shown('Not checked yet')
+
+    # A folder outside Download needs a drive in Winlator. The card names its path, and copies it.
+    ui.adb('shell', 'am', 'force-stop', ui.id)
+    shell('mkdir -p /sdcard/Games/PoE')
+    servers.inside('sed -i "s#/Download/My Games/PoE#/Games/PoE#" shared_prefs/foundation.xml')
+    ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
+    ui.click('Setup')
+    ui.reach('Copy path')
+    shown('Under Drives add E: with the path /storage/emulated/0/Games')
+    ui.click('Copy path')
+    ui.save('drive')
     print('Setup and Play worked in the chosen folder on Android', shell('getprop ro.build.version.release').strip())
 
 

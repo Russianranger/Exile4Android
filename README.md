@@ -4,9 +4,9 @@ An Android launcher project for running LocalExile and a matching Path of Exile 
 
 **0.3.0 · December 25, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 and on ARM64 Linux with stand-ins for the game and for Winlator. **It has not run with the real game yet**, so all performance targets stay open. The test app installs beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
 
-[![Launcher showing both runtime prerequisites on Android 13](docs/screens/home.png)](docs/FOUNDATION.md)
+[![The Play page with a prepared game folder](docs/screens/play.jpg)](docs/PLAY.md)
 
-The [Android 13 emulator test](https://github.com/Russianranger/Exile4Android/actions/runs/50627456374) captured this initial screen and the [restored test checkpoint](docs/screens/restored.png) using the isolated debug variants.
+This picture is from the Android 13 emulator test, which uses a stand-in for the game.
 
 | Start here | What it covers |
 | --- | --- |

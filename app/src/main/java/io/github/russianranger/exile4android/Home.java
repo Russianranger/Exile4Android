@@ -112,7 +112,10 @@ public final class Home extends Activity {
         super.onCreate(state);prefs=Session.prefs(this);
         if(state!=null){tab=state.getInt("tab");pending=state.getString("pending","");asking=state.getBoolean("asking");}
         if(!Session.busy.get()&&prefs.getBoolean("interrupted",false)){
-            prefs.edit().putString("last","Previous task interrupted. Check the active profile.").putBoolean("ok",false).putBoolean("interrupted",false).apply();
+            String op=prefs.getString("lastOp","");
+            prefs.edit().putString("last",op.equals("play")?"The last session was cut off before its final save. The server saves every 15 seconds, so little can be missing."
+                :op.startsWith("client")||op.equals("undo")?"Work on the game folder was interrupted. Do it again.":"Previous task interrupted. Check the active profile.")
+                .putBoolean("ok",false).putBoolean("interrupted",false).apply();
         }
         if(!Session.busy.get()&&new File(getNoBackupFilesDir(),"test-profile/current").isFile())Session.request(this,"refresh",null);
         render(false);
@@ -182,7 +185,7 @@ public final class Home extends Activity {
             item.setOnFocusChangeListener(select);select.onFocusChange(item,false);gap(nav,4);
         }
         flex(nav,new Space(this));
-        TextView version=text(nav,"Foundation  "+BuildConfig.VERSION_NAME,11,DIM,false);pad(version,4,2);
+        TextView version=text(nav,"Version  "+BuildConfig.VERSION_NAME,11,DIM,false);pad(version,4,2);
         LinearLayout body=layout(false);pad(body,compact?14:25,compact?9:17);
         base.addView(body,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout top=row(body);
@@ -249,12 +252,13 @@ public final class Home extends Activity {
         LinearLayout look=card("Game settings   ·   "+(keep?"left as they are":(settings.equals(Winlator.VULKAN)?"Vulkan":"DirectX 11")+(applied?", in place":", with the next start")),
             keep?"The game keeps its own settings file. A new one starts with DirectX 12, which Winlator does not offer by default."
                 :"Low details, 1280 × 720, at most 30 FPS. The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black.");
+        // These only matter for the next start of the game, so they work while the servers run.
         LinearLayout choice=row(look);
-        job(choice,"Change",false,()->{
+        button(choice,"Change",false,()->{
             prefs.edit().putString("settings",settings.equals(Winlator.DIRECTX)?Winlator.VULKAN:settings.equals(Winlator.VULKAN)?Winlator.KEEP:Winlator.DIRECTX).apply();render(true);
         });
         if(applied){
-            gap(choice,8);job(choice,"Apply again",false,()->{prefs.edit().putInt("round",round+1).apply();render(true);});
+            gap(choice,8);button(choice,"Apply again",false,()->{prefs.edit().putInt("round",round+1).apply();render(true);});
         }
     }
     /** Winlator variants on this device. They share the class name of the game screen, not the package name. */
@@ -318,11 +322,11 @@ public final class Home extends Activity {
                 }
             });
     }
-    EditText field(LinearLayout into,String hint,String value,boolean secret){
+    EditText field(LinearLayout row,String hint,String value,boolean secret){
         EditText edit=new EditText(this);edit.setHint(hint);edit.setText(value);edit.setSingleLine(true);
         edit.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
         edit.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);   // Else the keyboard covers the whole screen.
-        into.addView(edit,-1,-2);return edit;
+        flex(row,edit);return edit;
     }
     /** Says exactly what setup changes in the player's folder before it changes anything. */
     void prepareFolder(){
@@ -342,8 +346,9 @@ public final class Home extends Activity {
         EditText name=null,password=null;
         if(back)text(form,"\nYour characters come back from the copy of "+when(copies[0])+".",13,SEA,true);
         else if(fresh){
-            text(form,"\nAccount for the game's login screen. It exists only on this device. Use a password that you use nowhere else.",13,SEA,true);
-            name=field(form,"Name","exile",false);password=field(form,"Password, at least 4 characters","",true);
+            text(form,"\nAccount for the game's login screen. It exists only on this device. Use a password of 4 or more characters that you use nowhere else.",13,SEA,true);
+            LinearLayout login=row(form);
+            name=field(login,"Name","exile",false);gap(login,12);password=field(login,"Password","",true);
         }
         ScrollView all=new ScrollView(this);all.addView(form);
         EditText who=name,secret=password;
@@ -351,8 +356,9 @@ public final class Home extends Activity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(who!=null){
                 String n=who.getText().toString().trim(),p=secret.getText().toString();
-                if(!n.matches("[A-Za-z0-9_-]{3,32}")){who.setError("3 to 32 letters, digits, _ or -");return;}
-                if(!p.matches("[!-~]{4,64}")){secret.setError("4 to 64 letters, digits or signs, no spaces");return;}
+                // The focus also scrolls to the field.
+                if(!n.matches("[A-Za-z0-9_-]{3,32}")){who.setError("3 to 32 letters, digits, _ or -");who.requestFocus();return;}
+                if(!p.matches("[!-~]{4,64}")){secret.setError("4 to 64 letters, digits or signs, no spaces");secret.requestFocus();return;}
                 Session.login=new String[]{n,p};
             }
             dialog.dismiss();start("client-setup",null);
@@ -392,17 +398,17 @@ public final class Home extends Activity {
             detail+="\nYour game is outside Download, so that container also needs a drive. Under Drives add "+drive()+": with the path "+client.getParent();
         LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0)):"Not found"),detail);
         LinearLayout buttons=row(c);
-        job(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
+        button(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
         if(!found)return;
-        gap(buttons,8);job(buttons,"Container "+container+"  ·  Change",false,()->{prefs.edit().putInt("container",container%9+1).apply();render(true);});
+        gap(buttons,8);button(buttons,"Container "+container+"  ·  Change",false,()->{prefs.edit().putInt("container",container%9+1).apply();render(true);});
         if(winlators.size()>1){
-            gap(buttons,8);job(buttons,"Other Winlator",false,()->{prefs.edit().putString("winlator",winlators.get(1)).apply();winlators=findWinlator();render(true);});
+            gap(buttons,8);button(buttons,"Other Winlator",false,()->{prefs.edit().putString("winlator",winlators.get(1)).apply();winlators=findWinlator();render(true);});
         }
         if(client==null||Winlator.inDownloads(client,downloads()))return;
         gap(c,8);LinearLayout extra=row(c);
-        job(extra,"Drive "+drive()+":  ·  Change",false,()->{prefs.edit().putString("drive",String.valueOf((char)(drive()=='H'?'E':drive()+1))).apply();render(true);});
+        button(extra,"Drive "+drive()+":  ·  Change",false,()->{prefs.edit().putString("drive",String.valueOf((char)(drive()=='H'?'E':drive()+1))).apply();render(true);});
         // Winlator's own folder button gives a wrong path for memory cards. Its text field takes a pasted one.
-        gap(extra,8);job(extra,"Copy path",false,()->{
+        gap(extra,8);button(extra,"Copy path",false,()->{
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("path",client.getParent()));
             say("Copied. Paste it as the Target Path of the drive in Winlator.");
         });

@@ -81,7 +81,8 @@ def exported():
         if found:break
         time.sleep(.5)
     assert len(found)==1 and re.fullmatch(r"[.]/[A-Za-z0-9_ /-]+(?:[.]zip)?",found[0]), found
-    return zipfile.ZipFile(io.BytesIO(adb("exec-out","cat","'/sdcard/"+found[0][2:]+"'")))
+    # As one argument, because adb escapes the quotes of several.
+    return zipfile.ZipFile(io.BytesIO(adb("exec-out","cat '/sdcard/"+found[0][2:]+"'")))
 
 def recovery():
     adb("shell","wm","size","1080x1920")
@@ -99,7 +100,7 @@ def recovery():
     save("before-update")
     adb("shell","am","force-stop",id)
     install("update")
-    find("Foundation  "+versions["update"][1])
+    find("Version  "+versions["update"][1])
     click("Backups");find("Test checkpoint 1");click("Restore");click("Continue")
     find("Test checkpoint 0");save("restored")
     click("Roll back");click("Continue");find("Test checkpoint 1")
