@@ -59,6 +59,10 @@ static void note(HWND window, HRESULT graphics)
     if (!out) return;
     fwprintf(out, L"command=%ls\nfolder=%ls\nfront=%d\nkeys=%d\ncores=%llx\n", GetCommandLineW(), folder, GetForegroundWindow() == window, keys, (unsigned long long)mine);
     fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics);
+    for (char **one = environ; one && *one; one++) if (!strncmp(*one, "DXVK", 4) || !strncmp(*one, "WINE", 4)) fwprintf(out, L"env %hs\n", *one);
+    WCHAR layer[MAX_PATH] = L"";
+    GetModuleFileNameW(GetModuleHandleW(L"d3d11.dll"), layer, MAX_PATH);
+    fwprintf(out, L"layer=%ls\n", layer);
     ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, 700);
     in = _wfopen(path, L"r, ccs=UTF-8");
     fwprintf(out, L"settings=%ls\n", in ? L"yes" : L"no");
@@ -75,6 +79,7 @@ static void note(HWND window, HRESULT graphics)
 
 int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
 {
+    ULONGLONG begun = GetTickCount64();
     char how[40] = "";
     int limit = 0;
     WNDCLASSW kind = {.lpfnWndProc = proc, .hInstance = self, .lpszClassName = L"POEWindowClass"};
@@ -96,7 +101,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
         DispatchMessageW(&message);
         if (message.message != WM_TIMER) continue;
         if (ticks % 20 == 10) note(window, graphics);
-        if (!limit || ticks < limit * 10) continue;
+        if (!limit || GetTickCount64() - begun < limit * 1000ull) continue;
         if (!strcmp(how, "crash")) RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, NULL);
         if (!strcmp(how, "again")) {
             STARTUPINFOW start = {.cb = sizeof start};

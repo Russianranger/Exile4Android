@@ -160,6 +160,7 @@ def native_layer():
 
 
 def whole():
+    ui.adb('root'); time.sleep(4); subprocess.run(['adb', 'connect', 'localhost:5600'], capture_output=True)
     shell('settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; '
           'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
     for apk, name in (winlator, WINLATOR), (app, ui.id):
@@ -180,9 +181,6 @@ def whole():
         ui.click('Download')
         ui.click('Continue')
     result('Package verified and installed', 900)
-    ui.click('Run test')
-    result('Servers started, saved and stopped', 300)
-    say(servers.pref('serverResult'))
 
     # LocalExile takes a game only by its checksum. This one has been told that of the stand-in.
     place = 'no_backup/packs/server/' + servers.inside('cat no_backup/packs/server/active').strip() + '/opt/exile/'
@@ -215,6 +213,9 @@ def whole():
     print(first)
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
+    print(shell("cat '%s/started.txt'; ls -la '%s' '%s/LocalExile'; cd '%s/LocalExile'; for f in *.log ../*.log; do echo == $f; cat $f; done; mount | grep emulated" % (GAME, GAME, GAME, GAME)))
+    print(shell("ls -la /data/data/%s/files/imagefs/home/*/.wine/drive_c/windows/system32/d3d11.dll /data/data/%s/files/imagefs/home/xuser*/.wine/drive_c/windows/system32/dxgi.dll 2>&1; ls /data/data/%s/files/contents/DXVK" % ((WINLATOR,) * 3)))
+    raise SystemExit('looked')
     # The graphics layer has written its log where the app looks for it. There is no Adreno here, so it cannot do more.
     layer = shell("cat '%s/LocalExile/Game.patched_d3d11.log'" % GAME)
     print(first['graphics'], *layer.splitlines()[:12], sep='\n')

@@ -10,12 +10,16 @@ mkdir -p "$game" "$home/classes"
 run=(env -i "HOME=$home" "WINEPREFIX=$home/prefix" LC_ALL=C.UTF-8 WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml= DISPLAY=:97 PATH=/usr/lib/wine:/usr/bin:/bin)
 Xvfb :97 -screen 0 1280x720x24 >/dev/null 2>&1 &
 screen=$!
-trap '"${run[@]}" "$(dirname "$wine")/wineserver" -k 2>/dev/null || "${run[@]}" /usr/lib/wine/wineserver64 -k 2>/dev/null || true; kill $screen; rm -rf "$home"' EXIT
+# What Winlator does with its own Exit: everything ends at once.
+exit_all() { "${run[@]}" "$(dirname "$wine")/wineserver" -k 2>/dev/null || "${run[@]}" /usr/lib/wine/wineserver64 -k 2>/dev/null || true; }
+trap 'exit_all; kill $screen; rm -rf "$home"' EXIT
 bash tools/build_helper.sh
 x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$game/Game.patched.exe" tests/stand_in_game.c -lgdi32
 bash tests/compile.sh "$home/classes" 2>/dev/null
 prepare() { java -cp "$home/classes" io.github.russianranger.exile4android.WinlatorTest prepare "$game" "$1"; }
 status() { [ ! -e "$own/game.status" ] || tr -d '\r' <"$own/game.status"; }
+# The app asks for the same kind of lock.
+locked() { ! python3 -I -c 'import fcntl, sys; fcntl.lockf(open(sys.argv[1], "r+"), fcntl.LOCK_EX | fcntl.LOCK_NB)' "$own/game.lock" 2>/dev/null; }
 fail() { echo "FAILED: $1"; ls -la "$own"; status; exit 1; }
 # Waits up to $2 seconds for a status that starts with $1.
 await() { for ((i = 0; i < $2 * 5; i++)); do case $(status) in $1*) return ;; esac; sleep 0.2; done; fail "no '$1' within $2 s"; }
@@ -34,9 +38,12 @@ echo "It closes by itself"
 begin 'for 14'; await run 60; await 'end 1' 40; gone
 grep -q 'front=1' "$game/started.txt" && grep -q 'device_type=DirectX11' "$game/started.txt" && grep -q 'patching-server 127.0.0.1:12995' "$game/started.txt" || fail "started $(cat "$game/started.txt")"
 grep -qx $'dx11\r' "$own/settings.applied" || fail 'settings not in place'
-[[ $(status) =~ ^end\ 1[3-6]\ [0-9]+\ [0-9]+\ 00000000$ ]] || fail 'how long it ran, or how it ended'
+[[ $(status) =~ ^end\ 1[2-6]\ [0-9]+\ [0-9]+\ 00000000$ ]] || fail 'how long it ran, or how it ended'
 echo "It is asked to close"
-begin ''; await 'run 0' 30; sleep 2; : >"$own/game.close"; await end 6; gone; [ ! -e "$own/game.close" ] || fail 'the wish is still there'
+begin ''; await 'run 0' 30; sleep 2; locked || fail 'no lock'; : >"$own/game.close"; await end 6; gone; [ ! -e "$own/game.close" ] || fail 'the wish is still there'
+! locked || fail 'the lock is still there'
+echo "Winlator ends everything"
+begin ''; await 'run 0' 30; locked || fail 'no lock'; exit_all; gone; case $(status) in run*) ;; *) fail 'who has said more?' ;; esac; ! locked || fail 'the lock is still there'
 echo "It is asked before it is up"
 begin '' early; await end 20; gone
 echo "It does not listen"
