@@ -29,6 +29,6 @@ jobs:
           sudo apt-get update -q >/dev/null
           sudo apt-get install -qy --no-install-recommends adb python3-pil gcc-mingw-w64-x86-64 >/dev/null
           grep -m1 "CPU part" /proc/cpuinfo
-          sed -i 's#^curl -fsSL.*#touch "$work/winlator.apk"#; /sha256sum -c/d; s#python3 -Bu tests/android_winlator.py#PYTHONPATH=tests python3 -Bu probe/stress.py#; s#"$work/stand-in.exe"$#"$work/stand-in.exe" 25#' tests/real_winlator.sh; tail -3 tests/real_winlator.sh
+          sed -i 's#^curl -fsSL.*#touch "$work/winlator.apk"#; /sha256sum -c/d; s#python3 -Bu tests/android_winlator.py#PYTHONPATH=tests python3 -Bu probe/stress.py#' tests/real_winlator.sh; tail -3 tests/real_winlator.sh
       - name: Stress
         run: bash tests/real_winlator.sh apk/*.apk

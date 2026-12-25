@@ -39,7 +39,7 @@ ui.click('Prepare'); ui.click('Prepare'); ui.click('Password'); ui.adb('shell', 
 if 'mInputShown=true' in shell('dumpsys input_method'): ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 ui.click('Prepare'); w.result('Ready to play', 1800)
 
-rnd = random.Random(time.time()); end = time.monotonic() + 60 * float(sys.argv[6] if len(sys.argv) > 6 else 25); rounds = bad = 0; times = []
+rnd = random.Random(time.time()); end = time.monotonic() + 60 * 25; rounds = bad = 0; times = []
 while time.monotonic() < end:
     rounds += 1
     began = time.monotonic(); service('play')
