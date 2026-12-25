@@ -32,7 +32,7 @@ You need:
 
 ## Log in, play, stop
 
-- **First login.** The game asks for an email. Type your account name there. Click into the password field, type the password and click **Log In**. Android's **Back** opens Winlator's menu, which has a **Keyboard**. With **Save Login Details** ticked you do this only once. If you forget the password, press **Prepare again** and type a new one.
+- **First login.** The game asks for an email. Type your account name there. Click into the password field, type the password and click **Log In**. Android's **Back** opens Winlator's menu, which has a **Keyboard**. With **Save Login Details** ticked you do this only once. The game still lists its usual servers, such as Frankfurt or Texas. They all lead to your Thor now, so any of them will do. If you forget the password, press **Prepare again** and type a new one.
 - **Stop.** Quit in the game's own menu, or press Back and choose **Exit** in Winlator. Return to Exile4Android and press **Save and stop**. Wait for **Progress saved. Servers stopped**.
 - **Your characters** are copied into the game folder after every session, under `LocalExile/saves`. The last five copies stay, even when you uninstall the app. **Backups** can go back to one of them, and a new installation picks up the newest by itself. Before you uninstall the app, look there: the newest copy should be from your last session. If it is not, press **Copy now**.
 
