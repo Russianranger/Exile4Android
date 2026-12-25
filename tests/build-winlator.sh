@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the stand-in for Winlator with the bare SDK tools, signed with a throwaway key.
 set -euo pipefail
-cd "$(dirname "$0")/winlator"
 out=$(realpath -m "${1:?Pass the APK file to write}")
+cd "$(dirname "$0")/winlator"
 tools=$ANDROID_HOME/build-tools/35.0.0 platform=$ANDROID_HOME/platforms/android-35/android.jar
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
