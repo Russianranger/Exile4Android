@@ -17,6 +17,12 @@ public final class Session extends Service {
     static volatile String action="", progress="";
     static volatile int change;
     static volatile boolean frames;
+    /** The servers of a game session are up. */
+    static volatile boolean ready;
+    /** Play was pressed: the screen opens the game as soon as the servers are up. */
+    static volatile boolean launch;
+    /** Name and password of an account to create. Only in memory, and only until setup has taken them. */
+    static volatile String[] login;
     static final AtomicBoolean busy=new AtomicBoolean();
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean cancelled;
@@ -46,22 +52,23 @@ public final class Session extends Service {
         PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,Home.class),flags);
         PendingIntent cancel=PendingIntent.getService(this,2,new Intent(this,Session.class).setAction(STOP),flags);
         Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mark).setContentTitle("Exile4Android")
-            .setContentText(text).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true);
-        if(cancellable())b.addAction(new Notification.Action.Builder(null,"Cancel",cancel).build());
+            .setContentText(ready?"Servers ready. Tap to open the game.":text).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true);
+        if(cancellable())b.addAction(new Notification.Action.Builder(null,ready?"Save and stop":"Cancel",cancel).build());
         return b.build();
     }
-    static boolean cancellable(){return action.startsWith("install")||action.startsWith("probe");}
+    static boolean cancellable(){return action.startsWith("install")||action.startsWith("probe")||action.startsWith("client")||playing();}
+    static boolean playing(){return "play".equals(action);}
     @Override public int onStartCommand(Intent i,int flags,int startId){
         latest=startId;
         String op=i==null?"":i.getAction();
         if(STOP.equals(op)){
-            if(cancellable()){cancelled=true;progress="Stopping after the current operation";}
+            if(cancellable()){cancelled=true;progress=ready?"Saving and stopping":"Stopping after the current operation";}
             if(!busy.get())stopSelf(startId);
             return START_NOT_STICKY;
         }
         if(op==null||op.isEmpty()){stopSelf(startId);return START_NOT_STICKY;}
         if(!busy.compareAndSet(false,true))return START_NOT_STICKY;
-        frames=false;action=op;progress="Starting";cancelled=false;change++;
+        frames=ready=false;action=op;progress="Starting";cancelled=false;change++;
         startForeground(44,notification(progress));
         Uri uri=i.getData();worker.execute(()->execute(op,uri));
         return START_NOT_STICKY;
@@ -72,10 +79,10 @@ public final class Session extends Service {
         if(e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||e instanceof java.net.SocketTimeoutException)
             return "Connection interrupted. Retry or import the ZIP.";
         if(e instanceof SecurityException)return "Access denied. Reselect the file.";
-        if(e instanceof WineProgress.Stop||e instanceof ServerProgress.Stop)return e.getMessage();
+        if(e instanceof Stop)return e.getMessage();
         if(e instanceof IOException){
             String msg=e.getMessage();
-            if(msg!=null&&msg.matches("(?:Missing ARM64 launcher|Checksum mismatch|Insufficient space|Insufficient staging space|HTTP [0-9]+|Unexpected ELF architecture|Package missing|Package version mismatch|Backup checksum mismatch|Invalid snapshot|Not a foundation profile|Mismatched save pair|Missing backup contents|Unexpected backup entry|Incomplete runtime|Probe log limit|PRoot check failed|Test programs still running)"))
+            if(msg!=null&&msg.matches("(?:Missing ARM64 launcher|Checksum mismatch|Insufficient space|Insufficient staging space|HTTP [0-9]+|Unexpected ELF architecture|Package missing|Package version mismatch|Backup checksum mismatch|Invalid snapshot|Not a foundation profile|Mismatched save pair|Missing backup contents|Unexpected backup entry|Incomplete runtime|Probe log limit|Test programs still running)"))
                 return msg;
         }
         return "Operation failed. Check storage and the selected package.";
@@ -92,14 +99,15 @@ public final class Session extends Service {
         }
         public void detail(String text){
             record(text);
-            prefs(Session.this).edit().putString("probe-windows".equals(action)?"wineStage":"serverStage",text).apply();
+            if(action.startsWith("probe"))prefs(Session.this).edit().putString("probe-windows".equals(action)?"wineStage":"serverStage",text).apply();
         }
         public void progress(String text,boolean rendering){
             frames=rendering;
             update(text);
         }
         private void update(String text){
-            if(cancelled)return;
+            // A game session keeps talking after "stop", because saving takes a moment.
+            if(cancelled&&!playing())return;
             progress=text;
             long now=SystemClock.elapsedRealtime();
             if(now-lastNotice>1200){lastNotice=now;notices.notify(44,notification(text));}
@@ -112,10 +120,14 @@ public final class Session extends Service {
         String result;
         boolean ok=false;
         RuntimePack rt=op.endsWith("server")?RuntimePack.SERVER:RuntimePack.WINDOWS;
-        // The screen may go dark during a download or a test, but the processor must not. Two hours is only a backstop.
-        if(cancellable())awake.acquire(2*60*60*1000L);
+        // The screen may go dark during a download, a test or setup, but the processor must not. The time is a backstop.
+        if(cancellable())awake.acquire(4*60*60*1000L);
         try{
             switch(op){
+                case "client-check":result=check(p,uri);break;
+                case "client-setup":result=setup(p);break;
+                case "play":result=play(p);break;
+                case "saves-restore":result=restore(p,uri);break;
                 case "install-server":case "install-windows":
                     rt.install(this,uri,reporter);
                     p.edit().remove(rt.id+"Passed").apply();
@@ -172,8 +184,104 @@ public final class Session extends Service {
         edit.commit();
         new Handler(Looper.getMainLooper()).post(()->{
             stopForeground(STOP_FOREGROUND_REMOVE);
-            frames=false;action="";progress="";busy.set(false);change++;stopSelf(latest);
+            frames=ready=launch=false;action="";progress="";login=null;busy.set(false);change++;stopSelf(latest);
         });
+    }
+    /** The folder that the player chose, or null. */
+    static File client(Context ctx){
+        String path=prefs(ctx).getString("client","");
+        return path.isEmpty()?null:new File(path);
+    }
+    /** What a prepared folder was prepared with. Another folder or another server version needs setup again. */
+    private static String stamp(File client){return RuntimePack.SERVER.hash+"|"+client;}
+    static boolean prepared(Context ctx){
+        File client=client(ctx);
+        return client!=null&&stamp(client).equals(prefs(ctx).getString("prepared",""));
+    }
+    private File folder()throws Stop {
+        File client=client(this);
+        if(client==null)throw new Stop("Choose the game folder first.");
+        if(!FolderAccess.granted())throw new Stop("Allow access to all files first.");
+        ClientFolder.look(client);
+        return client;
+    }
+    /** @param tree a newly chosen folder, or null to look at the current one again */
+    private String check(SharedPreferences p,Uri tree)throws Exception {
+        if(tree!=null){
+            File chosen=FolderAccess.path(this,tree);
+            ClientFolder.look(chosen);
+            if(!chosen.equals(client(this)))p.edit().putString("client",chosen.getPath()).remove("version").remove("prepared").apply();
+        }
+        File client=folder();
+        if(!RuntimePack.SERVER.installed(this))return "Game folder chosen. Install the local server next.";
+        String[] version={""};
+        RuntimePack.game(this,reporter,client,game->{
+            SetupProgress found=game.check(p.getBoolean("fast",true));
+            ClientFolder.unchanged(client,found.program);
+            version[0]=found.version;
+        });
+        p.edit().putString("version",version[0]).apply();
+        return "Found Path of Exile "+version[0];
+    }
+    private String setup(SharedPreferences p)throws Exception {
+        File client=folder(),data=new File(RuntimePack.profile(this),"data");
+        long needed=ClientFolder.missing(client)+(32L<<20);
+        if(client.getUsableSpace()<needed)throw new Stop("Free "+(needed/1000000+1)+" MB beside the game first.");
+        if(getNoBackupFilesDir().getUsableSpace()<1L<<30)throw new Stop("Free 1 GB of internal storage first.");
+        SaveCopies copies=new SaveCopies(client);
+        String[] account=login==null?new String[]{null,null}:login;
+        login=null;
+        if(!SaveCopies.exist(data)&&account[0]==null&&copies.list().length>0){
+            p.edit().putString("account",copies.restore(copies.list()[0],data,"")).apply();
+            reporter.detail("Characters restored from "+copies.list()[0].getName());
+        }
+        p.edit().remove("prepared").apply();
+        RuntimePack.game(this,reporter,client,game->game.setup(p.getBoolean("fast",true),account[0],account[1]));
+        SharedPreferences.Editor done=p.edit().putString("prepared",stamp(client));
+        if(account[0]!=null)done.putString("account",account[0]);
+        done.apply();
+        return "Ready to play"+copy(copies,data);
+    }
+    private String play(SharedPreferences p)throws Exception {
+        File client=folder(),data=new File(RuntimePack.profile(this),"data");
+        if(!prepared(this))throw new Stop("Prepare the game folder first.");
+        String[] measured={""};
+        try{
+            RuntimePack.game(this,reporter,client,game->{
+                try{
+                    game.serve(p.getBoolean("fast",true),new LocalGame.Phase(){
+                        public void ready(){
+                            ready=true;change++;
+                            // The game keeps the device awake now. With the screen off, everything may sleep.
+                            if(awake.isHeld())awake.release();
+                            notices.notify(44,notification(""));
+                        }
+                        public void stopping(){ready=false;awake.acquire(5*60*1000L);change++;}
+                    });
+                }finally{measured[0]=game.summary;}
+            });
+        }finally{
+            ready=false;
+            p.edit().putString("sessionResult",measured[0]).apply();
+        }
+        return "Progress saved. Servers stopped"+copy(new SaveCopies(client),data);
+    }
+    /** The copy is an extra. Without it the progress is still safe in the profile. */
+    private String copy(SaveCopies copies,File data){
+        try{copies.create(data,prefs(this).getString("account",""));return "";}
+        catch(Exception e){
+            record("Copy of the saves · "+e.getClass().getSimpleName());
+            return ". The game folder could not take a copy of the saves.";
+        }
+    }
+    /** @param which names one copy in the game folder */
+    private String restore(SharedPreferences p,Uri which)throws Exception {
+        SaveCopies copies=new SaveCopies(folder());
+        for(File copy:copies.list())if(which!=null&&copy.getName().equals(which.getSchemeSpecificPart())){
+            p.edit().putString("account",copies.restore(copy,new File(RuntimePack.profile(this),"data"),p.getString("account",""))).apply();
+            return "Characters restored";
+        }
+        throw new Stop("This copy is no longer there.");
     }
     private OutputStream output(Uri uri)throws Exception{
         if(uri==null||!"content".equals(uri.getScheme()))throw new IOException();
@@ -197,12 +305,31 @@ public final class Session extends Service {
             .put("fastModeAllowed",p.getBoolean("fast",true))
             .put("dxvkAdapter",p.getString("adapter","untested"))
             .put("packagedRenderer","DXVK 2.7.1 / Turnip 25.2.8")
+            .put("game",game(p))
             .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported");
         try(ZipOutputStream zip=new ZipOutputStream(output(uri))){
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             zip.putNextEntry(new ZipEntry("stages.txt"));zip.write(p.getString("history","").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             RuntimePack.logs(this).exportTo(zip);
+            File client=client(this),log=client==null?null:new File(client,"logs/Client.txt");
+            if(log!=null&&log.isFile())try{
+                zip.putNextEntry(new ZipEntry("logs/game/Client.txt"));RunLogs.copy(log,zip);zip.closeEntry();
+            }catch(IOException gone){/* The card may be out. The rest of the report still counts. */}
         }
+    }
+    /** Sizes and names only. No account, and no path except the last folder's name. */
+    private JSONObject game(SharedPreferences p)throws JSONException {
+        File client=client(this);
+        JSONObject json=new JSONObject().put("allFiles",FolderAccess.granted()).put("chosen",client!=null).put("version",p.getString("version",""))
+            .put("prepared",prepared(this)).put("session",p.getString("sessionResult","none yet")).put("settings",p.getString("settings",Winlator.DIRECTX))
+            .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator",""));
+        if(client==null)return json;
+        json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())
+            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX)));
+        JSONObject files=new JSONObject();
+        for(String name:new String[]{"PathOfExile.exe","PathOfExileSteam.exe","Game.exe","Game.patched.exe","Content.ggpk","Bundles2/_.index.bin","gateway_list.txt","logs/Client.txt"})
+            files.put(name,new File(client,name).length());
+        return json.put("files",files).put("copies",new SaveCopies(client).list().length);
     }
     @Override public void onDestroy(){cancelled=true;worker.shutdown();super.onDestroy();}
 }

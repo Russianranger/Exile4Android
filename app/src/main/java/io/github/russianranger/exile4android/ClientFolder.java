@@ -1,0 +1,52 @@
+package io.github.russianranger.exile4android;
+
+import java.io.File;
+
+/** The player's own folder with the Windows game. The app works in it where it is. */
+final class ClientFolder {
+    /** Holds everything the app adds beside the two copies of the game program that LocalExile makes. */
+    static final String OWN="LocalExile";
+    /** Any game program is far larger. Files under the same names can be a small launcher. */
+    private static final long PROGRAM=16L<<20;
+    private static final String[] ORIGINALS={"PathOfExile.exe","PathOfExileSteam.exe"};
+
+    /** Refuses folders that LocalExile would take, or explain badly, although the game cannot run from them. */
+    static void look(File folder)throws Stop {
+        if(!folder.isDirectory())throw new Stop("The game folder is not there. Insert its memory card, or choose the folder again.");
+        if(folder.list()==null)throw new Stop("The game folder cannot be read. Allow access to all files, then try again.");
+        File archive=new File(folder,"Content.ggpk"),index=new File(folder,"Bundles2/_.index.bin");
+        if(!archive.isFile()&&!index.isFile()){
+            File[] inside=folder.listFiles(f->new File(f,"Content.ggpk").isFile()||new File(f,"Bundles2/_.index.bin").isFile());
+            if(inside!=null&&inside.length>0)throw new Stop("The game is one folder further down. Choose the folder \""+inside[0].getName()+"\" itself.");
+            throw new Stop("No game files here. Choose the folder that holds PathOfExile.exe and Content.ggpk, or Bundles2 for a Steam copy.");
+        }
+        // A wrong start of the Steam game leaves an empty archive, and then everything takes the folder for the other kind.
+        if(archive.isFile()&&index.isFile()&&archive.length()<1L<<30)
+            throw new Stop("Delete the small Content.ggpk in this folder. The Steam game made it by mistake, and it hides the real files.");
+        if(new File(folder,"PathOfExileEGS.exe").isFile()&&program(folder)==0)throw new Stop("The Epic Games version cannot be used. The server needs the standalone or the Steam game.");
+    }
+    /**
+     * LocalExile falls back to its own older copy when it does not know the original program. The game has then updated
+     * itself, and the copy no longer fits the files beside it.
+     *
+     * @param program the file that LocalExile took the version from
+     */
+    static void unchanged(File folder,String program)throws Stop {
+        if(!program.equals("Game.exe"))return;
+        for(String name:ORIGINALS)if(new File(folder,name).length()>=PROGRAM)
+            throw new Stop("The game in this folder has updated itself. The server runs 3.29.3c and 3.29.3d only.");
+    }
+
+    /** The size of the game program, or 0 without one. Setup adds two copies of it. */
+    static long program(File folder){
+        long size=new File(folder,"Game.exe").length();
+        for(String name:ORIGINALS)size=Math.max(size,new File(folder,name).length());
+        return size;
+    }
+    /** How much of the two copies is not there yet. */
+    static long missing(File folder){
+        return Math.max(0,2*program(folder)-new File(folder,"Game.exe").length()-new File(folder,"Game.patched.exe").length());
+    }
+
+    static File own(File folder){return new File(folder,OWN);}
+}

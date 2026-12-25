@@ -1,9 +1,18 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- The game program and its server need the real path of the game folder, on internal storage or on a memory card. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage"/>
+    <!-- To find Winlator, whose variants have different package names. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+    </queries>
     <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
     <application android:label="@string/app_name" android:icon="@drawable/mark"
         android:theme="@style/AppTheme" android:allowBackup="false" android:fullBackupContent="false"
@@ -17,7 +26,7 @@
         </activity>
         <service android:name=".Session" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-initiated ARM64 runtime installation and offline compatibility tests with an ongoing cancel action"/>
+                android:value="User-initiated ARM64 runtime installation, setup and tests, and the local servers of a game while the user plays it, with an ongoing stop action"/>
         </service>
     </application>
 </manifest>

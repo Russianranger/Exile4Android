@@ -1,14 +1,11 @@
 package io.github.russianranger.exile4android;
 
-import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.*;
 import java.util.regex.*;
 
 /** Turns the fixed lines of probe.sh and server_session.sh into status texts. Raw server output never passes through. */
 final class ServerProgress {
-    static final class Stop extends IOException {
-        private Stop(String reason){super(reason);}
-    }
     private static final Map<String,String> TOOLS=new LinkedHashMap<>();
     static {
         TOOLS.put("ARM64","ARM64 programs run");
@@ -22,12 +19,17 @@ final class ServerProgress {
     private static final Pattern STEP=Pattern.compile("(START|READY|SAVED):([12])(?::([0-9]{1,7}))?");
     private static final Pattern IDLE=Pattern.compile("IDLE:([0-9]{1,6}):([0-9]{1,6}):([0-9]{1,6})");
     private static final Pattern FAIL=Pattern.compile("FAIL:([A-Z]{1,8}):(EXIT|TIMEOUT|BUSY|WEB|MISSING):([0-9]{1,5})");
-    private String label="Checking the server tools",failure;
+    private String label,failure;
     private long changed;
-    private boolean tools,done;
+    private final boolean test;
+    private boolean tools,done,ready,saved;
     /** For the report and the Diagnostics page. */
     String summary="";
-    ServerProgress(long now){changed=now;}
+    /** @param test the two starts of a test, or else the one start of a game session */
+    ServerProgress(long now,boolean test){
+        changed=now;this.test=test;
+        label=test?"Checking the server tools":"Starting the servers";
+    }
 
     /** Returns a note for the task history, or null when the line is not one of ours. */
     String accept(String line,long now){
@@ -51,7 +53,14 @@ final class ServerProgress {
             summary+=" · "+text;
             return text;
         }
-        if((m=STEP.matcher(code)).matches()){
+        if(code.equals("CHECKSUM"))return "Checksum of the game archive not refreshed";
+        if((m=STEP.matcher(code)).matches()&&!test){
+            if(m.group(3)==null)return null;
+            ready=m.group(1).equals("READY");saved=m.group(1).equals("SAVED");
+            summary+=(ready?" · Ready after ":" · Saved in ")+seconds(m.group(3));
+            return set(ready?"Servers ready":"Progress saved",now)+" · "+seconds(m.group(3));
+        }
+        if(m.matches()){
             boolean first=m.group(2).equals("1");
             switch(m.group(1)){
                 case "START":
@@ -87,18 +96,25 @@ final class ServerProgress {
             case "BUSY":return "Port "+code+" is in use. Close the app that uses it, or restart the Thor.";
             case "TIMEOUT":return unit.equals("SAVE")?"Game server did not stop in time":name(unit)+" not ready within 10 minutes";
             case "WEB":return "Patch server has no web port";
-            case "MISSING":return "Game server stopped without confirming its save";
+            case "MISSING":return unit.equals("CLIENT")?"The prepared copy of the game program is missing. Prepare the folder again."
+                :"Game server stopped without confirming its save";
             default:return name(unit)+" stopped early · exit "+code;
         }
     }
     boolean toolsPassed(){return tools;}
+    /** The servers of a game session are up, and nobody has stopped them yet. */
+    boolean ready(){return ready;}
+    /** The game server confirmed its last save. */
+    boolean saved(){return saved;}
+    void stopping(long now){ready=false;set("Saving and stopping",now);}
     String status(long now){
         if(failure!=null)return failure;
-        return label+" · "+Math.max(0,(now-changed)/1000)+" s";
+        return ready?label:label+" · "+Math.max(0,(now-changed)/1000)+" s";
     }
-    void finish(int exit)throws Stop {
-        if(failure!=null)throw new Stop(failure);
-        if(!done||exit!=0)throw new Stop("Server test ended early after \""+label+"\" · exit "+exit);
+    void finish(int exit)throws Stop,InterruptedIOException {
+        if(failure!=null)throw new Stop(failure+(saved?" · Progress saved":""));
+        if(!test&&exit==3)throw new InterruptedIOException();
+        if(!(test?done:saved)||exit!=0)throw new Stop((test?"Server test":"Session")+" ended early after \""+label+"\" · exit "+exit);
     }
-    Stop timeout(){return new Stop("Server test timed out: "+label);}
+    Stop timeout(){return new Stop((test?"Server test timed out: ":"Timed out: ")+label);}
 }

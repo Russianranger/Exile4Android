@@ -2,7 +2,13 @@
 # Runs in the server guest. Starts the login, patch and game servers, reports when each one is really up, and stops
 # the game server the one way that saves: SIGINT to its own process, then its own line that says it saved.
 #
-# The app reads only the fixed "E4A:" lines printed here. Each server writes to its own file in /session.
+#   test    two starts and stops with a disposable profile
+#   check   names the version of the game in Client, which is the player's own folder
+#   setup   prepares that folder and the permanent profile, then starts and stops the servers once
+#   serve   the servers of a game, until the app says stop
+#
+# The app reads the fixed "E4A:" lines printed here, and LocalExile's own JSON lines during check and setup. Each server
+# writes to its own file in /session.
 # "stop" on standard input, or its end, stops the servers early in the same safe order.
 set -u
 export LC_ALL=C.UTF-8
@@ -29,6 +35,7 @@ start_limit=${E4A_START_LIMIT:-600} save_limit=${E4A_SAVE_LIMIT:-60} settle=${E4
 declare -A pid=()
 round=1
 ready=
+serving=
 
 say() { printf 'E4A:%s\n' "$1"; }
 
@@ -45,9 +52,11 @@ fail() {
     exit 1
 }
 
+# Before the player's session is up this gives up on it. Afterwards it is how a session ends.
 cancel() {
     trap '' INT TERM HUP
     stop_all
+    if [ -n "$serving" ]; then [ "$ready" = 1 ]; exit; fi
     say CANCELLED
     exit 3
 }
@@ -119,6 +128,10 @@ start_all() {
     # one of them now and then stopped with "database schema has changed".
     await auth
     launch gateway ./app/GameServer.Gateway
+    # The patch server tells the game this archive's checksum. With another one the game would try to patch itself.
+    if [ -e Client/Game.patched.exe ]; then
+        ./app/GameServer.Patch root-hash Client --repair --save >"$session/root-hash.log" 2>&1 || say CHECKSUM
+    fi
     await patch gateway link
     connects 18080 || fail PATCH WEB
     ready=1
@@ -201,8 +214,50 @@ case ${1-} in
         done
         say SERVERS_OK
         ;;
+    check)
+        # The player's folder is bound at Client. This only reads it.
+        exec ./LocalExile check --json </dev/null
+        ;;
+    setup)
+        # LocalExile's own setup, in the player's folder itself. $2 is the account to create, if there is none, $3 names
+        # the folder. The app sends one line: the password, or nothing.
+        IFS= read -r password
+        # The original login list belongs to this folder. A copy stays there, where it outlives the app.
+        original=data/gateway_list.original.txt kept=Client/LocalExile/gateway_list.original.txt
+        if [ "$(cat data/client-folder 2>/dev/null)" != "$3" ]; then
+            rm -f $original
+            printf %s "$3" >data/client-folder
+        fi
+        [ ! -e $kept ] || cp $kept $original
+        # An interrupted extraction leaves its unfinished file. The patched copy is always made anew: setup would judge
+        # an old one by its date, and dates on a memory card can be off.
+        rm -f data/game-files.zip.*.tmp Client/Game.patched.exe
+        ./LocalExile setup --json --no-update-check ${2:+--account "$2"} --password-stdin <<<"$password" || exit 1
+        [ -e $kept ] || [ ! -e $original ] || { mkdir -p Client/LocalExile && cp $original $kept; }
+        for file in Game.exe Game.patched.exe Content.ggpk gateway_list.txt Bundles2/gateway_list.txt; do
+            [ ! -e "Client/$file" ] || sync "Client/$file"  # The card may be pulled out next.
+        done
+        # One start with the real keys and data builds the databases, and finds any problem before the first game.
+        start_all
+        stop_all
+        [ "$ready" = 1 ] || exit 1
+        say SETUP_OK
+        ;;
+    serve)
+        [ -s Client/Game.patched.exe ] || fail CLIENT MISSING
+        start_all
+        serving=1
+        while :; do
+            pause 5
+            for name in auth patch gateway; do
+                alive $name && continue
+                wait "${pid[$name]}"
+                fail "${name^^}" EXIT $?
+            done
+        done
+        ;;
     *)
-        echo "usage: server_session.sh test" >&2
+        echo "usage: server_session.sh test | check | setup [account] <folder> | serve" >&2
         exit 2
         ;;
 esac
