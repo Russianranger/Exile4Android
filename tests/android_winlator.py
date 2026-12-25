@@ -137,7 +137,13 @@ def native_layer():
     """The change that the guide recommends: a graphics layer that needs no translation. Winlator downloads it."""
     press('Edit')
     press('Compatibility')
-    press('DXVK Version')
+    for _ in range(6):   # Most of the list comes over the network, and not always at the first try.
+        press('DXVK Version')
+        time.sleep(3)
+        if any('arm64ec' in name for name in names()):
+            break
+        shell('input keyevent KEYCODE_BACK')
+        time.sleep(5)
     for _ in range(12):
         if LAYER in names():
             break
