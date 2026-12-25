@@ -61,10 +61,12 @@ jobs:
         run: |
           ./gradlew --no-daemon :app:assembleUpdateDebug
           mkdir preview
-          apk=preview/Exile4Android-test-$(git rev-parse --short HEAD).apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging app/build/outputs/apk/update/debug/*.apk > test.txt
+          grep -F "package: name='io.github.russianranger.exile4android.debug'" test.txt
+          version=$(sed -n "s/^package:.* versionName='\([0-9.]*\)'.*/\1/p" test.txt)
+          apk=preview/Exile4Android-test-${version:?}-$(git rev-parse --short HEAD).apk
           cp app/build/outputs/apk/update/debug/*.apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='io.github.russianranger.exile4android.debug'"
           for f in libproot.so libproot-loader.so libframes.so; do
             unzip -p "$apk" "lib/arm64-v8a/$f" | cmp - app/src/main/jniLibs/arm64-v8a/"$f"
           done
@@ -133,3 +135,32 @@ jobs:
           name: emulator-evidence
           path: smoke/
           retention-days: 7
+  publish:
+    # Every version of the app becomes one release, with the test APK that the two jobs above built and tried.
+    if: github.event_name == 'push' && github.repository == 'Russianranger/Exile4Android'
+    needs: [android, emulator]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: test-apk
+          path: apk
+      - name: Release this version, unless it is out already
+        run: |
+          set -eu
+          cd apk
+          apk=$(echo Exile4Android-test-*.apk)
+          version=${apk#Exile4Android-test-}
+          version=${version%-*}
+          if gh release view "test-$version" >/dev/null 2>&1; then echo "Version $version is already published."; exit 0; fi
+          sha256sum "$apk" > "$apk.sha256"
+          gh release create "test-$version" --prerelease --latest=false --target "$GITHUB_SHA" --title "Exile4Android test app $version" \
+            --notes "Steps: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/PLAY.md
+
+          Uninstall an older test app first. Every test build has its own one-time signature, so Android refuses to install one over another. The signed app is separate and stays. Contains no game files." "$apk" "$apk.sha256"

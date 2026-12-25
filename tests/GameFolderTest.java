@@ -37,6 +37,7 @@ public final class GameFolderTest {
         check(ClientFolder.program(alone)==program&&ClientFolder.missing(alone)==2*program,"sizes");
         file(alone,"Game.exe",program);
         check(ClientFolder.missing(alone)==program,"one copy is there");
+        check(ClientFolder.original(alone)==program&&ClientFolder.original(home)==0,"the copies must not count as the original");
 
         file(steam,"Bundles2/_.index.bin",9);
         file(steam,"PathOfExileSteam.exe",program);

@@ -107,7 +107,6 @@ public final class GameRehearsal {
         System.out.println("Check the folder");
         ClientFolder.look(client);
         SetupProgress found=game(client).check(fast);
-        ClientFolder.unchanged(client,found.program);
         check(found.version.equals("3.29.3c (stand-in for tests, build 0)"),found.version);
         check(state(client).equals(untouched),"the check changed the folder");
 
@@ -152,6 +151,12 @@ public final class GameRehearsal {
         System.out.println("A patched copy that is gone");
         Files.delete(new File(client,"Game.patched.exe").toPath());
         refused("Prepare the folder again",()->play(client,()->{}));
+        System.out.println("A game that has updated itself");
+        try(RandomAccessFile program=new RandomAccessFile(new File(client,steam?"PathOfExileSteam.exe":"PathOfExile.exe"),"rw")){program.setLength(program.length()+4096);}
+        Map<String,String> updated=state(client);
+        refused("updated itself",()->game(client).check(fast));
+        refused("updated itself",()->game(client).setup(fast,null,null));
+        check(state(client).equals(updated),"changed "+changed(updated,state(client)));
         System.out.println("Result: passed");
         check(RuntimeRehearsal.left()==0,"programs left running");
     }

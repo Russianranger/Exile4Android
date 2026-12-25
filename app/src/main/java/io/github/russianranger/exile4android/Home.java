@@ -202,7 +202,8 @@ public final class Home extends Activity {
         status=new TextView(this);status.setMaxLines(2);status.setTextSize(12);
         status.setTextColor(busy?GOLD:prefs.getBoolean("ok",true)?SEA:ERR);
         status.setText(busy?Session.progress:prefs.getString("last","Ready for setup"));flex(bottom,status);
-        if(busy&&Session.cancellable())button(bottom,Session.ready?"Save and stop":"Cancel",false,()->Session.stop(this));
+        // The Play page has its own button for this.
+        if(busy&&Session.cancellable()&&!(tab==0&&Session.ready))button(bottom,Session.ready?"Save and stop":"Cancel",false,()->Session.stop(this));
         setContentView(base);
         if(focus>=0&&nav.getChildCount()>2+focus*2){nav.getChildAt(2+focus*2).requestFocus();focus=-1;}
         if(y>0&&!showProbe())scroll.post(()->scroll.scrollTo(0,y));
@@ -213,8 +214,10 @@ public final class Home extends Activity {
     }
     /** The first thing that is missing before the game can start, or null. */
     String missing(){
+        File client=Session.client(this);
         if(!RuntimePack.SERVER.installed(this))return "Step 1 of 3: install the local server.";
-        if(Session.client(this)==null)return "Step 2 of 3: choose the folder with your Windows game.";
+        if(client==null)return "Step 2 of 3: choose the folder with your Windows game.";
+        if(FolderAccess.granted()&&!client.isDirectory())return "Your game folder is not there. Insert its memory card.";
         if(!Session.prepared(this))return "Step 2 of 3: prepare your game folder.";
         if(winlators.isEmpty())return "Step 3 of 3: install Winlator. It runs the Windows game.";
         return null;
@@ -288,8 +291,10 @@ public final class Home extends Activity {
         try{
             File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),drive()),prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1));
             prefs.edit().putString("winlator",winlators.get(0)).apply();
+            // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
             startActivity(new Intent().setClassName(winlators.get(0),Winlator.SCREEN).putExtra("shortcut_path",shortcut.getPath())
-                .putExtra("shortcut_name","LocalExile").putExtra("container_id",prefs.getInt("container",1)));
+                .putExtra("shortcut_name","LocalExile").putExtra("container_id",prefs.getInt("container",1)),
+                ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
             opened=SystemClock.elapsedRealtime();
         }catch(Stop reason){say(reason.getMessage());}
         catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
@@ -379,21 +384,26 @@ public final class Home extends Activity {
         boolean found=!winlators.isEmpty();
         File client=Session.client(this);
         int container=prefs.getInt("container",1);
-        String detail=found?"Create a container in Winlator with the Wine version proton-9.0-arm64ec. The first one you create is container 1."
+        String detail=found?"Create a container in Winlator with the Wine Version proton-9.0-arm64ec and, under DX Wrapper, a DXVK version with arm64ec in its name. The first one you create is container 1."
             :"Winlator runs the Windows game. Install it, open it once and let it finish, then come back.";
         if(found&&client!=null&&!Winlator.inDownloads(client,downloads()))
-            detail+="\nYour game is outside Download, so that container also needs a drive: "+drive()+": with the path "+client.getParent();
+            detail+="\nYour game is outside Download, so that container also needs a drive. Under Drives add "+drive()+": with the path "+client.getParent();
         LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0)):"Not found"),detail);
         LinearLayout buttons=row(c);
         job(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
         if(!found)return;
         gap(buttons,8);job(buttons,"Container "+container+"  ·  Change",false,()->{prefs.edit().putInt("container",container%9+1).apply();render(true);});
-        if(client!=null&&!Winlator.inDownloads(client,downloads())){
-            gap(buttons,8);job(buttons,"Drive "+drive()+":  ·  Change",false,()->{prefs.edit().putString("drive",String.valueOf((char)(drive()=='H'?'E':drive()+1))).apply();render(true);});
-        }
         if(winlators.size()>1){
             gap(buttons,8);job(buttons,"Other Winlator",false,()->{prefs.edit().putString("winlator",winlators.get(1)).apply();winlators=findWinlator();render(true);});
         }
+        if(client==null||Winlator.inDownloads(client,downloads()))return;
+        gap(c,8);LinearLayout extra=row(c);
+        job(extra,"Drive "+drive()+":  ·  Change",false,()->{prefs.edit().putString("drive",String.valueOf((char)(drive()=='H'?'E':drive()+1))).apply();render(true);});
+        // Winlator's own folder button gives a wrong path for memory cards. Its text field takes a pasted one.
+        gap(extra,8);job(extra,"Copy path",false,()->{
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("path",client.getParent()));
+            say("Copied. Paste it as the Target Path of the drive in Winlator.");
+        });
     }
     void pack(RuntimePack r,String title,String step,String description){
         LinearLayout c=card(step+title+"   ·   "+readiness(r),description);

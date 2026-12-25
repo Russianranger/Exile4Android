@@ -146,13 +146,34 @@ def play():
     result('Cancelled')
     shell("rm '%s/slow'" % GAME)
 
-    # A game that has updated itself is refused, and its folder stays as it is.
-    shell("echo 'stand-in 3.30.0b' > '%s/PathOfExile.exe'" % GAME)
+    # Ready again. Then the game updates itself: it cannot be played any more, and its folder stays as it is.
     ui.reach('Prepare')
     ui.click('Prepare')
     ui.click('Prepare')
-    result('This is another version of the game. The server runs 3.29.3c and 3.29.3d only.')
+    result('Ready to play')
+    shell("echo 'stand-in 3.30.0b, a larger program' > '%s/PathOfExile.exe'" % GAME)
+    refusal = 'This is another version of the game. The server runs 3.29.3c and 3.29.3d only.'
+    ui.click('Play')
+    shown('Step 2 of 3: prepare your game folder')
+    ui.click('Open setup')
+    ui.reach('Prepare')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    result(refusal)
     assert '127.0.0.1:20493' in shell("cat '%s/Content.ggpk'" % GAME)
+
+    # Chosen again it is refused as well, and then there is nothing to prepare.
+    ui.reach('Change folder')
+    ui.click('Change folder')
+    shown('My Games')
+    ui.click('My Games')
+    ui.click('PoE')
+    ui.click('Use this folder')
+    ui.click('Allow')
+    servers.until('the second look', lambda: servers.pref('version') == '')
+    result(refusal)
+    ui.reach('Check version')
+    assert 'text="Prepare"' not in shown('Not checked yet')
     print('Setup and Play worked in the chosen folder on Android', shell('getprop ro.build.version.release').strip())
 
 

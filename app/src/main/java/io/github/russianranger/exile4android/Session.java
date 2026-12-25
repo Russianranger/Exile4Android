@@ -192,11 +192,12 @@ public final class Session extends Service {
         String path=prefs(ctx).getString("client","");
         return path.isEmpty()?null:new File(path);
     }
-    /** What a prepared folder was prepared with. Another folder or another server version needs setup again. */
-    private static String stamp(File client){return RuntimePack.SERVER.hash+"|"+client;}
+    /** What a prepared folder was prepared with. Another folder, server or game program needs setup again. */
+    private static String stamp(File client){return RuntimePack.SERVER.hash+"|"+ClientFolder.original(client)+"|"+client;}
     static boolean prepared(Context ctx){
         File client=client(ctx);
-        return client!=null&&stamp(client).equals(prefs(ctx).getString("prepared",""));
+        SharedPreferences p=prefs(ctx);
+        return client!=null&&!p.getString("version","").isEmpty()&&stamp(client).equals(p.getString("prepared",""));
     }
     private File folder()throws Stop {
         File client=client(this);
@@ -213,13 +214,11 @@ public final class Session extends Service {
             if(!chosen.equals(client(this)))p.edit().putString("client",chosen.getPath()).remove("version").remove("prepared").apply();
         }
         File client=folder();
+        // Without a version nothing can be prepared or played. A folder that is refused now must not keep its old one.
+        p.edit().remove("version").apply();
         if(!RuntimePack.SERVER.installed(this))return "Game folder chosen. Install the local server next.";
         String[] version={""};
-        RuntimePack.game(this,reporter,client,game->{
-            SetupProgress found=game.check(p.getBoolean("fast",true));
-            ClientFolder.unchanged(client,found.program);
-            version[0]=found.version;
-        });
+        RuntimePack.game(this,reporter,client,game->version[0]=game.check(p.getBoolean("fast",true)).version);
         p.edit().putString("version",version[0]).apply();
         return "Found Path of Exile "+version[0];
     }
@@ -236,8 +235,9 @@ public final class Session extends Service {
             reporter.detail("Characters restored from "+copies.list()[0].getName());
         }
         p.edit().remove("prepared").apply();
-        RuntimePack.game(this,reporter,client,game->game.setup(p.getBoolean("fast",true),account[0],account[1]));
-        SharedPreferences.Editor done=p.edit().putString("prepared",stamp(client));
+        String[] version={""};
+        RuntimePack.game(this,reporter,client,game->version[0]=game.setup(p.getBoolean("fast",true),account[0],account[1]).version);
+        SharedPreferences.Editor done=p.edit().putString("prepared",stamp(client)).putString("version",version[0]);
         if(account[0]!=null)done.putString("account",account[0]);
         done.apply();
         return "Ready to play"+copy(copies,data);

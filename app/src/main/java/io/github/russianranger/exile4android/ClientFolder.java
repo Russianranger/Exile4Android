@@ -37,6 +37,12 @@ final class ClientFolder {
             throw new Stop("The game in this folder has updated itself. The server runs 3.29.3c and 3.29.3d only.");
     }
 
+    /** The size of the program that the game came with. When the game updates itself, this changes. */
+    static long original(File folder){
+        long size=0;
+        for(String name:ORIGINALS)size+=new File(folder,name).length();
+        return size;
+    }
     /** The size of the game program, or 0 without one. Setup adds two copies of it. */
     static long program(File folder){
         long size=new File(folder,"Game.exe").length();

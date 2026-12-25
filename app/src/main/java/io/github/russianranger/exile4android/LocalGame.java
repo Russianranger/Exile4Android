@@ -36,7 +36,9 @@ final class LocalGame {
     /** Names the version of the game in the folder, or says why it cannot be used. Only reads. */
     SetupProgress check(boolean allowFast)throws Exception {
         run.choose(allowFast,false);
-        return prepare(start("client-check.log","check"),180000);
+        SetupProgress found=prepare(start("client-check.log","check"),180000);
+        ClientFolder.unchanged(client,found.program);
+        return found;
     }
 
     /**
@@ -44,11 +46,13 @@ final class LocalGame {
      *
      * @param account created when the profile has none yet, or null
      */
-    void setup(boolean allowFast,String account,String password)throws Exception {
-        run.choose(allowFast,false);
+    SetupProgress setup(boolean allowFast,String account,String password)throws Exception {
+        // LocalExile's setup does not say when it takes an old copy of the program, because it does not know the new one.
+        SetupProgress found=check(allowFast);
         Guest guest=start("setup.log","setup",account==null?"":account,client.getPath());
         guest.send(password==null?"":password);
         prepare(guest,3*60*60*1000L);
+        return found;
     }
 
     private SetupProgress prepare(Guest guest,long limit)throws Exception {
