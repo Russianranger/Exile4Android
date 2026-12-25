@@ -195,6 +195,26 @@ def whole():
     ui.click('Choose folder')
     game.pick()
     result(re.escape('Found Path of Exile 3.29.3c (stand-in for tests, build 0)'), 300)
+
+    # What the guide asks for next: the short test of Winlator without the game.
+    ui.reach('Open Winlator')
+    ui.click('Test')
+    ui.click('Start')
+    servers.until('Winlator', lambda: front() == WINLATOR, 20)
+    time.sleep(12)
+    ui.save('testing')
+    servers.until('the result', lambda: 'stage=done' in shell("cat '%s/LocalExile/check.txt' 2>/dev/null || true" % GAME), 60)
+    facts = dict(line.split('=', 1) for line in shell("cat '%s/LocalExile/check.txt'" % GAME).splitlines())
+    print(facts)
+    closed()
+    shown('Last test: ')
+    ui.save('tested')
+    # The library that the guide recommends, and not the translated one. Without an Adreno it cannot start here.
+    assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and facts['sound'] == '1' and facts['cores'] == '4', facts
+    layer = shell("cat '%s/LocalExile/watch_d3d11.log'" % GAME)
+    print(*layer.splitlines()[:12], sep='\n')
+    assert 'DXVK: ' in layer and '2.4.1' in layer, 'another graphics layer'
+    ui.reach('Prepare')
     ui.click('Prepare')
     ui.click('Prepare')   # The fields are further down. Without a password this leads there.
     ui.click('Password')
@@ -215,10 +235,6 @@ def whole():
     print(first)
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
-    # The graphics layer has written its log where the app looks for it. There is no Adreno here, so it cannot do more.
-    layer = shell("cat '%s/LocalExile/Game.patched_d3d11.log'" % GAME)
-    print(first['graphics'], *layer.splitlines()[:12], sep='\n')
-    assert 'DXVK: ' in layer and '2.4.1' in layer, 'another graphics layer'
     servers.until('the load of the game', lambda: re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), 60)
     programs = children()
     say(len(programs), 'child processes:', programs)
@@ -226,6 +242,8 @@ def whole():
     result(r'The game closed after \d+ s[.] Progress saved[.] Servers stopped')
     closed()
     ui.save('closed')
+    # The graphics layer has written its log where the app looks for it.
+    assert 'DXVK: ' in shell("cat '%s/LocalExile/Game.patched_d3d11.log'" % GAME), 'no log of the graphics layer'
 
     # The player looks at this app and stops there. Winlator freezes a covered game, so it has to come to the front first.
     play('')

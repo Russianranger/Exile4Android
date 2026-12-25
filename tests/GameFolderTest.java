@@ -187,11 +187,40 @@ public final class GameFolderTest {
         check(Winlator.chosen(client)==null,"unknown settings");
         check(keep.contains("start.cmd")&&!new File(own,"settings.ini").exists()&&text(own,"start.cmd").contains("if \"%WANTED%\"==\"keep\" goto play\r\n"),"settings of the player replaced");
         // Undo takes all of this out. The player's own things stay, and so does whatever else lies there.
-        text(own,"game.status","end 1 2 3 00000000");text(own,"game.close","");text(own,"vulkan.again","");text(own,"Game.patched_d3d11.log","x");
+        text(own,"game.status","end 1 2 3 00000000");text(own,"game.close","");text(own,"game.lock","");text(own,"vulkan.again","");text(own,"Game.patched_d3d11.log","x");
+        tested(client,assets);
         text(own,SessionList.NAME,"date\n");text(new File(own,"data"),"characters.db","of a server for a PC");text(own,"notes.txt","mine");
         Winlator.clean(client);
         check(Arrays.equals(names(own),new String[]{"data","notes.txt","sessions.csv"}),"left "+Arrays.toString(names(own)));
         Winlator.clean(new File(home,"none"));
+    }
+    /** The same start for the short test without the game, and what the app makes of its result. */
+    private static void tested(File client,Winlator.Assets assets)throws Exception {
+        File own=ClientFolder.own(client);
+        check(WinlatorCheck.read(client)==null,"a result before the first test");
+        text(own,WinlatorCheck.RESULT,"stage=done");
+        String shortcut=text(own,Winlator.check(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,2,40,"3,4,5,6",true)).getName());
+        check(shortcut.contains("LocalExile\\\\\\\\check.cmd\n")&&shortcut.contains("\ncontainer_id:2\n"),shortcut);
+        check(extras(shortcut).equals("cpuList=3,4,5,6 fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
+        check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
+        String[][] results={
+            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Turnip_Adreno_(TM)_740 picture=right frames=330 ms=11000 sound=1 pad=1",
+                "Turnip Adreno (TM) 740 draws 30 pictures a second. The controller is there."},
+            {"done device=0 layer=translated chip=Turnip picture=right frames=110 ms=11000 sound=0",
+                "Turnip draws 10 pictures a second. No controller was seen. There is no sound. The graphics layer runs translated. Choose the DXVK version named above to save power."},
+            {"done device=0 layer=native vulkan=Turnip,_Vulkan_1.3.1 picture=000000_000000 frames=330 ms=11000",
+                "DirectX 11 starts, but the picture comes out wrong. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
+            {"done device=80070057 vulkan=error_-9","DirectX 11 does not start, error 80070057. Vulkan finds no graphics chip either. Look at the graphics driver of the container."},
+            {"graphics vulkan=Turnip,_Vulkan_1.3.1","The test stopped while DirectX 11 started. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
+            {"vulkan cores=4","The test stopped while it looked for the graphics chip."},{"start","The test stopped at its start."}};
+        for(int i=0;i<results.length;i++){
+            text(own,WinlatorCheck.RESULT,"stage="+results[i][0].replace(" ","\r\n").replace('_',' ')+"\r\n");
+            WinlatorCheck check=WinlatorCheck.read(client);
+            check(check.text().equals(results[i][1])&&check.good()==i<2,check.good()+" "+check.text());
+        }
+        text(own,WinlatorCheck.RESULT,"nonsense");
+        check(WinlatorCheck.read(client)==null,"nonsense");
+        text(own,"watch_d3d11.log","x");text(own,"check.txt.new","x");
     }
     private static String[] names(File folder){String[] all=folder.list();Arrays.sort(all);return all;}
     /** Winlator writes into the shortcut as well. What the player has changed in its menu has to survive our next start. */

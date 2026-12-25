@@ -2,5 +2,5 @@
 # Compiles the app classes that have no Android calls, and their tests, into the given folder. Needs JDK 17 or newer.
 set -euo pipefail
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 17 -target 17 -d "$1" \
-    app/src/main/java/io/github/russianranger/exile4android/{ClientFolder,Cores,Events,GameData,GameState,Guest,LocalGame,LoginList,ProfileStore,Runner,RunLogs,RuntimeTest,SaveCopies,ServerProgress,SessionList,SessionWatch,SetupProgress,Stop,Thermometer,Vitals,WineProgress,Winlator,WorldLog}.java \
+    app/src/main/java/io/github/russianranger/exile4android/{ClientFolder,Cores,Events,GameData,GameState,Guest,LocalGame,LoginList,ProfileStore,Runner,RunLogs,RuntimeTest,SaveCopies,ServerProgress,SessionList,SessionWatch,SetupProgress,Stop,Thermometer,Vitals,WineProgress,Winlator,WinlatorCheck,WorldLog}.java \
     tests/*.java

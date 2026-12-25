@@ -2,7 +2,8 @@
  * Runs beside the game inside Winlator, without a window. It tells the app that the game runs and how it ended, what it
  * costs, and closes it when the app asks. The app cannot see into Winlator, but both see the game folder.
  *
- * It starts nothing and holds nothing: if this program fails, the game goes on without it.
+ * It starts nothing and holds nothing: if this program fails, the game goes on without it. "watch.exe check" does something
+ * else, see check.c.
  *
  *   game.status   one line, replaced every ten seconds:
  *                 wait                        looking for the game
@@ -18,6 +19,7 @@
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
+#include "check.h"
 
 static const WCHAR GAME[] = L"Game.patched.exe", DEBUGGER[] = L"winedbg.exe";
 #define LOOK 1000   /* milliseconds between two looks */
@@ -148,7 +150,12 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
     ULONGLONG since = 0;
     DWORD id = 0;
     HANDLE game;
-    (void)self, (void)none, (void)arguments, (void)show;
+    (void)none, (void)show;
+    if (*arguments) {
+        check(self);
+        leave();
+        return 0;
+    }
     hold();
     tell("wait", NULL, 0, "");
     /* The game starts right before this. Winlator stays open as long as any program runs, so do not wait for long. */

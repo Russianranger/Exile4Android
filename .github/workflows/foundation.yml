@@ -28,7 +28,7 @@ permissions:
   contents: read
 jobs:
   helper:
-    # The start script and the Windows helper beside a stand-in game, in a Wine without a graphics card.
+    # The start script and the Windows helper beside a stand-in game, in a Wine that draws with the processor.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,7 +38,7 @@ jobs:
       - name: Let the game end in every way
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64 wine64 xvfb
+          sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64 wine64 xvfb libgl1 libgl1-mesa-dri
           bash tests/helper_in_wine.sh
   android:
     runs-on: ubuntu-24.04

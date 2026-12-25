@@ -442,6 +442,30 @@ def play():
     ui.save('folder-ready')
     ui.reach('Open Winlator')
     ui.save('winlator')
+
+    # The short test of Winlator without the game. First it leaves no result, then one that is wrong, and then a good one.
+    ui.adb('logcat', '-c')
+    ui.click('Test')
+    ui.save('winlator-test')
+    ui.click('Start')
+    log = handed_over()
+    assert '/LocalExile/Check.desktop' in log and r'\\\\check.cmd' in log and '| nativeFpsLimit=30' in log, log
+    assert 'watch.exe check' in shell("cat '%s/LocalExile/check.cmd'" % GAME) and not servers.guests(), servers.guests()
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('The test left no result')
+    ui.save('winlator-no-result')
+    ui.click('Cancel')
+    for facts, answer in (('stage=done device=80070057 vulkan=none', 'DirectX 11 does not start, error 80070057'),
+                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1', 'Adreno draws 30 pictures a second. The controller is there.')):
+        ui.reach('Open Winlator')
+        ui.click('Test')
+        ui.click('Start')
+        handed_over()
+        shell("cd '%s/LocalExile' && for fact in %s; do echo $fact; done > check.txt" % (GAME, facts))
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        shown('Last test: ' + answer)
+    ui.reach('Open Winlator')
+    ui.save('winlator-tested')
     ui.reach('Use full speed')
     ui.save('heat')
     ui.click('Setup')
