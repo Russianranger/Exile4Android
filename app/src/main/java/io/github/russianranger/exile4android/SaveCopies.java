@@ -48,6 +48,8 @@ final class SaveCopies {
             zip.finish();out.getFD().sync();
         }
         read(part,null);
+        // A start that was cancelled changes nothing. Its copy must not push out an older state.
+        if(before.length>0&&same(part,before[0])){Files.delete(part.toPath());return;}
         if(!part.renameTo(new File(home,"saves-"+stamp().format(new Date(time))+".zip")))throw new IOException("Copy not kept");
         File[] all=list();
         for(int i=KEPT;i<all.length;i++)Files.deleteIfExists(all[i].toPath());
@@ -70,6 +72,16 @@ final class SaveCopies {
                 Files.move(file.toPath(),new File(data,file.getName()).toPath(),StandardCopyOption.ATOMIC_MOVE);
             return restored;
         }finally{ProfileStore.remove(stage);}
+    }
+    private static boolean same(File one,File other){
+        try(ZipFile a=new ZipFile(one);ZipFile b=new ZipFile(other)){
+            if(a.size()!=b.size())return false;
+            for(ZipEntry entry:Collections.list(a.entries())){
+                ZipEntry twin=b.getEntry(entry.getName());
+                if(twin==null||twin.getSize()!=entry.getSize()||twin.getCrc()!=entry.getCrc())return false;
+            }
+            return true;
+        }catch(IOException unreadable){return false;}
     }
     /** Reads every byte, so that a damaged copy is found by its checksums. Writes the files to a folder, or nowhere. */
     private static String read(File copy,File to)throws IOException {

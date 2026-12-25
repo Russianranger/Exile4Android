@@ -6,6 +6,7 @@ docker build --platform linux/amd64 -t e4-guest -f - tests <<'EOF'
 FROM debian:trixie-slim
 COPY stub_server.pl /opt/
 COPY stub_localexile.sh /opt/exile/LocalExile
+COPY stub_sqlite3.sh /usr/local/bin/sqlite3
 RUN mkdir -p /opt/exile/app /opt/exile/data/schema && cd /opt/exile/app \
  && for name in Auth Patch Gateway; do \
       printf '#!/bin/sh\nexec perl /opt/stub_server.pl %s "$@"\n' "$(echo $name | tr A-Z a-z)" > GameServer.$name; done \

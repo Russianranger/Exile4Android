@@ -113,9 +113,12 @@ public final class Home extends Activity {
         if(state!=null){tab=state.getInt("tab");pending=state.getString("pending","");asking=state.getBoolean("asking");}
         if(!Session.busy.get()&&prefs.getBoolean("interrupted",false)){
             String op=prefs.getString("lastOp","");
-            prefs.edit().putString("last",op.equals("play")?"The last session was cut off before its final save. The server saves every 15 seconds, so little can be missing."
+            boolean played=op.equals("play");
+            prefs.edit().putString("last",played?"The last session was cut off. The server saves every 15 seconds, so little can be missing."
                 :op.startsWith("client")||op.equals("undo")?"Work on the game folder was interrupted. Do it again.":"Previous task interrupted. Check the active profile.")
-                .putBoolean("ok",false).putBoolean("interrupted",false).apply();
+                .putBoolean("ok",false).putBoolean("interrupted",false).putBoolean("cut",played).apply();
+            // Its progress has no copy in the game folder yet, and an uninstall would take it along.
+            if(played)Session.request(this,"saves-copy",null);
         }
         if(!Session.busy.get()&&new File(getNoBackupFilesDir(),"test-profile/current").isFile())Session.request(this,"refresh",null);
         render(false);
@@ -247,18 +250,19 @@ public final class Home extends Activity {
         if(missing!=null)return;
         card("First login","The game asks for an email. Type your account name there, click into the password field, type the password, then click Log In. Enter does nothing. With Save Login Details ticked you do this only once.");
         String settings=prefs.getString("settings",Winlator.DIRECTX);
-        int round=prefs.getInt("round",0);
+        int round=round();
         boolean keep=settings.equals(Winlator.KEEP),applied=!keep&&Winlator.applied(Session.client(this),settings,round);
         LinearLayout look=card("Game settings   ·   "+(keep?"left as they are":(settings.equals(Winlator.VULKAN)?"Vulkan":"DirectX 11")+(applied?", in place":", with the next start")),
             keep?"The game keeps its own settings file. A new one starts with DirectX 12, which Winlator does not offer by default."
-                :"Low details, 1280 × 720, at most 30 FPS. The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black.");
+                :"Low details, 1280 × 720, at most 30 FPS. The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black. Each has settings, keys and a saved login of its own.");
         // These only matter for the next start of the game, so they work while the servers run.
         LinearLayout choice=row(look);
         button(choice,"Change",false,()->{
             prefs.edit().putString("settings",settings.equals(Winlator.DIRECTX)?Winlator.VULKAN:settings.equals(Winlator.VULKAN)?Winlator.KEEP:Winlator.DIRECTX).apply();render(true);
         });
         if(applied){
-            gap(choice,8);button(choice,"Apply again",false,()->{prefs.edit().putInt("round",round+1).apply();render(true);});
+            gap(choice,8);button(choice,"Apply again",false,()->confirm("Start over with these settings?","The next start of the game replaces its settings, your key bindings and the saved login with the first ones.",
+                "Start over",()->{prefs.edit().putInt("round-"+settings,round+1).apply();render(true);}));
         }
     }
     /** Winlator variants on this device. They share the class name of the game screen, not the package name. */
@@ -286,12 +290,14 @@ public final class Home extends Activity {
         File folder=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         try{return folder.getCanonicalFile();}catch(IOException e){return folder;}
     }
+    /** How often the player has started over with the first settings of the chosen renderer. */
+    int round(){return prefs.getInt("round-"+prefs.getString("settings",Winlator.DIRECTX),0);}
     char drive(){return prefs.getString("drive","E").charAt(0);}
     void openGame(){
         File client=Session.client(this);
         if(client==null||winlators.isEmpty()){say("Winlator is not installed.");return;}
         try{
-            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),drive()),prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("round",0),prefs.getInt("container",1));
+            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),drive()),prefs.getString("settings",Winlator.DIRECTX),round(),prefs.getInt("container",1));
             prefs.edit().putString("winlator",winlators.get(0)).apply();
             // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
             startActivity(new Intent().setClassName(winlators.get(0),Winlator.SCREEN).putExtra("shortcut_path",shortcut.getPath())
@@ -333,7 +339,8 @@ public final class Home extends Activity {
         File client=Session.client(this);
         boolean steam=!new File(client,"Content.ggpk").isFile(),again=Session.prepared(this);
         File[] copies=new SaveCopies(client).list();
-        boolean fresh=!SaveCopies.exist(new File(RuntimePack.profile(this),"data")),back=fresh&&copies.length>0;
+        String account=prefs.getString("account","");
+        boolean exist=SaveCopies.exist(new File(RuntimePack.profile(this),"data")),known=exist&&!account.isEmpty(),back=!exist&&copies.length>0;
         LinearLayout form=layout(false);pad(form,22,8);
         TextView about=text(form,(again?"Everything is in place already. Doing it again repairs what is missing.\n\n":"")
             +"LocalExile works in this folder itself. It changes three things there:\n"
@@ -345,7 +352,10 @@ public final class Home extends Activity {
         about.setTextColor(0xffd8dfe4);
         EditText name=null,password=null;
         if(back)text(form,"\nYour characters come back from the copy of "+when(copies[0])+".",13,SEA,true);
-        else if(fresh){
+        else if(known){
+            text(form,"\nAccount: "+account+". Only if you want another password, type a new one.",13,SEA,true);
+            password=field(row(form),"New password","",true);
+        }else{
             text(form,"\nAccount for the game's login screen. It exists only on this device. Use a password of 4 or more characters that you use nowhere else.",13,SEA,true);
             LinearLayout login=row(form);
             name=field(login,"Name","exile",false);gap(login,12);password=field(login,"Password","",true);
@@ -354,11 +364,11 @@ public final class Home extends Activity {
         EditText who=name,secret=password;
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Prepare this game folder?").setView(all).setNegativeButton("Cancel",null).setPositiveButton("Prepare",null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            if(who!=null){
-                String n=who.getText().toString().trim(),p=secret.getText().toString();
+            if(secret!=null){
+                String n=who==null?null:who.getText().toString().trim(),p=secret.getText().toString();
                 // The focus also scrolls to the field.
-                if(!n.matches("[A-Za-z0-9_-]{3,32}")){who.setError("3 to 32 letters, digits, _ or -");who.requestFocus();return;}
-                if(!p.matches("[!-~]{4,64}")){secret.setError("4 to 64 letters, digits or signs, no spaces");secret.requestFocus();return;}
+                if(n!=null&&!n.matches("[A-Za-z0-9_-]{3,32}")){who.setError("3 to 32 letters, digits, _ or -");who.requestFocus();return;}
+                if(!p.matches(n==null?"|[!-~]{4,64}":"[!-~]{4,64}")){secret.setError("4 to 64 letters, digits or signs, no spaces");secret.requestFocus();return;}
                 Session.login=new String[]{n,p};
             }
             dialog.dismiss();start("client-setup",null);
@@ -385,7 +395,7 @@ public final class Home extends Activity {
         job(buttons,client==null?"Choose folder":"Change folder",client==null&&server,this::chooseFolder);
         if(client==null||!server||!ClientFolder.changed(client))return;
         gap(buttons,8);job(buttons,"Undo",false,()->confirm("Take the changes out again?",
-            "The original login list goes back into the game, and the copies of the game program that were added are deleted. Your characters stay, and so does the folder LocalExile with their copies. You can prepare the game again at any time.",
+            "Close the game first. The original login list goes back into it, and the copies of the game program that were added are deleted. Your characters stay, and so does the folder LocalExile with their copies. You can prepare the game again at any time.",
             "Undo",()->start("undo",null)));
     }
     void winlatorCard(){
@@ -441,7 +451,11 @@ public final class Home extends Activity {
         File[] copies=client==null?new File[0]:new SaveCopies(client).list();
         LinearLayout real=card("Your characters",copies.length==0?"After every session a copy of your account and characters goes into your game folder, under LocalExile. The last five stay. They outlive this app."
             :"Newest copy: "+when(copies[0])+". "+copies.length+(copies.length==1?" copy is":" copies are")+" in your game folder, under LocalExile. They outlive this app.");
-        if(copies.length>0)job(row(real),"Go back to a copy",false,()->{
+        LinearLayout choice=row(real);
+        if(client!=null&&SaveCopies.exist(new File(RuntimePack.profile(this),"data"))){
+            job(choice,"Copy now",false,()->start("saves-copy",null));gap(choice,8);
+        }
+        if(copies.length>0)job(choice,"Go back to a copy",false,()->{
             String[] names=new String[copies.length];
             for(int i=0;i<names.length;i++)names[i]=when(copies[i]);
             new AlertDialog.Builder(this).setTitle("Go back to which copy?").setItems(names,(dialog,i)->

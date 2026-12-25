@@ -27,9 +27,12 @@ class SessionTests(unittest.TestCase):
             program.write_text('#!/bin/sh\nexec perl %s %s "$@"\n' % (ROOT / 'tests/stub_server.pl', name.lower()))
             program.chmod(0o700)
         shutil.copy(ROOT / 'tests/stub_localexile.sh', self.base / 'exile/LocalExile')
+        (self.base / 'bin').mkdir()
+        shutil.copy(ROOT / 'tests/stub_sqlite3.sh', self.base / 'bin/sqlite3')
 
     def start(self, *mode, **stubs):
         env = dict(os.environ, E4A_SESSION=str(self.logs), E4A_EXILE=str(self.base / 'exile'), HOME=str(self.base),
+                   PATH='%s:%s' % (self.base / 'bin', os.environ['PATH']),
                    E4A_START_LIMIT='6', E4A_SAVE_LIMIT='2', E4A_SETTLE='0.1', E4A_SAMPLE='0.5',
                    **{'STUB_' + k: v for k, v in stubs.items()})
         child = subprocess.Popen(['bash', SCRIPT, *(mode or ['test'])], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -194,8 +197,47 @@ class SessionTests(unittest.TestCase):
         self.assertIn('Frankfurt', (other / 'LocalExile/gateway_list.original.txt').read_text())
 
         # If the list cannot be read, the copy is all there is, and it stays.
-        self.setup_game(other, '', '', LIST='unreadable')
+        code, lines = self.setup_game(other, '', '', LIST='unreadable')
+        self.assertEqual((code, lines), (1, ['E4A:FAIL:LIST:EXIT:1']))
         self.assertIn('Frankfurt', (other / 'LocalExile/gateway_list.original.txt').read_text())
+
+    def test_a_list_that_was_cut_off_comes_back(self):
+        # The power went while the list was written: it has no rows any more. Or the copy was not on the card yet.
+        folder = self.game()
+        self.assertEqual(self.setup_game(folder)[0], 0)
+        archive, kept, own = folder / 'Content.ggpk', folder / 'LocalExile/gateway_list.original.txt', self.base / 'exile/data/gateway_list.original.txt'
+        original = kept.read_text()
+        for mode in ('setup', 'undo'):
+            for lost in ('list', 'list and own copy', 'kept copy'):
+                with self.subTest(mode + ' without ' + lost):
+                    if 'list' in lost:
+                        archive.write_text('other data\n')
+                    if 'own' in lost:
+                        own.unlink()
+                    if 'kept' in lost:
+                        kept.write_text('')
+                    if mode == 'setup':
+                        self.assertEqual(self.setup_game(folder, '', '')[0], 0)
+                        self.assertIn('127.0.0.1:20493', archive.read_text())
+                        self.assertEqual((kept.read_text(), own.read_text()), (original, original))
+                    else:
+                        self.assertEqual(self.result(self.start('undo', str(folder)))[0], 0)
+                        self.assertIn(original, archive.read_text())
+                        self.assertEqual(self.setup_game(folder, '', '')[0], 0)
+
+    def test_the_account_is_named_even_if_setup_fails(self):
+        folder = self.game()
+        code, lines = self.setup_game(folder, GATEWAY='crash')
+        self.assertEqual((code, 'E4A:ACCOUNT:exile' in lines), (1, True), lines)
+        password = self.base / 'exile/data/password'
+        self.assertFalse(password.exists(), 'LocalExile has just set it')
+        # With an account that exists, a password is a new one. Its name stays, whatever the app has asked for.
+        self.assertEqual(self.setup_game(folder, '', '')[0], 0)
+        self.assertFalse(password.exists(), 'changed without a wish')
+        self.assertEqual(self.setup_game(folder, 'other', 'another secret')[0], 0)
+        self.assertEqual(password.read_text(), 'exile another secret\n')
+        code, lines = self.setup_game(folder, '', 'x')
+        self.assertEqual((code, lines[-1]), (1, 'E4A:FAIL:ACCOUNT:EXIT:1'))
 
     def test_undo_puts_the_folder_back(self):
         folder = self.game()
@@ -203,10 +245,10 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.setup_game(folder)[0], 0)
         (folder / 'LocalExile/saves').mkdir()
         for trouble in ('unreadable', 'fixed'):
-            self.assertEqual(self.result(self.start('undo', LIST=trouble))[0], 1)
+            self.assertEqual(self.result(self.start('undo', str(folder), LIST=trouble))[0], 1)
             self.assertTrue((folder / 'LocalExile/gateway_list.original.txt').exists(), 'cannot be repeated')
         self.assertEqual(self.result(self.start('serve'))[1], ['E4A:FAIL:CLIENT:MISSING:0'])
-        code, lines = self.result(self.start('undo'))
+        code, lines = self.result(self.start('undo', str(folder)))
         self.assertEqual((code, lines[-1]), (0, 'E4A:UNDONE'), lines)
         self.assertEqual({p.name: p.read_text() for p in folder.iterdir() if p.is_file()}, before)
         self.assertEqual([p.name for p in (folder / 'LocalExile').iterdir()], ['saves'])
@@ -214,13 +256,21 @@ class SessionTests(unittest.TestCase):
         # A list that an update of the game has brought meanwhile is newer than the copy, and stays.
         self.assertEqual(self.setup_game(folder, '', '')[0], 0)
         (folder / 'Content.ggpk').write_text('Frankfurt (EU);Frankfurt (EU);203.0.113.7:20481;Newer\n')
-        self.assertEqual(self.result(self.start('undo'))[0], 0)
+        self.assertEqual(self.result(self.start('undo', str(folder)))[0], 0)
         self.assertIn('Newer', (folder / 'Content.ggpk').read_text())
+
+        # The game has updated itself. The copy of its older program goes too. Here a file of 16 MB passes for a program.
+        self.assertEqual(self.setup_game(folder, '', '')[0], 0)
+        with open(folder / 'PathOfExile.exe', 'w') as program:
+            program.truncate(16 << 20)
+        self.assertEqual(self.result(self.start('undo', str(folder)))[0], 0)
+        self.assertFalse((folder / 'Game.exe').exists())
+        (folder / 'PathOfExile.exe').write_text('stand-in 3.29.3c\n')
 
         # And from the start again. A program that is the only one there is not a copy.
         self.assertEqual(self.setup_game(folder, '', '')[0], 0)
         (folder / 'PathOfExile.exe').unlink()
-        self.assertEqual(self.result(self.start('undo'))[0], 0)
+        self.assertEqual(self.result(self.start('undo', str(folder)))[0], 0)
         self.assertTrue((folder / 'Game.exe').exists())
 
     def test_an_interrupted_setup_keeps_the_original_list(self):
@@ -277,6 +327,18 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(code, 1, lines)
         self.assertEqual(lines[0], 'E4A:FAIL:AUTH:EXIT:137')
         self.assertRegex(lines[1], r'^E4A:SAVED:1:\d+$')
+
+    def test_troubles_during_a_session_do_not_spoil_its_save(self):
+        self.assertEqual(self.setup_game(self.game())[0], 0)
+        child = self.start('serve', GATEWAY='chatty')
+        while not child.stdout.readline().startswith('E4A:READY:1:'):
+            self.assertIsNone(child.poll())
+        child.stdin.write('stop\n')
+        child.stdin.flush()
+        lines = child.stdout.read().splitlines()
+        self.assertEqual(child.wait(20), 0, lines)
+        self.assertRegex(lines[-1], r'^E4A:SAVED:1:\d+$')
+        child.stdin.close()
 
     def test_a_session_without_its_save_is_a_failure(self):
         self.assertEqual(self.setup_game(self.game())[0], 0)

@@ -56,8 +56,11 @@ final class ClientFolder {
     }
 
     static File own(File folder){return new File(folder,OWN);}
-    /** Whether setup has changed this folder. The copy of the original login list appears with the first change and goes with undo. */
-    static boolean changed(File folder){return new File(own(folder),"gateway_list.original.txt").isFile();}
+    /** Whether there is anything in this folder that undo takes out, also after a setup that was cut off. */
+    static boolean changed(File folder){
+        return new File(own(folder),"gateway_list.original.txt").isFile()||new File(folder,"Game.patched.exe").isFile()
+            ||new File(folder,"Game.exe").isFile()&&original(folder)>=PROGRAM;
+    }
 
     /**
      * The files that can explain a start of the game: its own log, those of the graphics layer, and the newest that

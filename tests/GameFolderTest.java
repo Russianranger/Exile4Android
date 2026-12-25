@@ -36,8 +36,10 @@ public final class GameFolderTest {
         ClientFolder.look(alone);
         refused("Choose the folder \"alone\" itself",()->ClientFolder.look(home));
         check(ClientFolder.program(alone)==program&&ClientFolder.missing(alone)==2*program,"sizes");
+        check(!ClientFolder.changed(alone),"an untouched folder");
         file(alone,"Game.exe",program);
         check(ClientFolder.missing(alone)==program,"one copy is there");
+        check(ClientFolder.changed(alone),"a setup that was cut off");
         check(ClientFolder.original(alone)==program&&ClientFolder.original(home)==0,"the copies must not count as the original");
 
         file(steam,"Bundles2/_.index.bin",9);
@@ -78,8 +80,12 @@ public final class GameFolderTest {
         check(copies.restore(copies.list()[0],data,"exile").equals("exile")&&text(data,"characters.db").equals("characters 2")&&text(data,"auth.db-wal").equals("newer"),"forward again");
 
         // The oldest of the five can be chosen too, although a new copy pushes it out.
-        for(int i=0;i<4;i++)copies.create(data,"exile");
+        for(int i=0;i<4;i++){text(data,"characters.db","characters 2, day "+i);copies.create(data,"exile");}
         check(copies.list().length==5,"kept "+copies.list().length);
+        // Nothing has changed since the newest one. Another copy of the same would only push out an older state.
+        File newest=copies.list()[0];
+        copies.create(data,"exile");
+        check(copies.list()[0].equals(newest)&&newest.getParentFile().list().length==5,"a copy of the same");
         text(data,"characters.db","characters 3");
         copies.restore(copies.list()[4],data,"exile");
         check(!text(data,"characters.db").equals("characters 3")&&copies.list().length==5,"oldest");
@@ -121,12 +127,12 @@ public final class GameFolderTest {
             check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
             check(!Winlator.applied(client,kind,0),"counts as applied before the start");
             text(own,"settings.applied",text(own,"settings.id"));   // what the script does inside Winlator
-            check(Winlator.applied(client,kind,0),"mark");
+            check(Winlator.applied(client,kind,0)&&text(own,"settings.id").matches("[a-z0-9]+-0\r\n"),"mark");   // Part of a file name.
             check(!Winlator.applied(client,kind,1),"apply again");
         }
         check(!Winlator.applied(client,Winlator.DIRECTX,0),"another renderer counts as applied");
         String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,0,1).getName());
-        check(keep.contains("Game.patched.exe")&&keep.contains("execArgs"),"settings of the player replaced");
+        check(keep.contains("Game.patched.exe")&&keep.contains("\nexecArgs=")&&keep.contains("\nenvVars=DXVK_LOG_PATH=LocalExile\n"),"settings of the player replaced");
     }
 
     private static void logs(File home)throws Exception {

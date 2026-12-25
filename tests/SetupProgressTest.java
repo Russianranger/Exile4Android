@@ -28,6 +28,7 @@ public final class SetupProgressTest {
         for(String line:new String[]{"TRASC PRoot: seccomp acceleration observed","E4A:/data/user/0/secret",event("\"info\",\"message\":\"account Someone created\""),
                 event("\"progress\",\"id\":\"extract-game-pack\",\"message\":\"still working (10 s)\""),event("\"step\",\"id\":\"client-copy\",\"message\":\"copying\"")})
             check(p.accept(line,0)==null,line);
+        check(p.account.equals("Someone"),"new account "+p.account);
         p.accept(event("\"step\",\"time\":\"2026-12-25T11:57:38.99+00:00\",\"id\":\"extract\",\"message\":\"checking the game data ...\""),1000);
         check(p.accept(event("\"progress\",\"id\":\"extract\",\"message\":\"[2/2] game-pack (data\\\\game-files.zip missing) ...\",\"current\":1,\"total\":2"),2000).startsWith("[2/2] game-pack"),"extract");
         p.packed(60L<<20);
@@ -61,6 +62,13 @@ public final class SetupProgressTest {
         stopped("Port 6112 is in use",1,done,"E4A:FAIL:PORTS:BUSY:6112");
         stopped("without confirming its save",1,done,"E4A:READY:1:9","E4A:FAIL:SAVE:MISSING:0");
         stopped("ended early",0,done,"E4A:READY:1:9","E4A:SAVED:1:9");   // the script never said it was done
+        stopped("original could not be put back",1,"E4A:FAIL:LIST:EXIT:1");   // before LocalExile's setup began
+        stopped("password was not accepted",1,done,"E4A:FAIL:ACCOUNT:EXIT:1");
+
+        p=new SetupProgress(0);
+        check(p.accept("E4A:ACCOUNT:Some_exile-1",0)==null&&p.account.equals("Some_exile-1"),"account "+p.account);
+        p.accept("E4A:ACCOUNT:<b>",0);
+        check(p.account.equals("Some_exile-1"),"not a name");
 
         // A game session: the same servers, other words, and another way to end.
         ServerProgress s=new ServerProgress(0,false);

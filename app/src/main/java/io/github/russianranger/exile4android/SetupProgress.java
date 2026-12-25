@@ -8,6 +8,8 @@ final class SetupProgress {
     /** LocalExile writes flat objects, with every character outside plain ASCII escaped. */
     private static final Pattern FIELD=Pattern.compile("\"([A-Za-z]{1,20})\":(?:\"((?:[^\"\\\\]|\\\\.)*)\"|(-?[0-9]{1,18}))");
     private static final Pattern ESCAPE=Pattern.compile("\\\\(?:u([0-9A-Fa-f]{4})|(.))");
+    /** From LocalExile when it has made one, and from the script for one that was there before. */
+    private static final Pattern ACCOUNT=Pattern.compile("E4A:ACCOUNT:([A-Za-z0-9_-]{1,64})"),CREATED=Pattern.compile("account ([A-Za-z0-9_-]{1,64}) created");
     private static final Pattern FOUND=Pattern.compile("(?:.*/)?([^/]+) is the ([^ ]+) client \\((.+)\\)");
     /** The pack of game files that the servers read. LocalExile's guide gives its size, which makes a usable progress bar. */
     private static final long PACK=121L<<20;
@@ -28,6 +30,8 @@ final class SetupProgress {
     String version="";
     /** The file that the version was read from. */
     String program="";
+    /** The name of the account in the profile. */
+    String account="";
     SetupProgress(long now){changed=now;servers=new ServerProgress(now,false);}
 
     static Map<String,String> fields(String line){
@@ -57,6 +61,8 @@ final class SetupProgress {
     /** Returns a note for the task history, or null. */
     String accept(String line,long now){
         if(line.equals("E4A:SETUP_OK")){done=true;return set("Game folder prepared",now);}
+        Matcher named=ACCOUNT.matcher(line);
+        if(named.matches()){account=named.group(1);return null;}
         if(line.startsWith("E4A:"))return servers.accept(line,now);
         if(!line.startsWith("{"))return null;
         Map<String,String> f=fields(line);
@@ -75,6 +81,10 @@ final class SetupProgress {
             case "progress":
                 // The two extractions name themselves. The lines in between only say that one still works.
                 return "extract".equals(f.get("id"))?message:null;
+            case "info":
+                Matcher made=CREATED.matcher(message);
+                if(made.matches())account=made.group(1);
+                return null;
             case "warning":return "Warning · "+first(message);
             case "done":
                 prepared=true;step="servers";
@@ -120,7 +130,7 @@ final class SetupProgress {
     }
     void finish(int exit)throws Exception {
         if(failure!=null)throw new Stop(failure);
-        if(prepared&&!done)servers.finish(exit==0?1:exit);
+        if(!done&&(prepared||servers.failed()))servers.finish(exit==0?1:exit);
         if(exit!=0||version.isEmpty()&&!done)throw new Stop("Setup ended early after \""+label+"\" · exit "+exit);
     }
     Stop timeout(){return new Stop("Timed out: "+label);}

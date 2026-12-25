@@ -99,10 +99,14 @@ final class ServerProgress {
             case "WEB":return "Patch server has no web port";
             case "MISSING":return unit.equals("CLIENT")?"The prepared copy of the game program is missing. Prepare the folder again."
                 :"Game server stopped without confirming its save";
-            default:return name(unit)+" stopped early · exit "+code;
+            default:
+                if(unit.equals("LIST"))return "The login list of the game is damaged, and its original could not be put back";
+                if(unit.equals("ACCOUNT"))return "The new password was not accepted";
+                return name(unit)+" stopped early · exit "+code;
         }
     }
     boolean toolsPassed(){return tools;}
+    boolean failed(){return failure!=null;}
     /** The servers of a game session are up, and nobody has stopped them yet. */
     boolean ready(){return ready;}
     /** The game server confirmed its last save. */

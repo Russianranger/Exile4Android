@@ -49,6 +49,10 @@ def handed_over():
     return log
 
 
+def saves():
+    return len(shell("ls '%s/LocalExile/saves'" % GAME).split())
+
+
 def kill_app():
     """What Android's low memory killer does: it ends the app's own process, without a word to anyone."""
     pid = shell('pidof ' + ui.id).strip()
@@ -149,7 +153,7 @@ def play():
     result('Progress saved. Servers stopped')
     newest = servers.inside('ls files/logs | tail -1').strip()
     assert 'unsaved progress saved' in servers.inside('cat files/logs/' + newest + '/gateway-1.log')
-    assert len(shell("ls '%s/LocalExile/saves'" % GAME).split()) == 2
+    assert saves() == 2, saves()
     print(servers.pref('sessionResult'))
 
     # The report gathers what can explain a start: the game's own log, the graphics layer's and Winlator's newest of ours.
@@ -175,7 +179,10 @@ def play():
     servers.until('the end of the servers', lambda: not servers.guests(), 20)
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')   # Closes the game. Winlator would only bring an open one to the front.
     ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
-    shown('The last session was cut off')
+    # Its progress is copied into the game folder at once, because an uninstall would take the app's own along.
+    result('The last session was cut off. The server saves every 15 seconds, so little can be missing. Your characters are copied into the game folder.')
+    assert saves() == 3, saves()
+    ui.save('cut-off')
     press_play()
     handed_over()
     time.sleep(6)
@@ -183,6 +190,12 @@ def play():
     shown('The servers run on this device')
     ui.click('Save and stop')
     result('Progress saved. Servers stopped')
+    assert saves() == 4, saves()
+    ui.click('Backups')
+    ui.save('backups')
+    ui.click('Copy now')
+    result('Your characters are copied into the game folder.')
+    assert saves() == 4, 'a second copy of the same'
 
     # Cancel while the game data is read. Nothing may be left running.
     servers.inside('rm no_backup/localexile/data/game-files.zip')

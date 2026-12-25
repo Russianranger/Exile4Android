@@ -5,6 +5,6 @@ classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
 bash tests/compile.sh "$classes"
 for test in ProfileTest WineProgressTest ServerProgressTest RunLogsTest GuestTest RuntimeTestTest \
-        SetupProgressTest GameFolderTest WinlatorTest; do
+        SetupProgressTest GameFolderTest WinlatorTest ArchiveGuardTest; do
     java -cp "$classes" "io.github.russianranger.exile4android.$test"
 done

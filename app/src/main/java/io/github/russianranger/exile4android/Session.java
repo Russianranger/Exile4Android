@@ -127,6 +127,7 @@ public final class Session extends Service {
                 case "client-check":result=check(p,uri);break;
                 case "client-setup":result=setup(p);break;
                 case "undo":result=undo(p);break;
+                case "saves-copy":result=copyNow(p);break;
                 case "play":result=play(p);break;
                 case "saves-restore":result=restore(p,uri);break;
                 case "install-server":case "install-windows":
@@ -231,17 +232,30 @@ public final class Session extends Service {
         SaveCopies copies=new SaveCopies(client);
         String[] account=login==null?new String[]{null,null}:login;
         login=null;
-        if(!SaveCopies.exist(data)&&account[0]==null&&copies.list().length>0){
-            p.edit().putString("account",copies.restore(copies.list()[0],data,"")).apply();
-            reporter.detail("Characters restored from "+copies.list()[0].getName());
-        }
+        if(p.getBoolean("uncopied",false))copy(copies,data);
+        if(!SaveCopies.exist(data)&&account[0]==null&&copies.list().length>0)bringBack(p,copies,data);
         p.edit().remove("prepared").apply();
-        String[] version={""};
-        RuntimePack.game(this,reporter,client,game->version[0]=game.setup(p.getBoolean("fast",true),account[0],account[1]).version);
-        SharedPreferences.Editor done=p.edit().putString("prepared",stamp(client)).putString("version",version[0]);
-        if(account[0]!=null)done.putString("account",account[0]);
-        done.apply();
+        String[] version={""},name={""};
+        try{
+            RuntimePack.game(this,reporter,client,game->{
+                try{version[0]=game.setup(p.getBoolean("fast",true),account[0],account[1]).version;}
+                finally{name[0]=game.account;}
+            });
+        }finally{
+            // Also after a failure. Without the name nobody can log in, and the next setup would ask for an account again.
+            if(!name[0].isEmpty())p.edit().putString("account",name[0]).apply();
+        }
+        p.edit().putString("prepared",stamp(client)).putString("version",version[0]).apply();
         return "Ready to play"+copy(copies,data);
+    }
+    /** The newest copy that can still be read. */
+    private void bringBack(SharedPreferences p,SaveCopies copies,File data)throws Exception {
+        for(File copy:copies.list())try{
+            p.edit().putString("account",copies.restore(copy,data,"")).apply();
+            reporter.detail("Characters restored from "+copy.getName());
+            return;
+        }catch(IOException damaged){record("Unreadable copy · "+copy.getName());}
+        throw new Stop("No copy of your characters can be read. To begin anew, move the folder LocalExile/saves out of the game folder.");
     }
     private String undo(SharedPreferences p)throws Exception {
         File client=folder();
@@ -253,13 +267,18 @@ public final class Session extends Service {
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
         if(!prepared(this))throw new Stop("Prepare the game folder first.");
+        SaveCopies copies=new SaveCopies(client);
+        // The last session was cut off, and nothing has copied what it left.
+        if(p.getBoolean("uncopied",false))copy(copies,data);
+        p.edit().putBoolean("uncopied",true).commit();
         String[] measured={""};
+        boolean[] played={false};
         try{
             RuntimePack.game(this,reporter,client,game->{
                 try{
                     game.serve(p.getBoolean("fast",true),new LocalGame.Phase(){
                         public void ready(){
-                            ready=true;change++;
+                            ready=played[0]=true;change++;
                             // The game keeps the device awake now. With the screen off, everything may sleep.
                             if(awake.isHeld())awake.release();
                             notices.notify(44,notification(""));
@@ -268,19 +287,40 @@ public final class Session extends Service {
                     });
                 }finally{measured[0]=game.summary;}
             });
+        }catch(Stop reason){
+            // The servers are stopped here too. What they have saved up to now is worth a copy.
+            String trouble=copy(copies,data);
+            throw played[0]?new Stop(reason.getMessage()+(trouble.isEmpty()?" · Characters copied":trouble)):reason;
+        }catch(Exception e){
+            copy(copies,data);
+            throw e;
         }finally{
             ready=false;
             p.edit().putString("sessionResult",measured[0]).apply();
         }
-        return "Progress saved. Servers stopped"+copy(new SaveCopies(client),data);
+        return "Progress saved. Servers stopped"+copy(copies,data);
     }
     /** The copy is an extra. Without it the progress is still safe in the profile. */
     private String copy(SaveCopies copies,File data){
-        try{copies.create(data,prefs(this).getString("account",""));return "";}
+        try{
+            copies.create(data,prefs(this).getString("account",""));
+            prefs(this).edit().remove("uncopied").apply();
+            return "";
+        }
         catch(Exception e){
             record("Copy of the saves · "+e.getClass().getSimpleName());
             return ". The game folder could not take a copy of the saves.";
         }
+    }
+    /** By hand, or by itself after a session that was cut off. */
+    private String copyNow(SharedPreferences p)throws Exception {
+        File data=new File(RuntimePack.profile(this),"data");
+        if(!SaveCopies.exist(data))throw new Stop("There are no characters yet.");
+        String trouble=copy(new SaveCopies(folder()),data);
+        if(!trouble.isEmpty())throw new Stop("The game folder could not take a copy. Check its memory card and the free space.");
+        boolean cut=p.getBoolean("cut",false);
+        p.edit().remove("cut").apply();
+        return (cut?"The last session was cut off. The server saves every 15 seconds, so little can be missing. ":"")+"Your characters are copied into the game folder.";
     }
     /** @param which names one copy in the game folder */
     private String restore(SharedPreferences p,Uri which)throws Exception {
@@ -333,7 +373,7 @@ public final class Session extends Service {
             .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator",""));
         if(client==null)return json;
         json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())
-            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX),p.getInt("round",0)));
+            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX),p.getInt("round-"+p.getString("settings",Winlator.DIRECTX),0)));
         JSONObject files=new JSONObject();
         for(String name:new String[]{"PathOfExile.exe","PathOfExileSteam.exe","Game.exe","Game.patched.exe","Content.ggpk","Bundles2/_.index.bin","gateway_list.txt","logs/Client.txt"})
             files.put(name,new File(client,name).length());

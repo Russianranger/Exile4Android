@@ -9,6 +9,12 @@ $| = 1;
 my $name = shift;
 # The patch program is also the tool that refreshes the checksum of the game's archive, and shows or restores its login list.
 exit($ENV{STUB_HASH} // 0) if @ARGV && $ARGV[0] eq 'root-hash';
+if (@ARGV && $ARGV[0] eq 'passwd') {
+    exit 1 if length($ARGV[2]) < 4;
+    open(my $out, '>', 'data/password') or exit 1;
+    print $out "$ARGV[1] $ARGV[2]\n";
+    exit 0;
+}
 if (@ARGV && $ARGV[0] eq 'gateway') {
     my $broken = $ENV{STUB_LIST} // '';   # "unreadable" or "fixed"
     exit 1 if $broken eq 'unreadable';
@@ -30,13 +36,19 @@ if (@ARGV && $ARGV[0] eq 'gateway') {
 my $how = $ENV{'STUB_' . uc $name} // 'ok';
 my $web;
 sub say_line { print "12:00:00.000 [$name] $_[0]\n" }
+# Something happens to the characters in every session.
+sub progress {
+    return unless $name eq 'gateway' && -s 'data/characters.db';
+    open(my $out, '>>', 'data/characters.db') or return;
+    print $out "$_[0]\n";
+}
 
 $SIG{INT} = sub {
     return if $how eq 'deaf';
     if ($name eq 'gateway') {
         say_line('items of Someone not saved yet: disk full') if $how eq 'partly';
         if ($how eq 'unsaved') { say_line('unsaved progress not saved (the Gateway stopped): IOException: disk full') }
-        elsif ($how ne 'silent') { say_line('unsaved progress saved (the Gateway stopped)') }
+        elsif ($how ne 'silent') { progress('saved'); say_line('unsaved progress saved (the Gateway stopped)') }
     }
     exit 0;
 };
@@ -55,8 +67,14 @@ if ($name eq 'auth') {
     }
     say_line('patching protocol on tcp/12995, web root=http://127.0.0.1:18080/');
 } else {
+    progress('played');
     print "12:00:00.000 [modules] loaded Game 1.0.0 (feature, 428 hook(s))\n";
     say_line('listening on 127.0.0.1:6112');
     say_line('attached to Auth control channel');
+    # Real lines of a session that goes well in the end.
+    if ($how eq 'chatty') {
+        say_line('Someone: bind skill 41 to slot 3 (unknown, not saved)');
+        say_line('checkpoint of Someone failed: database is locked');
+    }
 }
 sleep 1 while 1;

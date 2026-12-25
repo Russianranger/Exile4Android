@@ -34,11 +34,11 @@ final class Winlator {
         // last dot of this line for the program's extension, so the arguments have to go elsewhere.
         return "[Desktop Entry]\nName=LocalExile\nExec=wine "+(directory+"\\"+program).replace("\\","\\\\\\\\")
             +"\nType=Application\nStartupNotify=True\ncontainer_id:"+container+"\n\n[Extra Data]\n"
-            +(arguments.isEmpty()?"":"execArgs="+arguments+"\n");
+            +(arguments.isEmpty()?"":"execArgs="+arguments+"\nenvVars=DXVK_LOG_PATH="+ClientFolder.OWN+"\n");
     }
 
     /** Names a set of settings. With another round the same ones are put in place again. */
-    private static String id(String settings,int round){return settings+" "+round;}
+    private static String id(String settings,int round){return settings+"-"+round;}
     /** Whether these settings were in place at the last start. */
     static boolean applied(File folder,String settings,int round){
         try{
@@ -49,7 +49,8 @@ final class Winlator {
 
     /**
      * Writes the shortcut that starts the game. Winlator's files are closed to other apps, so the settings go along: a
-     * small script inside Winlator puts them where the game looks, once in every container, and then starts the game.
+     * small script inside Winlator puts them where the game looks, once in every container, and then starts the game. It
+     * keeps one settings file for each name that {@link #id} gives.
      *
      * @param windows the folder as {@link #path} gives it
      */
