@@ -90,8 +90,20 @@ def saves():
 def kill_app():
     """What Android's low memory killer does: it ends the app's own process, without a word to anyone."""
     pid = shell('pidof ' + ui.id).strip()
-    for command in (['root'], ['wait-for-device'], ['shell', 'kill -9 ' + pid], ['unroot'], ['wait-for-device']):
-        ui.adb(*command)
+
+    def user(mode, number):
+        # The device's side of adb restarts for this, and an answer can get lost on the way.
+        for _ in range(8):
+            subprocess.run(['adb', mode], capture_output=True, timeout=80)
+            ui.adb('wait-for-device')
+            if subprocess.run(['adb', 'shell', 'id', '-u'], capture_output=True, text=True, timeout=80).stdout.strip() == number:
+                return
+            time.sleep(1)
+        raise RuntimeError('adb ' + mode + ' had no effect')
+
+    user('root', '0')
+    shell('kill -9 ' + pid)
+    user('unroot', '2000')
     assert shell('pidof %s || true' % ui.id).strip() != pid, 'the app still runs'
 
 
@@ -313,8 +325,10 @@ def play():
     assert len(table) == 6, table
 
     # With a second screen the app can move there. Then it no longer covers the game, so the game can close itself.
-    shell('settings put global overlay_display_devices 1240x1080/420')
+    shell('settings put global overlay_display_devices 930x810/315')
     time.sleep(4)
+    # It is a window on the first screen, in the upper left corner. There it would catch what is meant for our buttons.
+    ui.adb('shell', 'input', 'swipe', '200', '200', '1800', '1000', '700')
     ui.click('Setup')
     ui.click('Play')
     press_play()
@@ -357,6 +371,12 @@ def play():
     result('Ready to play')
     ui.reach('Undo')
     ui.save('folder-ready')
+    ui.reach('Open Winlator')
+    ui.save('winlator')
+    ui.reach('Use full speed')
+    ui.save('heat')
+    ui.click('Setup')
+    ui.reach('Undo')
     ui.click('Undo')
     shown('Take the changes out again?')
     ui.save('undo')

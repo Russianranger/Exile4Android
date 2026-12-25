@@ -260,8 +260,8 @@ public final class Home extends Activity {
         LinearLayout content=layout(false);pad(content,compact?15:21,compact?14:22);
         TextView eyebrow=text(content,"THOR   /   LOCALEXILE",10,GOLD,true);eyebrow.setLetterSpacing(.12f);
         gap(content,7);text(content,"Path of Exile",compact?22:30,WHITE,false).setTypeface(Typeface.SERIF);
-        gap(content,5);text(content,up?"The servers run on this device. "+(prefs.getString("settings",Winlator.DIRECTX).equals(Winlator.KEEP)?"Close the game before you stop them."
-                :"They save and stop by themselves when you close the game."):playing?"The game opens when its servers are up."
+        gap(content,5);text(content,up?"The servers run on this device.\n"+(prefs.getString("settings",Winlator.DIRECTX).equals(Winlator.KEEP)?"Close the game before you stop them."
+                :"They save and stop when you close the game."):playing?"The game opens when its servers are up."
             :missing!=null?missing:prefs.getString("version","")+"\nAccount: "+prefs.getString("account","your LocalExile account"),compact?12:14,DIM,false);
         if(up){gap(content,6);live=text(content,vitals(),compact?12:14,SEA,true);}
         gap(content,compact?11:17);LinearLayout buttons=row(content);
@@ -398,7 +398,7 @@ public final class Home extends Activity {
             +"LocalExile works in this folder itself. It changes three things there:\n"
             +"•  adds Game.exe and Game.patched.exe, "+String.format(Locale.US,"%.0f MB",2*ClientFolder.program(client)/1e6)+"\n"
             +"•  points the login list "+(steam?"gateway_list.txt":"inside Content.ggpk")+" at this device, a few KB. The original is kept\n"
-            +"•  adds a folder LocalExile with that list, copies of your characters and the data read from the game, about "+(GameData.SIZE>>20)+" MB\n\n"
+            +"•  adds a folder LocalExile with that list, copies of your characters and the data read from the game, about 120 MB\n\n"
             +"Undo takes all of it out again, except the copies of your characters. Close the game first. Afterwards never start "+(steam?"PathOfExileSteam.exe":"PathOfExile.exe")+" from here: it would update the game past the version that the server runs."
             +(again?"":"\n\nThe first time also reads the game data. That can take many minutes"+(Session.cool(this)?", in cool mode even longer":"")+", and the screen may go dark."),13,DIM,false);
         about.setTextColor(0xffd8dfe4);
@@ -482,7 +482,7 @@ public final class Home extends Activity {
         LinearLayout c=card("Heat and power   ·   "+(cool?"Cool mode":"Full speed"),(cool
             ?"The servers stay on the small processor cores as long as those are fast enough, and the game stays off the fastest one. That needs less power. Preparing takes longer. Try full speed if the game stutters."
             :"The system may use every processor core, which needs more power. Cool mode keeps the servers on the small cores and the game off the fastest one.")
-            +"\n"+(guard?"At "+Vitals.WARN+" °C battery temperature the app warns you. At "+Vitals.STOP+" °C it closes the game and saves."
+            +"\n"+(guard?"The app warns you when the battery reaches "+Vitals.WARN+" °C or the processor "+Vitals.SLOW+" °C. At "+Vitals.STOP+" or "+Vitals.CRITICAL_CORE+" °C it closes the game and saves."
                 :"The heat guard is off. The game goes on however hot the device gets.")
             +"\n"+(quick?"Fast translation is on. If the game crashes or stands still, go back to the careful one."
                 :"The game's Windows program is translated with care. Fast translation can need less power, but the game may crash. Try it when everything else works."));

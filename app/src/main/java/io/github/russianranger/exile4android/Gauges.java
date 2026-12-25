@@ -11,6 +11,7 @@ final class Gauges {
     private final BatteryManager battery;
     private final PowerManager power;
     private final List<File> clocks=new ArrayList<>();
+    final Thermometer thermometer=new Thermometer();
     Gauges(Context context){
         this.context=context;
         battery=context.getSystemService(BatteryManager.class);
@@ -31,6 +32,7 @@ final class Gauges {
         long current=battery.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
         if(current!=Long.MIN_VALUE)now.current=current;
         now.heat=power.getCurrentThermalStatus();
+        now.processor=thermometer.read();
         now.clocks=new int[clocks.size()];
         for(int i=0;i<now.clocks.length;i++)now.clocks[i]=Cores.number(clocks.get(i))/1000;
         return now;

@@ -1,6 +1,6 @@
 # Exile4Android handoff
 
-**December 25, 2026 · 0.3.0 prepares the owner's own game folder and starts the game through Winlator. The first run with a real client is pending.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. He asked for the server's, which now sits on his fork's newest commit.
+**December 25, 2026 · 0.4.0 prepares the owner's own game folder, starts the game through Winlator and looks after heat, power and the end of a session. The first run with a real client is pending, because the fan of his Thor does not work at the moment.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. He asked for the server's, which now sits on his fork's newest commit.
 
 ## Current delivery
 
@@ -8,10 +8,20 @@ Start with [Play on the Thor](docs/PLAY.md) and the [roadmap](ROADMAP.md). The t
 
 | Component | Evidence | Remaining device checks |
 | --- | --- | --- |
-| App 0.3.0 | Not signed. The [Android workflow](.github/workflows/foundation.yml) builds the unsigned release and a test APK with its own ID, `….debug`, and publishes that one as release `test-<version>` when a new version reaches main. On an Android 13 emulator a test takes the player's path through the screens: permission, system folder picker, setup, hand-over to Winlator, confirmed save, cancel, undo, a game that has updated itself. LocalExile, the servers, the game and Winlator are stand-ins there. | Everything with the real client and the real Winlator. Follow [Play on the Thor](docs/PLAY.md). |
+| App 0.4.0 | Not signed. The [Android workflow](.github/workflows/foundation.yml) builds the unsigned release and a test APK with its own ID, `….debug`, and publishes that one as release `test-<version>` when a new version reaches main. On an Android 13 emulator a test takes the player's path through the screens: permission, system folder picker, setup, hand-over to Winlator, confirmed save, cancel, undo, a game that has updated itself, a game that closes or crashes, heat, a second screen. LocalExile, the servers, the game and Winlator are stand-ins there. | Everything with the real client and the real Winlator. Follow [Play on the Thor](docs/PLAY.md). |
 | Server | [Build 51650186871](https://github.com/Russianranger/Exile4Android/actions/runs/51650186871) from LocalExile `dea1ac23`. The [rehearsal](.github/workflows/rehearsal.yml) runs the app's own code against this exact package on ARM64 Linux: the server test, and with `game` the whole path from choosing a folder to undo. The game there is a stand-in with a real archive structure, which a build of the same LocalExile source knows. [Record](delivery/server.json). | Setup and start times, idle cost and memory on the Thor. |
 | Windows | [Component](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-windows-50625656289-1), unchanged. Play does not use it. It runs in PRoot's fast mode. Command, x64 and reuse stages passed on ARM64 Linux in both modes. | KGSL, Turnip, the moving bar, controller, sound and both display modes. |
 | Restore | Unchanged. Paired, closed SQLite files with a shared ID, role and checkpoint. | External export and import. Never use a real save here. |
+
+### What 0.4.0 changed
+
+- **A session ends by itself.** [watch.c](native/watch.c) is a small Windows program that [start.cmd](app/src/main/assets/start.cmd) starts after the game. It writes one line into `LocalExile/game.status` every ten seconds: runs, crashed or ended, with processor time and memory. The app cannot look into Winlator, but both see the game folder. It asks the game to close when the app creates `game.close`. [SessionWatch](app/src/main/java/io/github/russianranger/exile4android/SessionWatch.java) decides: the servers save and stop after the game has ended or crashed, when the player wants it, when it gets too hot, and after 15 minutes without a player. Winlator freezes every Windows program while another app lies over it, so a helper that stops counting is no sign of an end. [WorldLog](app/src/main/java/io/github/russianranger/exile4android/WorldLog.java) reads from the game server's log whether the game is still connected.
+- **Heat guard.** [Vitals](app/src/main/java/io/github/russianranger/exile4android/Vitals.java) judges battery temperature, Android's thermal status and, where apps may read them, the processor's sensors. Whether the Thor allows that is not known. Three readings in a row count.
+- **Cool mode.** [Cores](app/src/main/java/io/github/russianranger/exile4android/Cores.java) reads the kinds of cores from the system. The script starts the servers on all cores, then keeps them and PRoot on the small ones. When the game server keeps one of these busy for 60 % of the time, it gets the middle ones for a minute, later for longer. Preparing stays on the small cores throughout. The game gets the middle cores through Winlator's `cpuList`.
+- **The extracted game data** stays in `LocalExile/data` too, see [GameData](app/src/main/java/io/github/russianranger/exile4android/GameData.java). Every test build has to be installed anew, and reading the game again would take the longest and heat the most.
+- **Table of sessions.** `LocalExile/sessions.csv`, see [SessionList](app/src/main/java/io/github/russianranger/exile4android/SessionList.java). It is also in the diagnostics.
+- **Winlator Ludashi 5.0.** The shortcut now carries the frame limit, the overlay, the cores and, if chosen, FEX's faster preset. Winlator writes the player's own choices into the same file, so the app keeps every key that is not its own. See [below](#client-and-presentation).
+- **Lower screen.** The app can move there and then leaves the sticks and buttons to the game by a window that takes no focus.
 
 ### What 0.3.0 changed
 
@@ -83,19 +93,20 @@ The [Android workflow](.github/workflows/foundation.yml) uses Linux x86-64, Grad
 
 ```sh
 bash tools/build_native.sh
+bash tools/build_helper.sh   # needs gcc-mingw-w64-x86-64
 ./gradlew --no-daemon :app:assembleFirstRelease :app:assembleUpdateRelease
 ```
 
 - Use [server](.github/workflows/server.yml) and [Windows](.github/workflows/windows.yml) jobs on native ARM64 runners. Keep the release ZIPs and source archives available. A new build can have different bytes. Verify the new assets and update [RuntimePack](app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java) deliberately. A release tag alone cannot change an app's accepted bytes.
 - The app checks available space and checksum, stages files and relative links, verifies the ELF machine, then activates one directory. Reinstall replaces the private Wine prefix with the runtime. The test profile lives separately. A stopped download starts over. A successful activation discards older runtime directories. Runtime rollback and resume remain open.
 - Only the original x64 fixture understands the custom frame, click and gamepad files. The hardware-buffer option still copies the D3D11 readback to Android. General Windows audio, game input and zero-copy presentation require separate implementation. The app records launch stages, a sample of launcher PSS at report time, adapter tokens and Android draw counts. These are insufficient to determine client FPS, sustained heat or combined process memory.
-- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. 0.3.0 is versionCode 5 and unsigned. Never commit keystores, passphrases, private logs, player files or game assets.
+- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. 0.4.0 is versionCode 6 and unsigned. Never commit keystores, passphrases, private logs, player files or game assets.
 
 ## Next development decision
 
-1. Read the report of the first real start. `device.json` says under `game` how far it came: version, prepared, settings in place, sizes of the files. The raw logs are under `logs/`: setup in `…-game/setup.log`, a session in `…-game/session.log` and `gateway-1.log`, the game's own in `game/Client.txt` and DXVK's in `game/Game.patched_*.log`. Winlator's log is there only if **Enable Wine debug** was ticked in its settings. If fast mode failed its check, look at `check-fast.log` first.
+1. Read the report of the first real start. `device.json` says under `game` how far it came: version, prepared, settings in place, sizes of the files. Under `power` it says what the Thor tells about its cores and its battery. Check there that cool mode found the small cores 0 to 2, that `current` is in microamperes and whether `processor` is readable. The raw logs are under `logs/`: setup in `…-game/setup.log`, a session in `…-game/session.log` and `gateway-1.log`, the game's own in `game/Client.txt` and DXVK's in `game/Game.patched_*.log`. Winlator's log is there only if **Enable Wine debug** was ticked in its settings. If fast mode failed its check, look at `check-fast.log` first.
 2. Get the game to a stable start with whatever that shows. Otherwise ask for a picture of Winlator's screen.
-3. Measure as in the [device tests](docs/DEVICE-TESTS.md): 1280 × 720, a fixed route, one change at a time. The servers' share is the line **During … min of play**. If it matters, look at `cores.log` for the cores that Android gave them.
+3. Measure as in the [device tests](docs/DEVICE-TESTS.md): 1280 × 720, a fixed route, one change at a time. `sessions.csv` has a line for each session. `slow_steps` counts how often the game server took 100 ms or longer for a step of the world, which should be 0 in cool mode as well. `session.log` says when the servers changed their cores.
 4. Only then decide whether a runner inside this app is worth building. It would replace Winlator, not add to it.
 5. Test builds have a throwaway signature, so every new one costs the owner an uninstall, the download and setup. A permanent key for the test ID in this repository's secrets would end that. He uses that arrangement in his AzeRRoth Multi project. It is his decision, and the key is his to create and to add.
 
@@ -120,7 +131,13 @@ The current Windows candidate combines Wine ARM64EC, FEX, DXVK 2.7.1 and Mesa Tu
 
 Use the upstream client build checks, a dedicated account and a private profile. The owner decided against a working copy, so every change to his folder has to be listed before it is made, small, and covered by undo. Never start the original program there: it updates the game past the supported build. Do not share the retail installation, credentials or generated game data.
 
-Winlator's drive `D:` is Download. A game elsewhere needs a drive in the container, and for a memory card its path has to be typed or pasted, because Winlator's own folder button gives a wrong one. The container needs a Wine of the kind `arm64ec`. The screen class is exported under the same name in all variants of this Winlator line, whatever the package is called. It closes without a word when the container number does not exist.
+What the app hands to Winlator follows the source of [Winlator Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) at the tags v4.1, v5.0 and v5.1-h, the release that calls itself 5.0. All of it was read, nothing was run.
+
+- **Container.** The first run creates container 1 with Proton 11 for ARM64EC. Its DXVK versions 2.3.1 and 1.10.3 are x64 and run translated. Winlator's own list offers ARM64EC builds, among them `2.4.1-arm64ec-gplasync`. Never name a version in the shortcut: Winlator does not say when it is missing.
+- **Drives.** `D:` is Download and `F:` the internal storage, both in every container since 4.1. A memory card needs one more.
+- **Shortcut.** Keys that are missing come from the container. `cpuList`, `nativeFpsLimit`, `hudMode`, `fexcorePreset`, `execArgs` and `envVars` work in all three versions, except that 4.1 and 5.0 read `hudMode` from the container only. `dxwrapperConfig` and `graphicsDriverConfig` replace the container's whole text, so leave them out.
+- **Screen class.** It is exported under the same name in all variants, whatever the package is called. It closes without a word when the container number does not exist, and with a message when the container is busy. An open game is only brought to the front, with whatever it was started with.
+- **End.** Winlator closes three seconds after the last Windows program and restarts into its own main screen. A program that does not end keeps it open, so the helper gives up after 30 seconds without a game.
 
 ### Data safety
 

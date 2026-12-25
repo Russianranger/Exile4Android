@@ -373,6 +373,7 @@ public final class Session extends Service {
             if(vitals.first()!=null&&vitals.first().temperature>0){
                 row.put("battery_from",String.valueOf(vitals.first().temperature/10));row.put("battery_to",String.valueOf(vitals.hottest()/10));
             }
+            if(vitals.core()>0)row.put("processor_to",String.valueOf(vitals.core()));
             if(vitals.heat()>=0)row.put("heat",String.valueOf(vitals.heat()));
             if(game.load!=null){row.put("servers_percent",String.format(Locale.US,"%.0f",game.load[0]+game.load[1]));row.put("servers_mb",String.format(Locale.US,"%.0f",game.load[2]));}
             GameState state=watch.state();
@@ -451,10 +452,11 @@ public final class Session extends Service {
     private JSONObject power()throws JSONException {
         JSONArray cores=new JSONArray();
         for(Cores.Group group:Cores.groups())cores.put(group.cores+" @ "+group.fastest/1000+" MHz");
-        Vitals.Reading now=new Gauges(this).read();
+        Gauges gauges=new Gauges(this);
+        Vitals.Reading now=gauges.read();
         return new JSONObject().put("cores",cores).put("servers",Cores.small(Cores.groups())).put("game",Cores.game(Cores.groups()))
             .put("current",now.current).put("millivolts",now.millivolts).put("temperature",now.temperature).put("level",now.level)
-            .put("charging",now.charging).put("heat",now.heat).put("clocks",new JSONArray(now.clocks));
+            .put("charging",now.charging).put("processor",now.processor).put("sensors",gauges.thermometer.sensors()).put("heat",now.heat).put("clocks",new JSONArray(now.clocks));
     }
     /** Sizes and names only. No account, and no path except the last folder's name. */
     private JSONObject game(SharedPreferences p)throws JSONException {

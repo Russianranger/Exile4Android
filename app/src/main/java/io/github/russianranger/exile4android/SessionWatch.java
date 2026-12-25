@@ -73,11 +73,11 @@ final class SessionWatch {
     }
     private void judge(long now){
         if(guard&&vitals.tooHot()){
-            reason="The device got too hot, battery "+Vitals.degrees(vitals.hottest())+". Let it cool down";
+            reason="The device got too hot, "+(vitals.last().processor>=Vitals.CRITICAL_CORE?"processor "+vitals.core()+" °C":"battery "+Vitals.degrees(vitals.hottest()))+". Let it cool down";
             host.warn("Too hot. The game is being closed, and your progress saved.");
         }else if(guard&&vitals.warm()&&(warned<0||now-warned>=REPEAT)){
             warned=now;
-            host.warn("It is getting hot: "+vitals.live()+". Time for a break. At "+Vitals.STOP+" °C the game is closed and saved.");
+            host.warn("It is getting hot: "+vitals.live()+". Time for a break. With a battery at "+Vitals.STOP+" °C or a processor at "+Vitals.CRITICAL_CORE+" °C the game is closed and saved.");
         }
         if(game.over()){
             if(over<0)over=now;

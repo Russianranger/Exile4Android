@@ -2,7 +2,7 @@
 
 An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
 
-**0.3.0 · December 25, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 and on ARM64 Linux with stand-ins for the game and for Winlator. **It has not run with the real game yet**, so all performance targets stay open. The test app installs beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
+**0.4.0 · December 25, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. It watches heat and power while you play, and saves and stops when you close the game or when the device gets too hot. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 and on ARM64 Linux with stand-ins for the game and for Winlator. **It has not run with the real game yet**, so all performance targets stay open. The test app installs beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
 
 [![The Play page with a prepared game folder](docs/screens/play.jpg)](docs/PLAY.md)
 
@@ -40,4 +40,4 @@ The checks cover the report, source pins, public signing identity, runtime archi
 
 ## Scope and distribution
 
-Exile4Android is independent of Grinding Gear Games. No retail client, extracted game data, login credentials, player database or private signing key is included. The linked projects retain their own terms. Setup changes the client folder that you choose: it adds two copies of the game program and edits the login list. Undo takes both out again. Review [section 7 of the game terms](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) and obtain the applicable permission before client modification. Synthetic runtime and save tests can run independently.
+Exile4Android is independent of Grinding Gear Games. No retail client, extracted game data, login credentials, player database or private signing key is included. The linked projects retain their own terms. Setup changes the client folder that you choose: it adds two copies of the game program and a folder of its own, and edits the login list. Undo takes that out again, except the copies of your characters. Review [section 7 of the game terms](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) and obtain the applicable permission before client modification. Synthetic runtime and save tests can run independently.

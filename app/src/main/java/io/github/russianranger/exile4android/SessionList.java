@@ -8,7 +8,7 @@ import java.util.*;
 /** One line for each game session, as a table in the game folder. Shows what a change of the settings has brought. */
 final class SessionList {
     static final String NAME="sessions.csv";
-    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","settings","cool","translation","watts","battery_from","battery_to","heat",
+    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","settings","cool","translation","watts","processor_to","battery_from","battery_to","heat",
         "servers_percent","servers_mb","game_cores","game_mb","slow_steps","end","note");
     private static final int ROWS=500;
 
@@ -63,9 +63,10 @@ final class SessionList {
         parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":"own settings")+("yes".equals(row.get("cool"))?", cool mode":"")
             +("fast".equals(row.get("translation"))?", fast translation":""));
         add(parts,row,"watts",""," W");
+        add(parts,row,"processor_to","processor up to "," °C");
         if(!row.getOrDefault("battery_to","").isEmpty())parts.add("battery "+row.getOrDefault("battery_from","?")+" to "+row.get("battery_to")+" °C");
         add(parts,row,"game_cores","game "," cores");
-        add(parts,row,"servers_percent","servers ","% of one");
+        add(parts,row,"servers_percent","servers ","% of a core");
         if(!"0".equals(row.getOrDefault("slow_steps","0")))add(parts,row,"slow_steps","server late ","×");
         add(parts,row,"end","","");
         add(parts,row,"note","","");

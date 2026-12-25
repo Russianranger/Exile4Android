@@ -15,8 +15,8 @@ final class GameData {
     /** The last one is LocalExile's own note that the others are complete. */
     private static final String[] FILES={"client-constants.json","game-files.zip","extract-stamps.json"};
     private static final String ORIGIN="game-version.txt",HOME="data",LIST="contents.txt";
-    /** The size of the copy, roughly. */
-    static final long SIZE=128L<<20;
+    /** What has to stay free beside the game after the copy, which takes about 120 MB. */
+    private static final long SPACE=256L<<20;
 
     /** What the files depend on: the version, and whether the game is one archive or many files. */
     private static String origin(File client,String version){return version+(new File(client,"Content.ggpk").isFile()?" · archive":" · files");}
@@ -44,7 +44,7 @@ final class GameData {
         // Without its list a copy does not count. So that goes first and comes back last.
         ProfileStore.mkdir(home);
         Files.deleteIfExists(list.toPath());
-        if(home.getUsableSpace()<2*SIZE)throw new IOException("Little space beside the game");
+        if(home.getUsableSpace()<SPACE)throw new IOException("Little space beside the game");
         for(String name:FILES)copy(new File(data,name),new File(home,name));
         try(FileOutputStream out=new FileOutputStream(list)){out.write(contents.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
     }

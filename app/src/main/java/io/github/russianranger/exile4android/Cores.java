@@ -64,7 +64,7 @@ final class Cores {
     static int number(File file){
         try{return Integer.parseInt(text(file));}catch(NumberFormatException unknown){return 0;}
     }
-    private static String text(File file){
+    static String text(File file){
         try{return new String(Files.readAllBytes(file.toPath()),StandardCharsets.US_ASCII).trim();}
         catch(IOException closed){return "";}
     }

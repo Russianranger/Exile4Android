@@ -11,6 +11,8 @@ final class Vitals {
     private static final String[] HEAT={"cool","slightly warm","warm, some throttling","hot, strong throttling","critical","critical","critical"};
     /** Degrees of the battery, which is what suffers. Devices stop charging at 45, and it must never reach 60. */
     static final int WARN=43,STOP=47;
+    /** Degrees of the processor. From about 95 on it slows itself down, and it switches itself off long before it breaks. */
+    static final int SLOW=95,CRITICAL_CORE=105;
     private static final int SEVERE=3,CRITICAL=4;
 
     static final class Reading {
@@ -19,8 +21,10 @@ final class Vitals {
         /** Microamperes in either direction, or 0 if unknown. Some devices give milliamperes. */
         long current;
         int millivolts,level=-1;
-        /** Tenths of a degree, or 0 if unknown. */
+        /** Of the battery, in tenths of a degree, or 0 if unknown. */
         int temperature;
+        /** Of the processor, in degrees, or 0 if unknown. */
+        int processor;
         boolean charging;
         /** Android's scale from 0 to 6, or -1. */
         int heat=-1;
@@ -35,7 +39,7 @@ final class Vitals {
     private final Deque<Reading> recent=new ArrayDeque<>();
     private Reading first,last;
     private double energy,seconds;
-    private int hottest,heat=-1,tooHot,warm;
+    private int hottest,core,heat=-1,tooHot,warm;
     private double[] clocks={};
     private long readings;
 
@@ -45,12 +49,12 @@ final class Vitals {
         if(passed>0&&passed<60&&now.watts()>0){energy+=now.watts()*passed;seconds+=passed;}
         if(first==null)first=now;
         last=now;readings++;
-        hottest=Math.max(hottest,now.temperature);heat=Math.max(heat,now.heat);
+        hottest=Math.max(hottest,now.temperature);core=Math.max(core,now.processor);heat=Math.max(heat,now.heat);
         if(clocks.length!=now.clocks.length)clocks=new double[now.clocks.length];
         for(int i=0;i<clocks.length;i++)clocks[i]+=(now.clocks[i]-clocks[i])/readings;
         // One odd value is no reason to end a game.
-        tooHot=now.temperature>=STOP*10||now.heat>=CRITICAL?tooHot+1:0;
-        warm=now.temperature>=WARN*10||now.heat>=SEVERE?warm+1:0;
+        tooHot=now.temperature>=STOP*10||now.heat>=CRITICAL||now.processor>=CRITICAL_CORE?tooHot+1:0;
+        warm=now.temperature>=WARN*10||now.heat>=SEVERE||now.processor>=SLOW?warm+1:0;
         recent.add(now);
         while(now.at-recent.peek().at>30000)recent.remove();
     }
@@ -68,8 +72,9 @@ final class Vitals {
         List<String> parts=new ArrayList<>();
         if(last.charging)parts.add("charging");
         else if(counted>0)parts.add(String.format(Locale.US,"%.1f W",watts/counted));
+        if(last.processor>0)parts.add("processor "+last.processor+" °C");
         if(last.temperature>0)parts.add("battery "+degrees(last.temperature));
-        if(last.heat>=0)parts.add(HEAT[Math.min(last.heat,6)]);
+        if(last.heat>0)parts.add(HEAT[Math.min(last.heat,6)]);
         return String.join(" · ",parts);
     }
     /** For the report and the list of sessions, or empty. */
@@ -77,6 +82,7 @@ final class Vitals {
         if(first==null)return "";
         List<String> parts=new ArrayList<>();
         if(seconds>=30)parts.add(String.format(Locale.US,"%.1f W",watts()));
+        if(core>0)parts.add("processor at most "+core+" °C");
         if(first.temperature>0)parts.add("battery "+first.temperature/10+" to "+degrees(hottest));
         if(heat>0)parts.add("at most "+HEAT[Math.min(heat,6)]);
         if(clocks.length>0&&clocks[clocks.length-1]>0){
@@ -89,6 +95,8 @@ final class Vitals {
     /** The average while the battery was in use, or 0. */
     double watts(){return seconds>0?energy/seconds:0;}
     int hottest(){return hottest;}
+    /** The highest temperature of the processor, or 0. */
+    int core(){return core;}
     int heat(){return heat;}
     Reading first(){return first;}
     Reading last(){return last;}

@@ -2,6 +2,19 @@
 
 Start with [Play on the Thor](PLAY.md). Whether the real game starts that way is the current open check.
 
+## Next session with 0.4.0
+
+The Thor's fan does not work at the moment. The first two steps hardly warm it up. Each one ends with something to look at, and **Diagnostics → Export diagnostics** after any of them already helps.
+
+| Step | Do | Look at |
+| --- | --- | --- |
+| 1. No load | Install the app and the server, choose the game folder. Nothing in the folder changes. | The version it found. The report says whether the login list of the real archive was recognized, which cores cool mode would use, and whether the battery's and the processor's gauges can be read. |
+| 2. Little load | **Prepare** in cool mode, with the Thor on a table. It runs on the three small cores. | How long it takes, and how warm it gets. **Setup → Local server** can also run its test. |
+| 3. First start | **Play**, two or three minutes at most without a fan. Log in, make a character. | Does the game open, with a picture, sound and controls? Frame rate, watts and temperature in Winlator's overlay. |
+| 4. End | Quit in the game's own menu. | The notification with the result, and the line under **Diagnostics → Game sessions**. |
+| 5. With a fan | Five minutes for each setting in the order of [Play on the Thor](PLAY.md#find-the-best-settings), always in the same area. | Note the frame rate with **Note about the last one**. The table compares the rest. |
+| 6. Endurance | 30 minutes with the best settings. | No warning, no late server, memory that stops growing. |
+
 Start with the [foundation walkthrough](FOUNDATION.md). The first Thor session on 0.1.1 verified both downloads, passed the local server probe and stopped at Wine initialization. Use 0.1.2 to retest Windows. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
 
 ## Immediate Windows retest

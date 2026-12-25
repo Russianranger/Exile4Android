@@ -23,6 +23,10 @@ public final class VitalsTest {
         check(Math.abs(v.watts()-6)<.05,"average of 4 and 8 W: "+v.watts());
         check(v.summary().equals("6.0 W · battery 30 to 39 °C · at most warm, some throttling · cores at 1.0 / 2.0 / 3.0 GHz"),v.summary());
         check(v.live().equals("8.0 W · battery 39 °C · warm, some throttling"),v.live());
+        // On a device that lets apps read the processor's own sensors.
+        Vitals core=new Vitals();
+        for(int i=0;i<=20;i++){Vitals.Reading r=reading(i*5000L,-1500000,300,0);r.processor=i==7?88:71;core.add(r);}
+        check(core.live().equals("6.0 W · processor 71 °C · battery 30 °C")&&core.summary().startsWith("6.0 W · processor at most 88 °C · battery 30 to 30 °C"),core.live()+" / "+core.summary());
         // A device that slept draws nothing worth counting, and neither does one on a charger.
         double before=v.watts();
         v.add(reading(9000000,-3000000,300,0));
@@ -60,7 +64,7 @@ public final class VitalsTest {
     /** A device, a game and a clock for one session. */
     private static final class Stage implements SessionWatch.Host {
         long now;
-        int temperature=300,heat,closes,players;
+        int temperature=300,processor,heat,closes,players;
         boolean covered;
         /** While it is true, the helper beside the game counts on, as the real one does. */
         boolean counting;
@@ -69,7 +73,10 @@ public final class VitalsTest {
         final List<String> warnings=new ArrayList<>();
         final SessionWatch watch;
         Stage(boolean guard)throws IOException {GameState.forget(client);watch=new SessionWatch(this,guard);}
-        public Vitals.Reading gauges(){return reading(now,-1500000,temperature,heat);}
+        public Vitals.Reading gauges(){
+            Vitals.Reading r=reading(now,-1500000,temperature,heat);
+            r.processor=processor;return r;
+        }
         public GameState game(){
             try{
                 if(asked>=0&&now-asked>=answer)line=afterClose;
@@ -171,8 +178,8 @@ public final class VitalsTest {
         SessionList.note(client,"30 FPS in town, \"22\"\nin fights");
         List<Map<String,String>> rows=SessionList.read(client);
         check(rows.size()==2,"rows "+rows);
-        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 6.1 W · battery 31 to 39 °C · game 2.4 cores · servers 21% of one · The game closed after 34 min"),SessionList.line(rows.get(0)));
-        check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan, fast translation · battery 31 to 39 °C · game 2.4 cores · servers 21% of one · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
+        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 6.1 W · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · The game closed after 34 min"),SessionList.line(rows.get(0)));
+        check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan, fast translation · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
         // The table of another version, with a column less, one more and a broken line.
         File file=new File(ClientFolder.own(client),SessionList.NAME);
         Files.write(file.toPath(),"date,new,watts\n2026-01-01 10:00,1,5.0\n\n,,\n2026-01-02\n".getBytes(StandardCharsets.UTF_8));
@@ -193,12 +200,36 @@ public final class VitalsTest {
         check(s.run(60,false)==-1&&s.closes==0,"one odd value");
         s.temperature=471;
         check(s.run(60,false)>0&&s.closes==1&&s.watch.reason().startsWith("The device got too hot, battery")&&!s.watch.failed(),"heat: "+s.watch.reason());
+        // The processor slows down first, and that is worth a warning. Then it has to end.
+        s=new Stage(true);
+        s.counting=true;s.processor=94;check(s.run(300,false)==-1&&s.warnings.isEmpty(),"a warm processor is normal");
+        s.processor=96;check(s.run(300,false)==-1&&s.warnings.size()==1&&s.warnings.get(0).contains("processor 96 °C"),"warnings "+s.warnings);
+        s.processor=106;check(s.run(60,false)>0&&s.closes==1&&s.watch.reason().equals("The device got too hot, processor 106 °C. Let it cool down"),s.watch.reason());
         // Android's own verdict counts too, and the guard can be switched off.
         for(boolean guard:new boolean[]{true,false}){
             s=new Stage(guard);
             s.line="run 60 60000 2000";s.heat=4;
             check(s.run(60,false)>0==guard&&s.warnings.isEmpty()!=guard,"critical, guard "+guard);
         }
+    }
+    private static void sensors()throws Exception {
+        File home=Files.createTempDirectory("e4-heat").toFile();
+        try{
+            check(new Thermometer(new File(home,"none")).read()==0&&new Thermometer(home).sensors()==0,"no sensors");
+            // Type and value of each zone, as a Snapdragon has them.
+            String[][] zones={{"battery","31000"},{"cpu-0-0-0","61000"},{"cpu-1-2-0","93000"},{"gpuss-0","70000"},{"cpuss-0","55000"},{"cpuss-1","67500"},{"cpuss-2","-273000"},{"pm8550","40000"}};
+            for(int i=0;i<zones.length;i++){
+                File zone=new File(home,"thermal_zone"+i);ProfileStore.mkdir(zone);
+                Files.write(new File(zone,"type").toPath(),(zones[i][0]+"\n").getBytes());Files.write(new File(zone,"temp").toPath(),(zones[i][1]+"\n").getBytes());
+            }
+            Thermometer block=new Thermometer(home);
+            check(block.sensors()==2&&block.read()==67,"block "+block.sensors()+", "+block.read());
+            Files.write(new File(home,"thermal_zone4/temp").toPath(),"88".getBytes());
+            check(block.read()==88,"whole degrees");
+            // Without them the single cores count.
+            for(int i=4;i<7;i++)ProfileStore.remove(new File(home,"thermal_zone"+i));
+            check(block.read()==0&&new Thermometer(home).read()==93,"cores "+new Thermometer(home).read());
+        }finally{ProfileStore.remove(home);}
     }
     private static void cores()throws Exception {
         File cpu=Files.createTempDirectory("e4-cpu").toFile();
@@ -231,8 +262,8 @@ public final class VitalsTest {
     public static void main(String[] args)throws Exception {
         client=Files.createTempDirectory("e4-vitals").toFile();
         try{
-            measuring();states();endings();world();table();heat();cores();
-            System.out.println("Session watch passed: power, heat, every way a game ends, the server's log, the table of sessions and the kinds of cores");
+            measuring();states();endings();world();table();heat();sensors();cores();
+            System.out.println("Session watch passed: power, heat, every way a game ends, the server's log, the table of sessions, sensors and the kinds of cores");
         }finally{ProfileStore.remove(client);}
     }
 }
