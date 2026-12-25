@@ -7,7 +7,13 @@ import android_winlator as w
 from android_game import GAME, shell, shown
 
 def service(action):
-    servers.inside('am start%s -n %s/io.github.russianranger.exile4android.Session -a %s' % ('service' if action == 'cancel' else '-foreground-service', ui.id, action))
+    line = 'am start%s --user 0 -n %s/io.github.russianranger.exile4android.Session -a %s' % ('service' if action == 'cancel' else '-foreground-service', ui.id, action)
+    try: servers.inside(line)
+    except RuntimeError as refused:
+        global told
+        if not told: told = True; print('run-as:', str(refused)[-300:], flush=True)
+        shell(line)
+told = False
 
 def newest():
     return servers.inside('ls files/logs | tail -1').strip()
