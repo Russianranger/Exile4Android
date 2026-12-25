@@ -82,12 +82,14 @@ def status(line):
 
 def tap_below(text, tries=30):
     """Touches a button of the app on the second screen. It has a picture and coordinates of its own there."""
+    seen = {}
     for _ in range(tries):
         try:
-            ui.adb('shell', 'uiautomator', 'dump', '--windows', '/sdcard/e4.xml')
+            said = ui.adb('shell', 'uiautomator', 'dump', '--windows', '/sdcard/e4.xml')
             screens = ET.fromstring(ui.adb('exec-out', 'cat', '/sdcard/e4.xml'))
         except (subprocess.CalledProcessError, ET.ParseError):
             continue
+        seen = {screen.get('id'): [node.get('text') for node in screen.iter('node') if node.get('text')] for screen in screens.iter('display')}
         for screen in screens.iter('display'):
             for node in screen.iter('node') if screen.get('id') != '0' else ():
                 if node.get('text', '').casefold() == text.casefold():
@@ -96,8 +98,7 @@ def tap_below(text, tries=30):
                     time.sleep(1)
                     return screen.get('id')
         time.sleep(.4)
-    (ui.out / 'screens.xml').write_bytes(ET.tostring(screens))
-    raise RuntimeError('The second screen does not show ' + text)
+    raise RuntimeError('The second screen does not show %s, but %s, and Android says %s' % (text, seen, said))
 
 
 def reaches_game(key):

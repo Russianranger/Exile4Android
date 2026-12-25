@@ -44,10 +44,9 @@ def windows():
 
 def children():
     """Android 12 and later allow 32 child processes, all apps together, and end those of the least important app first."""
-    rows = [row.split(None, 3) for row in shell('ps -A -o USER,PID,PPID,ARGS').splitlines()[1:]]
-    users = {row[0] for row in rows if row[-1] in (ui.id, WINLATOR)}
-    apps = {row[1] for row in rows if row[0] in users and not {row[2]} & {r[1] for r in rows if r[0] in users}}
-    return [row[-1][:60] for row in rows if row[0] in users and row[1] not in apps]
+    rows = [row.split(None, 1) for row in shell('ps -A -o USER,ARGS').splitlines()]
+    users = {user for user, line in rows if line in (ui.id, WINLATOR)}
+    return [line[:50] for user, line in rows if user in users and line not in (ui.id, WINLATOR)]
 
 
 def closed():
@@ -192,6 +191,7 @@ def whole():
     ui.click('Setup')
     ui.click('Play')
     play('')
+    servers.until('the helper', lambda: seconds() >= 0, 30)
     back()
     ui.click('Lower screen')
     time.sleep(4)
