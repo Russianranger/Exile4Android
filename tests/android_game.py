@@ -6,6 +6,7 @@ import re
 import struct
 import subprocess
 import time
+import xml.etree.ElementTree as ET
 
 import android_servers as servers
 import android_smoke as ui
@@ -77,6 +78,33 @@ def servers_in(data):
 def status(line):
     """What the helper writes in the game folder. It runs inside Winlator, beside the real game."""
     shell("cd '%s/LocalExile' && echo '%s' > game.status.new && mv game.status.new game.status" % (GAME, line))
+
+
+def tap_below(text, tries=30):
+    """Touches a button of the app on the second screen. It has a picture and coordinates of its own there."""
+    for _ in range(tries):
+        try:
+            ui.adb('shell', 'uiautomator', 'dump', '--windows', '/sdcard/e4.xml')
+            screens = ET.fromstring(ui.adb('exec-out', 'cat', '/sdcard/e4.xml'))
+        except (subprocess.CalledProcessError, ET.ParseError):
+            continue
+        for screen in screens.iter('display'):
+            for node in screen.iter('node') if screen.get('id') != '0' else ():
+                if node.get('text', '').casefold() == text.casefold():
+                    left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                    shell('input -d %s tap %d %d' % (screen.get('id'), (left + right) // 2, (top + bottom) // 2))
+                    time.sleep(1)
+                    return screen.get('id')
+        time.sleep(.4)
+    (ui.out / 'screens.xml').write_bytes(ET.tostring(screens))
+    raise RuntimeError('The second screen does not show ' + text)
+
+
+def reaches_game(key):
+    """A key without a named screen goes where the sticks and buttons go."""
+    shell('input keyevent %d' % key)
+    servers.until('key %d in the game' % key, lambda: 'key %d\n' % key in shell('logcat -d -s StandIn:I').replace('\r', '') + '\n', 10)
+    assert 'ANR in' not in shell('logcat -d -b system -s ActivityManager:E'), 'an app does not respond'
 
 
 def in_own(name):
@@ -165,7 +193,7 @@ def play():
     result('Ready to play')
     files = shell("cd '%s' && find . -type f | sort" % GAME).splitlines()
     print(files)
-    kept = ['./LocalExile/data/' + name for name in ('client-constants.json', 'contents.txt', 'extract-stamps.json', 'game-files.zip')]
+    kept = ['./LocalExile/extracted/' + name for name in ('client-constants.json', 'contents.txt', 'extract-stamps.json', 'game-files.zip')]
     assert files[:8] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', *kept, './LocalExile/login-list.original'], files
     assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[8]) and files[9:] == ['./PathOfExile.exe'], files
     changed = in_folder()
@@ -214,12 +242,16 @@ def play():
     ui.save('hint')
     ui.click('Cancel')
     shown('The servers run on this device')
-    # Winlator has frozen the game, because this app lies over it. So the wish to close has to wait there for it.
-    began = time.monotonic()
+    # Winlator has frozen the game, because this app lies over it. It has to come to the front, or it could not close.
+    status('run 640 1280000 2048')
     ui.click('Save and stop')
+    servers.until('the wish to close the game', lambda: in_own('game.close'), 20)
+    assert 'container 1' in shell('logcat -d -s StandIn:I'), 'the game stays covered'
+    assert len(servers.guests()) >= 4, 'the servers did not wait for the game'
+    ui.adb('logcat', '-c')
+    status('end 650 1300000 2048 00000000')
     result('Progress saved. Servers stopped')
-    assert time.monotonic() - began < 20, 'waited for a frozen game'
-    assert in_own('game.close'), 'the game was not asked to close'
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     newest = servers.inside('ls files/logs | tail -1').strip()
     assert 'unsaved progress saved' in servers.inside('cat files/logs/' + newest + '/gateway-1.log')
     assert saves() == 2, saves()
@@ -309,8 +341,11 @@ def play():
     ui.save('too-hot')
     status('end 90 60000 2048 00000000')
     result('The device got too hot, battery 48 °C. Let it cool down. Progress saved. Servers stopped')
-    shell('dumpsys battery reset')
+    # As hot as that it does not start again.
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    press_play()
+    result('The device is too hot to play, battery 48 °C. Let it cool down first.')
+    shell('dumpsys battery reset')
 
     # The game crashes at once. The player has to see that as a failure.
     press_play()
@@ -343,6 +378,19 @@ def play():
     ours = [part for part in windows.split('  Window #') if 'exile4android.Home' in part.split('\n')[0]]
     print(re.findall(r'mDisplayId=\d+|NOT_FOCUSABLE', ours[0]) if ours else windows[:3000])
     assert ours and 'mDisplayId=0' not in ours[0] and 'NOT_FOCUSABLE' in ours[0], 'the panel is not on the other screen, or it takes the buttons away from the game'
+    # The sticks and buttons belong to the game: after the move, after a touch down there, and after a dialog there.
+    reaches_game(51)
+    tap_below('Diagnostics')
+    reaches_game(52)
+    screen = tap_below('Note about the last one')
+    ui.save('two-screens-note')
+    shell('input -d %s keyevent KEYCODE_BACK' % screen)
+    if 'mInputShown=true' in shell('dumpsys input_method'):
+        shell('input -d %s keyevent KEYCODE_BACK' % screen)
+    time.sleep(2)
+    reaches_game(53)
+    tap_below('Play')
+    reaches_game(54)
     status('end 640 1200000 2048 00000000')
     result('The game closed after 11 min. Progress saved. Servers stopped')
     shell('settings delete global overlay_display_devices')
@@ -362,6 +410,15 @@ def play():
     ui.save('preparing')
     ui.click('Cancel')
     result('Cancelled')
+
+    # The same work is the longest of all, and nobody may be near it. So the heat ends it too.
+    ui.reach('Prepare')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    servers.until('the slow setup', lambda: any('sleep 7777' in row for row in servers.guests()))
+    shell('dumpsys battery unplug; dumpsys battery set temp 480')
+    result('The device got too hot, battery 48 °C. Let it cool down, then prepare the folder again.')
+    shell('dumpsys battery reset')
     shell("rm '%s/slow'" % GAME)
 
     # Ready again. Undo gives the folder back, and it can be prepared anew.
@@ -382,6 +439,7 @@ def play():
     ui.save('undo')
     ui.click('Undo')
     result('Changes taken out of the game folder')
+    assert sorted(shell("ls '%s/LocalExile'" % GAME).split()) == ['saves', 'sessions.csv'], shell("ls '%s/LocalExile'" % GAME)
     assert in_folder() == original, 'not the original archive'
     left = shell("cd '%s' && find . -type f -not -path './LocalExile/*' | sort" % GAME).split()
     assert left == ['./Content.ggpk', './PathOfExile.exe'], left
