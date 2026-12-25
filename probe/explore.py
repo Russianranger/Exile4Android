@@ -36,13 +36,10 @@ shell('settings put secure immersive_mode_confirmations confirmed; svc bluetooth
 ui.adb('install', '-g', 'winlator.apk'); shell('appops set %s MANAGE_EXTERNAL_STORAGE allow' % w.WINLATOR)
 w.first_run()
 try:
-    tap('Edit'); time.sleep(2); tap('Storage'); look('storage')
-    tap('Add drive', part=True); look('add-drive')
-    shell('input swipe 1200 800 1200 300 300'); look('storage-2')
-    shell('input keyevent KEYCODE_BACK'); look('back-1')
-    tap('Run'); time.sleep(20)
-    shell('input keyevent KEYCODE_BACK'); time.sleep(2)
-    for name in 'Rendering', 'Screen', 'Input', 'Task Manager':
-        tap(name); look('menu-' + name.replace(' ', '-')); shell('input swipe 500 900 500 300 300'); look('menu-' + name.replace(' ', '-') + '-2')
+    w.press('Edit'); w.press('Compatibility'); w.press('DXVK Version'); w.press('Search')
+    shell('input text 2.4.1-arm64ec'); look('typed')
+    w.press(w.LAYER)
+    for i in range(8): time.sleep(2); look('after-%d' % i)
+    for i in range(4): shell('input keyevent KEYCODE_BACK'); look('back-%d' % i)
 finally:
     print(shell('dumpsys activity activities | grep -i resumed'))

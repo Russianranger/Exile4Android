@@ -6,7 +6,6 @@ import re
 import struct
 import subprocess
 import time
-import xml.etree.ElementTree as ET
 
 import android_servers as servers
 import android_smoke as ui
@@ -80,25 +79,21 @@ def status(line):
     shell("cd '%s/LocalExile' && echo '%s' > game.status.new && mv game.status.new game.status" % (GAME, line))
 
 
-def tap_below(text, tries=30):
-    """Touches a button of the app on the second screen. It has a picture and coordinates of its own there."""
-    seen = {}
-    for _ in range(tries):
-        try:
-            said = ui.adb('shell', 'uiautomator', 'dump', '--windows', '/sdcard/e4.xml')
-            screens = ET.fromstring(ui.adb('exec-out', 'cat', '/sdcard/e4.xml'))
-        except (subprocess.CalledProcessError, ET.ParseError):
-            continue
-        seen = {screen.get('id'): [node.get('text') for node in screen.iter('node') if node.get('text')] for screen in screens.iter('display')}
-        for screen in screens.iter('display'):
-            for node in screen.iter('node') if screen.get('id') != '0' else ():
-                if node.get('text', '').casefold() == text.casefold():
-                    left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
-                    shell('input -d %s tap %d %d' % (screen.get('id'), (left + right) // 2, (top + bottom) // 2))
-                    time.sleep(1)
-                    return screen.get('id')
-        time.sleep(.4)
-    raise RuntimeError('The second screen does not show %s, but %s, and Android says %s' % (text, seen, said))
+# The app on a second screen of 930 x 810 with 315 dpi. Android's test tools do not see its texts, so these are places.
+SECOND = {'Play': (150, 152), 'Setup': (150, 239), 'Backups': (150, 326), 'Diagnostics': (150, 413), 'Save and stop': (645, 393)}
+
+
+def windows_of_app():
+    """The app's windows on each screen. A dialog is a window of its own."""
+    found = [part for part in shell('dumpsys window windows').split('  Window #') if 'exile4android.Home' in part.split('\n')[0]]
+    return [(int(re.search(r'mDisplayId=(\d+)', part)[1]), 'NOT_FOCUSABLE' in part) for part in found]
+
+
+def tap_below(name):
+    """Touches a button of the app on the second screen, or a place there."""
+    x, y = SECOND.get(name, name)
+    shell('input -d %d tap %d %d' % (windows_of_app()[0][0], x, y))
+    time.sleep(1)
 
 
 def reaches_game(key):
@@ -241,6 +236,8 @@ def play():
     ui.reach('Game settings   ·   DirectX 11, with the next start')
     shell("rm '%s/LocalExile/dx11.again'" % GAME)   # What the script does inside Winlator.
     ui.click('Play')   # The tab, which goes back to the top.
+    # Winlator closes at once, and nothing says that the game runs.
+    shell("rm '%s/LocalExile/game.status'" % GAME)
     ui.click('Open the game')
     assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in handed_over()
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
@@ -380,25 +377,33 @@ def play():
     ui.click('Lower screen')
     time.sleep(3)
     ui.save('two-screens')
-    windows = shell('dumpsys window windows')
-    ours = [part for part in windows.split('  Window #') if 'exile4android.Home' in part.split('\n')[0]]
-    print(re.findall(r'mDisplayId=\d+|NOT_FOCUSABLE', ours[0]) if ours else windows[:3000])
-    assert ours and 'mDisplayId=0' not in ours[0] and 'NOT_FOCUSABLE' in ours[0], 'the panel is not on the other screen, or it takes the buttons away from the game'
+    panel, = windows_of_app()
+    assert panel[0] != 0 and panel[1], 'the panel is not on the other screen, or it takes the buttons away from the game'
     # The sticks and buttons belong to the game: after the move, after a touch down there, and after a dialog there.
     reaches_game(51)
     tap_below('Diagnostics')
     reaches_game(52)
-    screen = tap_below('Note about the last one')
+    # The note about a session is a dialog. Its button is somewhere below the first card.
+    shell('input -d %d swipe 600 700 600 250 300' % panel[0])
+    for y in range(240, 780, 45):
+        tap_below((430, y))
+        if len(windows_of_app()) > 1:
+            break
     ui.save('two-screens-note')
-    shell('input -d %s keyevent KEYCODE_BACK' % screen)
-    if 'mInputShown=true' in shell('dumpsys input_method'):
-        shell('input -d %s keyevent KEYCODE_BACK' % screen)
-    time.sleep(2)
+    assert len(windows_of_app()) == 2, 'no dialog'
+    for _ in range(3):   # The first one may only close the keyboard.
+        shell('input -d %d keyevent KEYCODE_BACK' % panel[0])
+        time.sleep(1)
+        if len(windows_of_app()) == 1:
+            break
     reaches_game(53)
     tap_below('Play')
     reaches_game(54)
+    ui.save('two-screens-play')
+    tap_below('Save and stop')
+    servers.until('the wish to close the game', lambda: in_own('game.close'), 20)
     status('end 640 1200000 2048 00000000')
-    result('The game closed after 11 min. Progress saved. Servers stopped')
+    result('Progress saved. Servers stopped')
     shell('settings delete global overlay_display_devices')
     time.sleep(4)
     ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
