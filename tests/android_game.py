@@ -405,6 +405,7 @@ def play():
     servers.until('the wish to close the game', lambda: in_own('game.close'), 20)
     status('end 640 1200000 2048 00000000')
     result('Progress saved. Servers stopped')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')   # The real Winlator closes with its last program.
     shell('settings delete global overlay_display_devices')
     time.sleep(4)
     ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
