@@ -8,7 +8,7 @@ public final class WineProgressTest {
         try{
             p.finish(rc);
             throw new AssertionError("false pass");
-        }catch(WineProgress.Stop e){check(e.getMessage().contains(reason));}
+        }catch(Stop e){check(e.getMessage().contains(reason));}
     }
     public static void main(String[] args)throws Exception{
         WineProgress p=new WineProgress(0);

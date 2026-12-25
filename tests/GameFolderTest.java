@@ -1,0 +1,205 @@
+package io.github.russianranger.exile4android;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.*;
+
+/** What the app accepts as a game folder, and the copies of the characters that it keeps there. */
+public final class GameFolderTest {
+    private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);}
+    private interface Job { void run()throws Exception; }
+    private static void refused(String reason,Job job)throws Exception {
+        try{job.run();throw new AssertionError("accepted: "+reason);}
+        catch(Stop e){check(e.getMessage().contains(reason),e.getMessage());}
+    }
+    private static File file(File folder,String name,long size)throws IOException {
+        File file=new File(folder,name);
+        ProfileStore.mkdir(file.getParentFile());
+        try(RandomAccessFile out=new RandomAccessFile(file,"rw")){out.setLength(size);}
+        return file;
+    }
+    private static void text(File folder,String name,String text)throws IOException {
+        ProfileStore.mkdir(folder);
+        Files.write(new File(folder,name).toPath(),text.getBytes(StandardCharsets.UTF_8));
+    }
+    private static String text(File folder,String name)throws IOException {return new String(Files.readAllBytes(new File(folder,name).toPath()),StandardCharsets.UTF_8);}
+
+    private static void folders(File home)throws Exception {
+        long program=79394136;
+        File alone=new File(home,"alone"),steam=new File(home,"steam");
+        refused("not there",()->ClientFolder.look(alone));
+        file(alone,"PathOfExile.exe",program);
+        refused("No game files here",()->ClientFolder.look(alone));
+        file(alone,"Content.ggpk",5L<<30);   // sparse
+        ClientFolder.look(alone);
+        refused("Choose the folder \"alone\" itself",()->ClientFolder.look(home));
+        check(ClientFolder.program(alone)==program&&ClientFolder.missing(alone)==2*program,"sizes");
+        check(!ClientFolder.changed(alone),"an untouched folder");
+        file(alone,"Game.exe",program);
+        check(ClientFolder.missing(alone)==program,"one copy is there");
+        check(ClientFolder.changed(alone),"a setup that was cut off");
+        check(ClientFolder.original(alone)==program&&ClientFolder.original(home)==0,"the copies must not count as the original");
+
+        file(steam,"Bundles2/_.index.bin",9);
+        file(steam,"PathOfExileSteam.exe",program);
+        ClientFolder.look(steam);
+        file(steam,"Content.ggpk",4096);
+        refused("small Content.ggpk",()->ClientFolder.look(steam));
+        Files.delete(new File(steam,"Content.ggpk").toPath());
+        Files.move(new File(steam,"PathOfExileSteam.exe").toPath(),new File(steam,"PathOfExileEGS.exe").toPath());
+        refused("Epic",()->ClientFolder.look(steam));
+
+        // What setup has added goes again. The list of servers comes back, and the player's own files stay.
+        File loose=new File(home,"loose");
+        file(loose,"Bundles2/_.index.bin",9);file(loose,"PathOfExileSteam.exe",program);
+        byte[] list="Texas;Texas (US);dal.login.example.com:20481;dal.example.com;false\r\n".getBytes(StandardCharsets.UTF_16LE);
+        Files.write(new File(loose,"gateway_list.txt").toPath(),list);
+        LoginList.point(loose);
+        check(ClientFolder.changed(loose)&&!Arrays.equals(Files.readAllBytes(new File(loose,"gateway_list.txt").toPath()),list),"nothing changed");
+        file(loose,"Game.exe",program);file(loose,"Game.patched.exe",program);text(ClientFolder.own(loose),"saves.txt","characters");
+        for(int i=0;i<2;i++){
+            check(ClientFolder.undo(loose)&&!ClientFolder.changed(loose),"undo "+i);
+            check(Arrays.equals(Files.readAllBytes(new File(loose,"gateway_list.txt").toPath()),list),"list");
+            check(new TreeSet<>(Arrays.asList(loose.list())).equals(new TreeSet<>(Arrays.asList("Bundles2","LocalExile","PathOfExileSteam.exe","gateway_list.txt")))
+                &&ClientFolder.own(loose).list().length==1,"files after undo "+Arrays.toString(loose.list()));
+        }
+        // Prepared somewhere else: the copies go, and the player hears that the list stays.
+        LoginList.point(loose);Files.delete(LoginList.kept(loose).toPath());file(loose,"Game.exe",program);
+        check(!ClientFolder.undo(loose)&&!new File(loose,"Game.exe").exists()&&!ClientFolder.changed(loose),"undo without the original list");
+        // Where the game has no program of its own, Game.exe is the only one.
+        Files.delete(new File(loose,"PathOfExileSteam.exe").toPath());file(loose,"Game.exe",program);
+        check(!ClientFolder.changed(loose),"the player's own program");
+        ClientFolder.undo(loose);
+        check(new File(loose,"Game.exe").exists(),"the player's own program is gone");
+
+        // LocalExile may take an old Game.exe although the game beside it has moved on.
+        ClientFolder.unchanged(alone,"PathOfExile.exe");
+        refused("updated itself",()->ClientFolder.unchanged(alone,"Game.exe"));
+        file(alone,"PathOfExile.exe",900000);   // only the small launcher
+        ClientFolder.unchanged(alone,"Game.exe");
+    }
+
+    private static void copies(File home)throws Exception {
+        File client=new File(home,"client"),data=new File(home,"profile/data");
+        ProfileStore.mkdir(client);
+        SaveCopies copies=new SaveCopies(client);
+        check(copies.list().length==0&&!SaveCopies.exist(data),"empty");
+        try{copies.create(data,"x");throw new AssertionError("copied nothing");}catch(IOException expected){}
+        text(data,"auth.db","accounts 1");text(data,"characters.db","characters 1");text(data,"characters.db-wal","not merged 1");
+        text(data,"auth.db-wal","");text(data,"characters.db-shm","index");text(data,"login-keys.json","private");
+        copies.create(data,"exile");
+        text(data,"characters.db","characters 2");Files.delete(new File(data,"characters.db-wal").toPath());
+        copies.create(data,"exile");
+        check(copies.list().length==2&&SaveCopies.date(copies.list()[0]).after(SaveCopies.date(copies.list()[1])),"order");
+
+        // Back to the first. What it replaces is copied, and nothing of the newer state stays.
+        text(data,"auth.db-wal","newer");
+        check(copies.restore(copies.list()[1],data,"exile").equals("exile"),"account");
+        check(text(data,"characters.db").equals("characters 1")&&text(data,"characters.db-wal").equals("not merged 1"),"content");
+        check(!new File(data,"auth.db-wal").exists()&&!new File(data,"characters.db-shm").exists()&&text(data,"login-keys.json").equals("private"),"leftovers");
+        check(copies.list().length==3,"the replaced state has no copy");
+        check(copies.restore(copies.list()[0],data,"exile").equals("exile")&&text(data,"characters.db").equals("characters 2")&&text(data,"auth.db-wal").equals("newer"),"forward again");
+
+        // Going back to a copy was cut off, and only one of the two is there. The next try must not stumble over that.
+        File[] all=copies.list();
+        for(String lost:new String[]{"auth.db","characters.db"}){
+            Files.delete(new File(data,lost).toPath());
+            check(!SaveCopies.exist(data),"half a profile");
+            copies.restore(all[1],data,"");
+            check(SaveCopies.exist(data)&&text(data,"characters.db").equals("characters 2")&&Arrays.equals(copies.list(),all),"half a profile stays");
+        }
+
+        // The oldest of the five can be chosen too, although a new copy pushes it out.
+        for(int i=0;i<4;i++){text(data,"characters.db","characters 2, day "+i);copies.create(data,"exile");}
+        check(copies.list().length==5,"kept "+copies.list().length);
+        // Nothing has changed since the newest one. Another copy of the same would only push out an older state.
+        File newest=copies.list()[0];
+        copies.create(data,"exile");
+        check(copies.list()[0].equals(newest)&&newest.getParentFile().list().length==5,"a copy of the same");
+        // Unless that one cannot be read any more. Then this state would have no copy at all.
+        String now=text(data,"characters.db");
+        Files.write(newest.toPath(),flip(Files.readAllBytes(newest.toPath())));
+        copies.restore(copies.list()[1],data,"exile");
+        check(!text(data,"characters.db").equals(now)&&!copies.list()[0].equals(newest),"a damaged copy stands for the current state");
+        copies.restore(copies.list()[0],data,"exile");
+        check(text(data,"characters.db").equals(now),"the state before is lost");
+        text(data,"characters.db","characters 3");
+        copies.restore(copies.list()[4],data,"exile");
+        check(!text(data,"characters.db").equals("characters 3")&&copies.list().length==5,"oldest");
+
+        File damaged=copies.list()[0];
+        byte[] bytes=Files.readAllBytes(damaged.toPath());
+        String before=text(data,"characters.db");
+        for(byte[] bad:new byte[][]{Arrays.copyOf(bytes,bytes.length/2),flip(bytes),half()}){
+            Files.write(damaged.toPath(),bad);
+            try{copies.restore(damaged,data,"exile");throw new AssertionError("damaged copy used");}catch(IOException expected){}
+            check(text(data,"characters.db").equals(before)&&!new File(data,"restore").exists(),"a damaged copy changed the profile");
+        }
+        check(client.list().length==1&&ClientFolder.own(client).list().length==1,"files outside its own folder");
+    }
+    /** A sound ZIP file, but without the characters. */
+    private static byte[] half()throws IOException {
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        try(ZipOutputStream zip=new ZipOutputStream(out)){
+            for(String name:new String[]{"auth.db","account.txt"}){zip.putNextEntry(new ZipEntry(name));zip.write(65);zip.closeEntry();}
+        }
+        return out.toByteArray();
+    }
+    private static byte[] flip(byte[] bytes){
+        byte[] bad=bytes.clone();
+        int at=new String(bad,StandardCharsets.ISO_8859_1).indexOf("auth.db")+12;
+        bad[at]^=1;return bad;
+    }
+
+    private static void settings(File home)throws Exception {
+        File client=new File(home,"game");
+        ProfileStore.mkdir(client);
+        Winlator.Assets assets=name->new FileInputStream("app/src/main/assets/"+name);
+        File own=ClientFolder.own(client);
+        for(String kind:new String[]{Winlator.DIRECTX,Winlator.VULKAN}){
+            // Every start goes through the script, because only it can see whether this container has the settings.
+            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,1).getName());
+            check(start.contains("start.cmd")&&!start.contains("execArgs"),start);
+            check(text(own,"settings.ini").startsWith("\uFEFF[DISPLAY]\r\n")&&text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
+            check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
+            check(!Winlator.applied(client,kind),"counts as applied before the start");
+            text(own,"settings.applied",text(own,"settings.id"));   // what the script does inside Winlator
+            check(Winlator.applied(client,kind)&&text(own,"settings.id").matches("[a-z0-9]+\r\n"),"mark");   // Part of a file name.
+            check(Winlator.chosen(client).equals(kind),"a new installation does not know the choice");
+            text(own,Winlator.again(client,kind).getName(),"");
+            check(!Winlator.applied(client,kind),"apply again");
+            Files.delete(Winlator.again(client,kind).toPath());
+            File other=Winlator.again(client,kind.equals(Winlator.VULKAN)?Winlator.DIRECTX:Winlator.VULKAN);
+            text(own,other.getName(),"");
+            check(Winlator.applied(client,kind),"apply the other one again");
+            Files.delete(other.toPath());
+        }
+        check(!Winlator.applied(client,Winlator.DIRECTX),"another renderer counts as applied");
+        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1).getName());
+        check(Winlator.chosen(client).equals(Winlator.KEEP)&&Winlator.chosen(new File(home,"none"))==null,"choice");
+        text(own,"settings.id","something else");
+        check(Winlator.chosen(client)==null,"unknown settings");
+        check(keep.contains("Game.patched.exe")&&keep.contains("\nexecArgs=")&&keep.contains("\nenvVars=DXVK_LOG_PATH=LocalExile\n"),"settings of the player replaced");
+    }
+
+    private static void logs(File home)throws Exception {
+        File client=new File(home,"game"),storage=new File(home,"storage"),winlator=new File(storage,"Winlator/logs");
+        check(ClientFolder.logs(client,storage).isEmpty(),"logs of nothing");
+        text(new File(client,"logs"),"Client.txt","own");
+        text(ClientFolder.own(client),"Game.patched_d3d11.log","graphics layer");text(ClientFolder.own(client),"settings.ini","no log");
+        String[] names={"start_2026-12-25_10-00-00.txt","start_2026-12-25_11-00-00.txt","game.patched_2026-12-25_09-00-00.txt","othergame_2026-12-25_12-00-00.txt","start_menu.txt"};
+        for(int i=0;i<names.length;i++){text(winlator,names[i],"x");check(new File(winlator,names[i]).setLastModified(1800000000000L+i*1000L*(i==2?-1:1)),"date");}
+        List<String> found=new ArrayList<>();
+        for(File log:ClientFolder.logs(client,storage))found.add(log.getName());
+        check(found.equals(Arrays.asList("Client.txt","Game.patched_d3d11.log",names[1])),"found "+found);
+    }
+    public static void main(String[] args)throws Exception {
+        File home=Files.createTempDirectory("e4-folder").toFile();
+        try{
+            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));logs(new File(home,"d"));
+            System.out.println("Game folder, copies of the characters, first settings and logs passed");
+        }finally{ProfileStore.remove(home);}
+    }
+}

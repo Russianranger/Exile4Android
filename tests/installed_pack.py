@@ -12,6 +12,9 @@ import zipfile
 
 catalog = Path('app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java').read_text()
 kind = sys.argv[1]
+game = kind=='game'  # the server runtime again, with the player's whole path through setup and play
+if game:
+    kind = 'server'
 assert kind in ('server','windows')
 release, expected, size, expanded = re.search(
     rf'new RuntimePack\("{kind}","([-\w]+)",\s*"([a-f0-9]{{64}})",(\d+)L,(\d+)L\)',catalog).groups()
@@ -79,6 +82,27 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     java=['java','-Dstdout.encoding=UTF-8','-cp',str(classes)]
     package='io.github.russianranger.exile4android.'
     subprocess.run(java+[package+'GuestTest'],env=dict(os.environ,E4A_PROOT=proot),check=True)
+
+    if game:
+        mask,=set(re.findall('[0-9A-F]{128}',''.join(f.read_text() for f in (root/'opt/exile/sql/updates/client').glob('*client_constants.sql'))))
+        for layout in ('standalone','steam'):
+            made=subprocess.run([sys.executable,'-I','tests/make_client.py',str(work/layout),layout,'--mask',mask,'--files','60000'],
+                                check=True,stdout=subprocess.PIPE,text=True).stdout.split()
+        subprocess.run(['bash','tests/build-test-server.sh',str(root),made[1],made[3]],check=True)
+        for layout,mode in (('standalone','fast'),('steam','compatibility')):
+            print(f'--- {layout}, {mode}',flush=True)
+            command=java+[package+'GameRehearsal',proot,str(root),str(work/'run'),str(work/layout),mode]
+            try:
+                ended=subprocess.run(command,timeout=600).returncode
+            except subprocess.TimeoutExpired:
+                ended='timeout'
+                subprocess.run(['ps','-eo','pid,ppid,stat,wchan:20,etimes,args'])
+            if ended!=0:
+                for log in sorted((work/'run').glob('logs/*/*.log'))[-12:]+sorted((work/'run/session').glob('*.log'))+sorted((work/'run/profile/logs').glob('*.log')):
+                    print('==',log.name,'\n'+log.read_text(errors='replace')[-2500:])
+                raise SystemExit(f'The player\'s path failed: {ended}')
+        print('LocalExile\'s real setup worked in the game folder itself, and the servers played, saved and came back')
+        sys.exit(0)
 
     def rehearse(mode,result,cancel=0):
         start=time.monotonic()

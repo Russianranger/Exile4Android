@@ -1,0 +1,87 @@
+package io.github.russianranger.exile4android;
+
+import java.io.File;
+import java.util.*;
+
+/** Reads the app's shortcuts the way Winlator does. With arguments it prints the resulting command, for a run under Wine. */
+public final class WinlatorTest {
+    // The next five methods follow Winlator at 81e5321, MIT License, Copyright (c) 2023 BrunoSX: Shortcut, StringUtils,
+    // FileUtils, ProcessHelper.splitCommand and XServerDisplayActivity.getWineStartCommand.
+    private static String unescape(String path){
+        return path.replaceAll("\\\\([^\\\\]+)","$1").replaceAll("\\\\([^\\\\]+)","$1").replaceAll("\\\\\\\\","\\\\").trim();
+    }
+    private static int cut(String path){return Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'));}
+    private static String[] split(String command){
+        List<String> result=new ArrayList<>();
+        boolean quoted=false;
+        String value="";
+        for(int i=0;i<command.length();i++){
+            char ch=command.charAt(i),next=i<command.length()-1?command.charAt(i+1):'\0';
+            if(quoted){
+                value+=ch;
+                if(ch=='"'){quoted=false;result.add(value);value="";}
+            }else if(ch=='"'){quoted=true;value+=ch;}
+            else if(ch=='\\'&&next==' '){value+=' ';i++;}
+            else if(ch==' '){if(!value.isEmpty()){result.add(value);value="";}}
+            else{
+                value+=ch;
+                if(i==command.length()-1)result.add(value);
+            }
+        }
+        return result.toArray(new String[0]);
+    }
+    private static int container(String shortcut){
+        for(String line:shortcut.split("\n"))if(line.startsWith("container_id:"))return Integer.parseInt(line.split(":")[1].trim());
+        return 0;
+    }
+    static String[] command(String shortcut){
+        String exec="",section="";
+        Map<String,String> extra=new HashMap<>();
+        for(String line:shortcut.split("\n")){
+            line=line.trim();
+            if(line.isEmpty()||line.startsWith("#"))continue;
+            if(line.startsWith("[")){section=line.substring(1,line.indexOf("]"));continue;}
+            int index=line.indexOf("=");
+            if(index==-1)continue;
+            String key=line.substring(0,index),value=line.substring(index+1);
+            if(section.equals("Desktop Entry")&&key.equals("Exec"))exec=value;
+            if(section.equals("Extra Data"))extra.put(key,value);
+        }
+        String path=unescape(exec.substring(exec.lastIndexOf("wine ")+4)),arguments=extra.getOrDefault("execArgs","");
+        arguments=arguments.isEmpty()?"":" "+arguments;
+        String directory=path.substring(0,cut(path)),file=path.substring(cut(path)+1);
+        int dot=file.lastIndexOf("."),space=dot!=-1?file.indexOf(" ",dot):-1;
+        if(space!=-1){arguments=file.substring(space+1)+arguments;file=file.substring(0,space);}
+        String start="winhandler.exe /dir "+directory.replace("\\","\\\\").replace(" ","\\ ")+" \""+file+"\""+arguments;
+        return split("wine explorer /desktop=shell,1280x720 "+start);
+    }
+
+    private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);}
+    private static void refused(String folder)throws Exception {
+        try{Winlator.path(new File(folder),new File("/storage/emulated/0/Download"),'E');throw new AssertionError(folder+" accepted");}
+        catch(Stop expected){check(expected.getMessage().startsWith("Rename"),expected.getMessage());}
+    }
+    public static void main(String[] args)throws Exception {
+        File downloads=new File("/storage/emulated/0/Download");
+        if(args.length>0){
+            String path=Winlator.path(new File(args[0]),new File(args[1]),args[2].charAt(0));
+            for(String part:command(Winlator.shortcut(path+args[3],args[4],args.length>5?args[5]:"",1)))System.out.println(part);
+            return;
+        }
+        String[][] places={{"/storage/emulated/0/Download/PoE","D:\\PoE"},{"/storage/emulated/0/Download/Games/Path of Exile","D:\\Games\\Path of Exile"},
+            {"/storage/1234-ABCD/Games/Path of Exile (3.29.3c)","E:\\Path of Exile (3.29.3c)"},{"/storage/emulated/0/Downloads/PoE & more, v1.2","E:\\PoE & more, v1.2"}};
+        for(String[] place:places){
+            String path=Winlator.path(new File(place[0]),downloads,'E');
+            check(path.equals(place[1]),path);
+            String shortcut=Winlator.shortcut(path,Winlator.GAME,Winlator.ARGUMENTS,3);
+            check(container(shortcut)==3,"container");
+            check(Arrays.equals(command(shortcut),new String[]{"wine","explorer","/desktop=shell,1280x720","winhandler.exe","/dir",path.replace("\\","\\\\"),
+                "\"Game.patched.exe\"","--patching-server","127.0.0.1:12995"}),Arrays.toString(command(shortcut)));
+            String[] first=command(Winlator.shortcut(path+"\\"+ClientFolder.OWN,Winlator.FIRST,"",3));
+            check(first[5].equals((path+"\\LocalExile").replace("\\","\\\\"))&&first[6].equals("\"start.cmd\"")&&first.length==7,Arrays.toString(first));
+        }
+        refused("/storage/emulated/0/Download/Pfad des Exils ü");
+        refused("/storage/emulated/0/Download/wine games/PoE");
+        System.out.println("Winlator shortcuts passed: spaces, brackets, memory cards, arguments and refused names");
+    }
+}

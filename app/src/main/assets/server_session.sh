@@ -2,7 +2,13 @@
 # Runs in the server guest. Starts the login, patch and game servers, reports when each one is really up, and stops
 # the game server the one way that saves: SIGINT to its own process, then its own line that says it saved.
 #
-# The app reads only the fixed "E4A:" lines printed here. Each server writes to its own file in /session.
+#   test    two starts and stops with a disposable profile
+#   check   names the version of the game in Client, which is the player's own folder
+#   setup   prepares that folder and the permanent profile, then starts and stops the servers once
+#   serve   the servers of a game, until the app says stop
+#
+# The app reads the fixed "E4A:" lines printed here, and LocalExile's own JSON lines during check and setup. Each server
+# writes to its own file in /session.
 # "stop" on standard input, or its end, stops the servers early in the same safe order.
 set -u
 export LC_ALL=C.UTF-8
@@ -29,11 +35,15 @@ start_limit=${E4A_START_LIMIT:-600} save_limit=${E4A_SAVE_LIMIT:-60} settle=${E4
 declare -A pid=()
 round=1
 ready=
+serving=
 
 say() { printf 'E4A:%s\n' "$1"; }
 
 # The time in $ms. No process is started: that is slow in the guest.
 now() { ms=$((${EPOCHREALTIME/[^0-9]/} / 1000)); }
+
+# Milliseconds since $1, in $took. Android may correct its clock meanwhile, and the app takes only sane numbers.
+since() { now; took=$((ms - $1)); [ $took -ge 0 ] && [ $took -le 9999999 ] || took=0; }
 
 alive() { [ -n "${pid[$1]-}" ] && kill -0 "${pid[$1]}" 2>/dev/null; }
 
@@ -45,9 +55,12 @@ fail() {
     exit 1
 }
 
+# Before the player's session is up this gives up on it. Afterwards it is how a session ends.
 cancel() {
     trap '' INT TERM HUP
+    [ -z "$serving" ] || cost LOAD
     stop_all
+    if [ -n "$serving" ]; then [ "$ready" = 1 ]; exit; fi
     say CANCELLED
     exit 3
 }
@@ -84,12 +97,12 @@ connects() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 # Waits until each named part is up. Any server that has ended meanwhile is the failure to report.
 await() {
-    local name waiting=("$@") still
+    local name waiting=("$@") still looks=0
     while [ ${#waiting[@]} -gt 0 ]; do
         still=()
         for name in "${waiting[@]}"; do
             if is_ready "$name"; then
-                now; say "UP:${name^^}:$((ms - began))"
+                since $began; say "UP:${name^^}:$took"
             else
                 still+=("$name")
             fi
@@ -100,9 +113,10 @@ await() {
             wait "${pid[$name]}"
             fail "${name^^}" EXIT $?
         done
-        now
-        [ $((ms - began)) -lt $((start_limit * 1000)) ] || fail "${waiting[0]^^}" TIMEOUT
-        [ ${#waiting[@]} -eq 0 ] || pause 0.5
+        [ ${#waiting[@]} -gt 0 ] || break
+        looks=$((looks + 1))
+        [ $looks -lt $((start_limit * 2)) ] || fail "${waiting[0]^^}" TIMEOUT
+        pause 0.5
     done
 }
 
@@ -119,10 +133,14 @@ start_all() {
     # one of them now and then stopped with "database schema has changed".
     await auth
     launch gateway ./app/GameServer.Gateway
+    # The patch server tells the game this archive's checksum. With another one the game would try to patch itself.
+    if [ -e Client/Game.patched.exe ]; then
+        tool ./app/GameServer.Patch root-hash Client --repair --save >"$session/root-hash.log" 2>&1 || say CHECKSUM
+    fi
     await patch gateway link
     connects 18080 || fail PATCH WEB
     ready=1
-    now; say "READY:$round:$((ms - began))"
+    since $began; say "READY:$round:$took"
 }
 
 # Adds the clock ticks (10 ms) that process $1 has used to $ticks.
@@ -133,31 +151,43 @@ used() {
     ticks=$((ticks + ${12} + ${13}))
 }
 
-# What the servers cost with nobody connected: tenths of a millisecond of CPU per second, and resident megabytes.
-measure() {
-    local name server=0 tracer=0 began kb=0 key value rest tracer_pid=0 comm=
-    read -r comm <"/proc/$PPID/comm" 2>/dev/null
-    case $comm in *proot*) tracer_pid=$PPID ;; esac
-    pause "$settle"
+# Remembers what the servers and PRoot have used so far.
+tally() {
+    local name comm=
     ticks=0; for name in auth patch gateway; do used "${pid[$name]}"; done; server=$ticks
-    ticks=0; used "$tracer_pid"; tracer=$ticks
-    now; began=$ms
-    pause "$sample"
-    ticks=0; for name in auth patch gateway; do used "${pid[$name]}"; done; server=$((ticks - server))
-    ticks=0; used "$tracer_pid"; tracer=$((ticks - tracer))
-    now
+    ticks=0
+    read -r comm <"/proc/$PPID/comm" 2>/dev/null
+    case $comm in *proot*) used "$PPID" ;; esac
+    tracer=$ticks
+    now; measured=$ms
+}
+
+# What they cost since then: tenths of a millisecond of CPU per second, resident megabytes, and seconds.
+cost() {
+    local name was_server=$server was_tracer=$tracer began=$measured kb=0 key value rest
+    tally
+    [ $((ms - began)) -gt 0 ] || return
     for name in auth patch gateway; do
         while read -r key value rest; do
             [ "$key" = VmRSS: ] && kb=$((kb + value))
         done <"/proc/${pid[$name]}/status"
     done
-    say "IDLE:$((server * 100000 / (ms - began))):$((tracer * 100000 / (ms - began))):$((kb / 1024))"
+    say "$1:$(((server - was_server) * 100000 / (ms - began))):$(((tracer - was_tracer) * 100000 / (ms - began))):$((kb / 1024)):$(((ms - began) / 1000))"
+}
+
+# With nobody connected.
+measure() {
+    pause "$settle"
+    tally
+    pause "$sample"
+    cost IDLE
 }
 
 stop_all() {
-    local name i began code=0 game=${pid[gateway]-}
+    local name i began code=0 game=${pid[gateway]-} log=$session/gateway-$round.log before
     now; began=$ms
     if alive gateway; then
+        before=$(wc -l <"$log")
         kill -INT "$game"
         for ((i = 0; i < save_limit * 4; i++)); do alive gateway || break; sleep 0.25; done
         if alive gateway; then
@@ -167,11 +197,13 @@ stop_all() {
         wait "$game" 2>/dev/null
         code=$?
         if [ -n "$ready" ]; then
-            now
-            # The exit code says nothing: a failed save also ends with 0.
-            if has gateway 'unsaved progress saved (the Gateway stopped)' &&
-                ! grep -qE 'not saved|still pending|checkpoint (of .* )?failed' "$session/gateway-$round.log"; then
-                say "SAVED:$round:$((ms - began))"
+            since $began
+            # The exit code says nothing: a failed save also ends with 0. Only what it says from here on counts, because
+            # this save makes good for any that failed during the session.
+            tail -n +$((before + 1)) "$log" >"$session/last-words.log"
+            if grep -qF 'unsaved progress saved (the Gateway stopped)' "$session/last-words.log" &&
+                ! grep -qE 'not saved|still pending|checkpoint (of .* )?failed' "$session/last-words.log"; then
+                say "SAVED:$round:$took"
             else
                 say "FAIL:SAVE:MISSING:$code"
                 ready=lost
@@ -184,6 +216,14 @@ stop_all() {
     for name in auth patch; do alive "$name" && kill -KILL "${pid[$name]}"; done
     pid=()
 }
+
+# Runs one of LocalExile's tools. They look for one value of the game in the servers' database first. A first start that
+# was interrupted leaves that half-built, with the table but without the value, and they would fail. Without the database
+# they take the value from the profile, as in the first setup.
+tool() { Game_CLIENT_DB=data/none "$@"; }
+
+# The name of the account, if there is one.
+account() { sqlite3 -readonly data/auth.db 'SELECT name FROM accounts LIMIT 1' 2>/dev/null; }
 
 trap cancel INT TERM HUP
 mkdir -p data Config logs Mods
@@ -201,8 +241,55 @@ case ${1-} in
         done
         say SERVERS_OK
         ;;
+    check)
+        # The player's folder is bound at Client. This only reads it.
+        exec ./LocalExile check --json </dev/null
+        ;;
+    setup)
+        # LocalExile's own setup, in the player's folder itself. $2 is the account to create, if there is none. The app
+        # sends one line: the password, or nothing. It has already led the game's login list to this device, so
+        # LocalExile leaves the game's archive alone.
+        IFS= read -r password
+        # An interrupted extraction leaves its unfinished file. The patched copy is always made anew: setup would judge
+        # an old one by its date, and dates on a memory card can be off.
+        rm -f data/game-files.zip.*.tmp Client/Game.patched.exe
+        known=$(account)
+        tool ./LocalExile setup --json --no-update-check ${2:+--account "$2"} --password-stdin <<<"$password"
+        code=$?
+        # The app has to know the name even if something failed after the account was made.
+        name=$(account)
+        [ -z "$name" ] || say "ACCOUNT:$name"
+        [ $code -eq 0 ] || exit 1
+        # The memory card may be pulled out next.
+        sync Client/Game.exe Client/Game.patched.exe || fail CARD EXIT $?
+        # LocalExile does not touch an account that exists. A password that comes with it is a new one.
+        if [ -n "$known" ] && [ -n "$password" ]; then
+            tool ./app/GameServer.Auth passwd "$known" "$password" || fail ACCOUNT EXIT $?
+        fi
+        # One start with the real keys and data builds the databases, and finds any problem before the first game.
+        start_all
+        stop_all
+        [ "$ready" = 1 ] || exit 1
+        say SETUP_OK
+        ;;
+    serve)
+        [ -s Client/Game.patched.exe ] || fail CLIENT MISSING
+        start_all
+        serving=1
+        tally
+        # Which cores Android gives the servers. That decides much of what they cost.
+        { cat /proc/$$/cgroup; grep Cpus_allowed_list "/proc/$$/status"; } >"$session/cores.log" 2>&1
+        while :; do
+            pause 5
+            for name in auth patch gateway; do
+                alive $name && continue
+                wait "${pid[$name]}"
+                fail "${name^^}" EXIT $?
+            done
+        done
+        ;;
     *)
-        echo "usage: server_session.sh test" >&2
+        echo "usage: server_session.sh test | check | setup [account] | serve" >&2
         exit 2
         ;;
 esac

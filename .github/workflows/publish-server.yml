@@ -10,7 +10,7 @@ jobs:
   publish:
     if: github.repository == 'Russianranger/Exile4Android'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: write
@@ -23,6 +23,9 @@ jobs:
       - name: Check where the package came from
         run: |
           set -eu
+          tag=$(jq -r .tag delivery/server.json)
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already published."; exit 0; fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
           run=$(jq -r .buildRun delivery/server.json)
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > run.json
           test "$(jq -r .head_repository.full_name run.json)" = "$GITHUB_REPOSITORY"
@@ -31,31 +34,17 @@ jobs:
           test "$(jq -r .head_sha run.json)" = "$(jq -r .source delivery/server.json)"
           echo "SOURCE_RUN=$run" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: env.TAG != ''
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.SOURCE_RUN }}
           name: server-distribution
           path: out
       - name: Release the recorded bytes
+        if: env.TAG != ''
         run: |
           set -eu
-          tag=$(jq -r .tag delivery/server.json)
           echo "$(jq -r .sha256 delivery/server.json)  out/exile-server-arm64.zip" | sha256sum --check
           test "$(stat -c %s out/exile-server-arm64.zip)" = "$(jq -r .bytes delivery/server.json)"
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already published."; exit 0; fi
-          gh release create "$tag" --prerelease --latest=false --target "$GITHUB_SHA" --title 'Foundation · ARM64 server and test app' \
-            --notes "Server component for Exile4Android, built and tested in run $SOURCE_RUN from LocalExile $(jq -r .localexile delivery/server.json). The app downloads it under Setup. Contains no game client or account data.
-
-          Install the test APK to try it. It sits beside the signed app and has its own storage. Steps: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/SERVER-TEST.md" out/*
-      - name: Add the test app, once this commit's own Android checks have passed
-        run: |
-          set -eu
-          for attempt in $(seq 1 100); do
-            build=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/foundation.yml/runs?event=push&head_sha=$GITHUB_SHA" \
-              --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"')
-            case $build in *' completed success') break ;; *' completed '*) echo "Android build: $build"; exit 1 ;; esac
-            sleep 20
-          done
-          gh run download "${build%% *}" --name test-apk --dir apk
-          gh release upload "$TAG" apk/*.apk --clobber
+          gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" --title 'Foundation · ARM64 server' \
+            --notes "Server component for Exile4Android, built and tested in run $SOURCE_RUN from LocalExile $(jq -r .localexile delivery/server.json). The app downloads it under Setup. Contains no game client or account data." out/*

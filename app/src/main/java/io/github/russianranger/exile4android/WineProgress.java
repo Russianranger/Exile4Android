@@ -1,6 +1,5 @@
 package io.github.russianranger.exile4android;
 
-import java.io.IOException;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -10,9 +9,6 @@ import java.util.regex.Pattern;
 /** Only fixed event labels and bounded numbers can leave the private process log. */
 final class WineProgress {
     static final String TEMPLATE="279cb34621b0fc86f8e085cadf025fde0b0664e990d98352a615fc0d6b87ebc1";
-    static final class Stop extends IOException {
-        private Stop(String reason){super(reason);}
-    }
     private enum Stage {
         LAUNCH("Starting Windows tools",0),
         WINE_VERSION("Checking Wine",12),

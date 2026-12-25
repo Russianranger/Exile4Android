@@ -19,6 +19,8 @@ final class Guest {
     private final File log;
     private final Signals signals;
     final int pid;
+    /** Milliseconds between two looks at the output. Most of a game session needs none, and every look costs power. */
+    volatile long pace=150;
 
     Guest(List<String> command,Map<String,String> environment,File log,Signals signals)throws IOException {
         ProcessBuilder builder=new ProcessBuilder(command);
@@ -52,9 +54,15 @@ final class Guest {
                     continue;
                 }
                 if(ended)return process.exitValue();
-                ended=process.waitFor(150,TimeUnit.MILLISECONDS);
+                ended=process.waitFor(pace,TimeUnit.MILLISECONDS);
             }
         }
+    }
+
+    /** Gives a script that reads its input one line. */
+    void send(String line)throws IOException {
+        OutputStream in=process.getOutputStream();
+        in.write((line+"\n").getBytes(StandardCharsets.UTF_8));in.flush();
     }
 
     /**
@@ -64,8 +72,7 @@ final class Guest {
      */
     void stop(long patience)throws Exception {
         if(patience>0&&process.isAlive()){
-            try(OutputStream in=process.getOutputStream()){in.write("stop\n".getBytes(StandardCharsets.US_ASCII));}
-            catch(IOException closed){/* It is ending by itself. */}
+            try{send("stop");process.getOutputStream().close();}catch(IOException closed){/* It is ending by itself. */}
             process.waitFor(patience,TimeUnit.MILLISECONDS);
         }
         List<long[]> guests=pid>0?guestsOf(pid):Collections.emptyList();

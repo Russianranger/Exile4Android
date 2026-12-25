@@ -177,31 +177,46 @@ final class RuntimePack {
         }
         return names.isEmpty()?"unreported":String.join(" / ",names);
     }
-    /** Runs this runtime's test. The result is one line of measurements. */
-    String probe(Context ctx,Events events,boolean allowFast)throws Exception {
-        File root=current(ctx),work=work(ctx),libs=new File(ctx.getApplicationInfo().nativeLibraryDir);
+    /** An empty work folder for one run, and what starts programs in it. */
+    private Runner runner(Context ctx,Events events,File work,String label)throws Exception {
+        File root=current(ctx),libs=new File(ctx.getApplicationInfo().nativeLibraryDir);
         File proot=new File(libs,"libproot.so"),loader=new File(libs,"libproot-loader.so");
         if(!proot.canExecute()||!loader.canExecute())throw new IOException("Missing ARM64 launcher");
-        keepLogs(ctx,work,id+"-interrupted");
+        keepLogs(ctx,label+"-interrupted",work);
         ProfileStore.remove(work);ProfileStore.mkdir(work);
         // Not the cache folder: Android may empty that while the servers use it. The short name keeps socket paths legal.
-        File tmp=new File(ctx.getDir("t",Context.MODE_PRIVATE),id);
-        RuntimeTest test=new RuntimeTest(new RuntimeTest.Device(){
+        File tmp=new File(ctx.getDir("t",Context.MODE_PRIVATE),label);
+        return new Runner(new Runner.Device(){
             public InputStream asset(String name)throws IOException {return ctx.getAssets().open(name);}
             public long now(){return android.os.SystemClock.uptimeMillis();}
             public void send(int pid,int signal)throws Exception {Os.kill(pid,signal);}
         },events,proot,loader,root,work,tmp);
+    }
+    /** Runs this runtime's test. The result is one line of measurements. */
+    String probe(Context ctx,Events events,boolean allowFast)throws Exception {
+        File work=work(ctx);
+        RuntimeTest test=new RuntimeTest(runner(ctx,events,work,id));
         try{
             if(this==SERVER)test.server(allowFast);else test.windows(allowFast,hash);
         }finally{
             if(this==WINDOWS)adapter=adapter(work);
-            keepLogs(ctx,work,id);
+            keepLogs(ctx,id,work);
         }
         return test.summary;
     }
+
+    /** Keys, accounts, characters and the data read from the game. Outlives every runtime. */
+    static File profile(Context ctx){return new File(ctx.getNoBackupFilesDir(),"localexile");}
+    interface Job { void run(LocalGame game)throws Exception; }
+    /** Runs one job with the player's own game folder, and keeps its logs. */
+    static void game(Context ctx,Events events,File client,Job job)throws Exception {
+        File work=new File(ctx.getNoBackupFilesDir(),"game");
+        LocalGame game=new LocalGame(SERVER.runner(ctx,events,work,"game"),profile(ctx),client);
+        try{job.run(game);}finally{keepLogs(ctx,"game",work,new File(profile(ctx),"logs"));}
+    }
     static RunLogs logs(Context ctx){return new RunLogs(new File(ctx.getFilesDir(),"logs"));}
     /** A full disk must not replace the reason why a test failed. */
-    private static void keepLogs(Context ctx,File work,String label){
-        try{logs(ctx).collect(work,label);}catch(IOException ignored){}
+    private static void keepLogs(Context ctx,String label,File... folders){
+        try{logs(ctx).collect(label,folders);}catch(IOException ignored){}
     }
 }
