@@ -15,8 +15,9 @@ jobs:
     steps:
       - name: Boot
         run: |
-          uname -r; grep -m1 "CPU part" /proc/cpuinfo; nproc; free -g | sed -n 2p; lsmod | grep -i binder || echo "no binder module"; ls -la /dev/binder* /dev/hwbinder* 2>&1 | head; grep -i binder /proc/filesystems || true; stat -fc %T /sys/fs/cgroup
-          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder; echo "modprobe $?"; lsmod | grep -i binder; cat /sys/module/binder_linux/parameters/devices; ls -la /dev/binder* /dev/hwbinder* /dev/vndbinder* 2>&1
+          set +e
+          uname -r; grep -m1 "CPU part" /proc/cpuinfo; nproc; free -g | sed -n 2p; lsmod | grep -i binder || echo "no binder module";  grep -i binder /proc/filesystems || true; stat -fc %T /sys/fs/cgroup
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder; echo "modprobe $?"; lsmod | grep -i binder; cat /sys/module/binder_linux/parameters/devices; ls -la /dev/binder* 2>&1 || true
           docker run -itd --privileged --name android13 -p 5600:5555 redroid/redroid:13.0.0-latest androidboot.redroid_width=1920 androidboot.redroid_height=1080 androidboot.redroid_dpi=390 androidboot.redroid_gpu_mode=guest 2>&1 | tail -1
           sleep 4; docker ps -a; sudo dmesg | tail -60 | cut -c1-220
           sudo apt-get install -qy adb >/dev/null 2>&1
