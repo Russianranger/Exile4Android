@@ -364,7 +364,8 @@ public final class Session extends Service {
             long now=SystemClock.uptimeMillis();
             boolean end=watch.step(now,asked);
             String cost=watch.game();
-            live=watch.vitals.live()+(cost.isEmpty()?"":" · "+cost);
+            String vitals=watch.vitals.live();
+            live=vitals+(vitals.isEmpty()||cost.isEmpty()?"":" · ")+cost;
             if(watch.closing()&&!end)progress="Closing the game, then saving";
             // Every notice wakes the system's own screen, so not with every look.
             if(now-noticed>=30000){noticed=now;notices.notify(44,notification(""));}

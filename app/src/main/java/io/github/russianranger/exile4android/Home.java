@@ -188,7 +188,7 @@ public final class Home extends Activity {
         // Whatever comes to a screen last also gets the sticks and buttons. Those belong to the game.
         if(panel())front();
         // Winlator says nothing when it lacks the container: its screen just closes again.
-        if(opened>0&&SystemClock.elapsedRealtime()-opened<5000&&Session.ready)
+        if(opened>0&&SystemClock.elapsedRealtime()-opened<5000&&Session.ready&&!GameState.read(Session.client(this)).runs())
             confirm("The game did not start?","Winlator closed at once. Either it has no container "+prefs.getInt("container",1)+", or it was still busy with it. Close Winlator completely, open it again and look under Containers. Then try once more.","Open Winlator",this::openWinlator);
         opened=0;
         render(true);main.post(tick);

@@ -38,8 +38,18 @@ static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM a, LPARAM b)
     return DefWindowProcW(window, message, a, b);
 }
 
+/* Asks for a DirectX 11 device as the game does. The graphics layer then writes its log, whether it finds a chip or not. */
+static HRESULT device(void)
+{
+    typedef HRESULT (WINAPI *create)(void *, int, HMODULE, UINT, const int *, UINT, UINT, void **, int *, void **);
+    HMODULE layer = LoadLibraryW(L"d3d11.dll");
+    create make = layer ? (create)(void *)GetProcAddress(layer, "D3D11CreateDevice") : NULL;
+    void *made = NULL;
+    return make ? make(NULL, 1, NULL, 0, NULL, 0, 7, &made, NULL, NULL) : E_NOTIMPL;
+}
+
 /* How it was started, and what it would find. */
-static void note(HWND window)
+static void note(HWND window, HRESULT graphics)
 {
     DWORD_PTR mine = 0, all = 0;
     WCHAR folder[600], path[700], line[400];
@@ -48,7 +58,7 @@ static void note(HWND window)
     FILE *out = _wfopen(L"started.new", L"w, ccs=UTF-8"), *in;
     if (!out) return;
     fwprintf(out, L"command=%ls\nfolder=%ls\nfront=%d\nkeys=%d\ncores=%llx\n", GetCommandLineW(), folder, GetForegroundWindow() == window, keys, (unsigned long long)mine);
-    fwprintf(out, L"dxvk log=%hs\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none");
+    fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics);
     ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, 700);
     in = _wfopen(path, L"r, ccs=UTF-8");
     fwprintf(out, L"settings=%ls\n", in ? L"yes" : L"no");
@@ -79,12 +89,13 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
     kind.hbrBackground = CreateSolidBrush(RGB(20, 40, 70));
     RegisterClassW(&kind);
     HWND window = CreateWindowW(L"POEWindowClass", L"Path of Exile", WS_POPUP | WS_VISIBLE, 0, 0, 1280, 720, NULL, NULL, self, NULL);
+    HRESULT graphics = device();
     SetTimer(window, 1, 100, NULL);
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
         if (message.message != WM_TIMER) continue;
-        if (ticks % 20 == 10) note(window);
+        if (ticks % 20 == 10) note(window, graphics);
         if (!limit || ticks < limit * 10) continue;
         if (!strcmp(how, "crash")) RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, NULL);
         if (!strcmp(how, "again")) {
