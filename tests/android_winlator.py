@@ -42,6 +42,14 @@ def windows():
     return [row for row in shell('ps -A -o ARGS').splitlines() if re.search(r'(?i)[.]exe|wineserver', row)]
 
 
+def children():
+    """Android 12 and later allow 32 child processes, all apps together, and end those of the least important app first."""
+    rows = [row.split(None, 3) for row in shell('ps -A -o USER,PID,PPID,ARGS').splitlines()[1:]]
+    users = {row[0] for row in rows if row[-1] in (ui.id, WINLATOR)}
+    apps = {row[1] for row in rows if row[0] in users and not {row[2]} & {r[1] for r in rows if r[0] in users}}
+    return [row[-1][:60] for row in rows if row[0] in users and row[1] not in apps]
+
+
 def closed():
     """Winlator has gone by itself, and the player is back in this app."""
     servers.until('the end of Winlator', lambda: front() == ui.id and not windows(), 30)
@@ -149,6 +157,9 @@ def whole():
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
     servers.until('the load of the game', lambda: re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), 60)
+    programs = children()
+    say(len(programs), 'child processes:', programs)
+    assert len(programs) <= 26, 'too near to the limit of Android'
     result(r'The game closed after \d+ s[.] Progress saved[.] Servers stopped')
     closed()
     ui.save('closed')

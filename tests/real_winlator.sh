@@ -11,7 +11,7 @@ trap 'docker rm -f android13 >/dev/null 2>&1 || true; sudo rm -rf "$work"' EXIT
 
 # Android talks to its parts through this. The kernel of the hosted machines has it, but not switched on.
 sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
-docker run -d --privileged --name android13 -p 5600:5555 "$image" androidboot.redroid_width=1920 androidboot.redroid_height=1080 \
+docker run -itd --privileged --name android13 -p 5600:5555 "$image" androidboot.redroid_width=1920 androidboot.redroid_height=1080 \
     androidboot.redroid_dpi=390 androidboot.redroid_gpu_mode=guest >/dev/null
 curl -fsSL --retry 3 -o "$work/winlator.apk" "https://github.com/StevenMXZ/Winlator-Ludashi/releases/download/$version/bionic-vanilla.apk"
 echo "$sum  $work/winlator.apk" | sha256sum -c
@@ -23,9 +23,10 @@ bash tests/build-test-server.sh "$work/taught" "$exe" "$index"
 x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$work/stand-in.exe" tests/stand_in_game.c -lgdi32
 
 export ANDROID_SERIAL=localhost:5600
-for _ in $(seq 60); do
+for ((i = 0; ; i++)); do
     adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
     [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+    [ $i -lt 60 ] || { echo 'Android does not start'; docker ps -a; docker logs android13 | tail; adb devices; exit 1; }
     sleep 2
 done
 python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe"
