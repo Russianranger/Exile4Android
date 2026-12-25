@@ -55,4 +55,6 @@ final class ClientFolder {
     }
 
     static File own(File folder){return new File(folder,OWN);}
+    /** Whether setup has changed this folder. The copy of the original login list appears with the first change and goes with undo. */
+    static boolean changed(File folder){return new File(own(folder),"gateway_list.original.txt").isFile();}
 }

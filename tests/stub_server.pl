@@ -7,8 +7,26 @@ use Socket;
 
 $| = 1;
 my $name = shift;
-# The patch program is also the tool that refreshes the checksum of the game's archive.
+# The patch program is also the tool that refreshes the checksum of the game's archive, and shows or restores its login list.
 exit($ENV{STUB_HASH} // 0) if @ARGV && $ARGV[0] eq 'root-hash';
+if (@ARGV && $ARGV[0] eq 'gateway') {
+    my $broken = $ENV{STUB_LIST} // '';   # "unreadable" or "fixed"
+    exit 1 if $broken eq 'unreadable';
+    my $archive = "$ARGV[1]/Content.ggpk";
+    open(my $in, '<', $archive) or exit 1;
+    my @rows = <$in>;
+    if (($ARGV[2] // '') eq '--restore') {
+        exit 1 if $broken eq 'fixed';
+        open(my $kept, '<', 'data/gateway_list.original.txt') or exit 1;
+        my @original = <$kept>;
+        @rows = ((grep { !/;/ } @rows), @original);
+        open(my $out, '>', $archive) or exit 1;
+        print $out @rows;
+        close($out) or exit 1;
+    }
+    print grep { /;/ } @rows;
+    exit 0;
+}
 my $how = $ENV{'STUB_' . uc $name} // 'ok';
 my $web;
 sub say_line { print "12:00:00.000 [$name] $_[0]\n" }

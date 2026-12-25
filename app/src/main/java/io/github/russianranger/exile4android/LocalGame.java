@@ -55,6 +55,23 @@ final class LocalGame {
         return found;
     }
 
+    /** Takes the changes of {@link #setup} out of the folder again. Short, and never cut off, because it edits a file of the game. */
+    void undo(boolean allowFast)throws Exception {
+        run.choose(allowFast,false);
+        run.events.progress("Putting the login list back",false);
+        Guest guest=start("undo.log","undo");
+        boolean[] done={false};
+        long end=run.device.now()+180000;
+        try{
+            guest.follow(()->{if(run.device.now()>end)throw new Stop("Timed out: Putting the login list back");},
+                line->{if(line.equals("E4A:UNDONE"))done[0]=true;});
+        }finally{
+            guest.stop(0);
+            discard();
+        }
+        if(!done[0])throw new Stop("The login list could not be put back. Close the game and try again.");
+    }
+
     private SetupProgress prepare(Guest guest,long limit)throws Exception {
         SetupProgress progress=new SetupProgress(run.device.now());
         long end=run.device.now()+limit;

@@ -126,6 +126,7 @@ public final class Session extends Service {
             switch(op){
                 case "client-check":result=check(p,uri);break;
                 case "client-setup":result=setup(p);break;
+                case "undo":result=undo(p);break;
                 case "play":result=play(p);break;
                 case "saves-restore":result=restore(p,uri);break;
                 case "install-server":case "install-windows":
@@ -242,6 +243,13 @@ public final class Session extends Service {
         done.apply();
         return "Ready to play"+copy(copies,data);
     }
+    private String undo(SharedPreferences p)throws Exception {
+        File client=folder();
+        RuntimePack.game(this,reporter,client,game->game.undo(p.getBoolean("fast",true)));
+        // Only now: after a failure it has to be possible to try again.
+        p.edit().remove("prepared").apply();
+        return "Changes taken out of the game folder";
+    }
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
         if(!prepared(this))throw new Stop("Prepare the game folder first.");
@@ -325,7 +333,7 @@ public final class Session extends Service {
             .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator",""));
         if(client==null)return json;
         json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())
-            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX)));
+            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX),p.getInt("round",0)));
         JSONObject files=new JSONObject();
         for(String name:new String[]{"PathOfExile.exe","PathOfExileSteam.exe","Game.exe","Game.patched.exe","Content.ggpk","Bundles2/_.index.bin","gateway_list.txt","logs/Client.txt"})
             files.put(name,new File(client,name).length());

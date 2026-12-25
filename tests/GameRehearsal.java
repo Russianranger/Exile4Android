@@ -103,6 +103,7 @@ public final class GameRehearsal {
         boolean steam=!new File(client,"Content.ggpk").isFile();
         ProfileStore.remove(work);ProfileStore.mkdir(work);
         Map<String,String> untouched=state(client);
+        String archive=steam?"":checksum(new File(client,"Content.ggpk"));
 
         System.out.println("Check the folder");
         ClientFolder.look(client);
@@ -147,6 +148,20 @@ public final class GameRehearsal {
         game(client).setup(fast,null,null);
         check(Arrays.equals(original,Files.readAllBytes(kept.toPath()))&&Arrays.equals(original,Files.readAllBytes(new File(data,"gateway_list.original.txt").toPath())),"original list lost");
         play(client,()->check(greeting().equals(hash[0]),"checksum"));
+
+        System.out.println("Undo, and prepare it once more");
+        game(client).undo(fast);
+        Map<String,String> undone=state(client);
+        Set<String> left=changed(untouched,undone);
+        left.removeIf(name->name.startsWith("LocalExile/saves/"));
+        // Same content. The date differs, and in the archive also the place where the list is stored.
+        String list=steam?"gateway_list.txt":"Content.ggpk";
+        check(left.equals(Collections.singleton(list)),"undo left "+left);
+        check(steam?undone.get(list).split(" ")[1].equals(untouched.get(list).split(" ")[1]):checksum(new File(client,list)).equals(archive),"not the original list");
+        check(!ClientFolder.changed(client)&&copies.list().length==1,"copies of the characters");
+        game(client).check(fast);
+        game(client).setup(fast,null,null);
+        check(Arrays.equals(original,Files.readAllBytes(kept.toPath()))&&ClientFolder.changed(client),"original list lost");
 
         System.out.println("A patched copy that is gone");
         Files.delete(new File(client,"Game.patched.exe").toPath());

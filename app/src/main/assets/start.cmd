@@ -1,9 +1,17 @@
 @echo off
-rem Written by Exile4Android. Puts its settings in place once, then starts the game.
+rem Written by Exile4Android. Puts its settings in place, once in every Winlator container, then starts the game.
 set "OWN=%USERPROFILE%\Documents\My Games\Path of Exile"
+set "HERE="
+set /p WANTED=<settings.id
+if exist "%OWN%\exile4android.id" set /p HERE=<"%OWN%\exile4android.id"
+if "%HERE%"=="%WANTED%" goto play
+if not exist settings.ini goto play
 if not exist "%OWN%\" md "%OWN%"
 if exist "%OWN%\production_Config.ini" copy /y "%OWN%\production_Config.ini" "%OWN%\production_Config.before.ini" >nul
-copy /y settings.ini "%OWN%\production_Config.ini" >nul && copy /y settings.id settings.applied >nul
+copy /y settings.ini "%OWN%\production_Config.ini" >nul && copy /y settings.id "%OWN%\exile4android.id" >nul && set "HERE=%WANTED%"
+:play
+rem The app reads this one to say that they are in place.
+if "%HERE%"=="%WANTED%" copy /y settings.id settings.applied >nul
 cd ..
 rem With "start" this window closes, and nothing but the game is left to have the focus.
 start "" Game.patched.exe --patching-server 127.0.0.1:12995

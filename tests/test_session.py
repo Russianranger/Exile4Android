@@ -34,9 +34,19 @@ class SessionTests(unittest.TestCase):
                    **{'STUB_' + k: v for k, v in stubs.items()})
         child = subprocess.Popen(['bash', SCRIPT, *(mode or ['test'])], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        self.addCleanup(self.sweep, child)
         self.addCleanup(child.stdout.close)
         self.addCleanup(self.none_left, child.pid)
         return child
+
+    def sweep(self, child):
+        # Only a failed test leaves anything here. It must not keep the ports from the next one.
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.stdin.close()
+        child.wait()
 
     def none_left(self, group):
         # Every server belongs to the script's process group, so the group must be empty after it ends.
@@ -150,11 +160,14 @@ class SessionTests(unittest.TestCase):
         data = self.base / 'exile/data'
         data.mkdir()
         (data / 'game-files.zip.99.tmp').write_text('interrupted')
+        (folder / 'Game.patched.exe').write_text('of an older version, from a clock that ran ahead')
+        os.utime(folder / 'Game.patched.exe', (time.time() + 9999,) * 2)
         code, lines = self.setup_game(folder)
         self.assertEqual(code, 0, lines)
         self.assertEqual(lines[-1], 'E4A:SETUP_OK')
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ['Content.ggpk', 'Game.exe', 'Game.patched.exe', 'LocalExile', 'PathOfExile.exe'])
         self.assertIn('127.0.0.1:20493', (folder / 'Content.ggpk').read_text())
+        self.assertEqual((folder / 'Game.patched.exe').read_text(), 'stand-in 3.29.3c\npatched\n')
         kept = folder / 'LocalExile/gateway_list.original.txt'
         self.assertIn('203.0.113.7:20481', kept.read_text())
         self.assertEqual(list(data.glob('*.tmp')), [])
@@ -174,6 +187,41 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.setup_game(other, '', '')[0], 0)
         self.assertIn('Amsterdam', (other / 'LocalExile/gateway_list.original.txt').read_text())
         self.assertEqual(kept.read_text(), original)
+
+        # An update of the game brings a new list. That one is the original from then on.
+        (other / 'Content.ggpk').write_text('Frankfurt (EU);Frankfurt (EU);203.0.113.7:20481;Newer\n')
+        self.assertEqual(self.setup_game(other, '', '')[0], 0)
+        self.assertIn('Frankfurt', (other / 'LocalExile/gateway_list.original.txt').read_text())
+
+        # If the list cannot be read, the copy is all there is, and it stays.
+        self.setup_game(other, '', '', LIST='unreadable')
+        self.assertIn('Frankfurt', (other / 'LocalExile/gateway_list.original.txt').read_text())
+
+    def test_undo_puts_the_folder_back(self):
+        folder = self.game()
+        before = {p.name: p.read_text() for p in folder.iterdir()}
+        self.assertEqual(self.setup_game(folder)[0], 0)
+        (folder / 'LocalExile/saves').mkdir()
+        for trouble in ('unreadable', 'fixed'):
+            self.assertEqual(self.result(self.start('undo', LIST=trouble))[0], 1)
+            self.assertTrue((folder / 'LocalExile/gateway_list.original.txt').exists(), 'cannot be repeated')
+        self.assertEqual(self.result(self.start('serve'))[1], ['E4A:FAIL:CLIENT:MISSING:0'])
+        code, lines = self.result(self.start('undo'))
+        self.assertEqual((code, lines[-1]), (0, 'E4A:UNDONE'), lines)
+        self.assertEqual({p.name: p.read_text() for p in folder.iterdir() if p.is_file()}, before)
+        self.assertEqual([p.name for p in (folder / 'LocalExile').iterdir()], ['saves'])
+
+        # A list that an update of the game has brought meanwhile is newer than the copy, and stays.
+        self.assertEqual(self.setup_game(folder, '', '')[0], 0)
+        (folder / 'Content.ggpk').write_text('Frankfurt (EU);Frankfurt (EU);203.0.113.7:20481;Newer\n')
+        self.assertEqual(self.result(self.start('undo'))[0], 0)
+        self.assertIn('Newer', (folder / 'Content.ggpk').read_text())
+
+        # And from the start again. A program that is the only one there is not a copy.
+        self.assertEqual(self.setup_game(folder, '', '')[0], 0)
+        (folder / 'PathOfExile.exe').unlink()
+        self.assertEqual(self.result(self.start('undo'))[0], 0)
+        self.assertTrue((folder / 'Game.exe').exists())
 
     def test_an_interrupted_setup_keeps_the_original_list(self):
         # The list was changed, and then everything stopped before the copy in the folder was made.
@@ -204,8 +252,11 @@ class SessionTests(unittest.TestCase):
         for way, stop in {'word': lambda c: (c.stdin.write('stop\n'), c.stdin.flush()), 'signal': lambda c: c.send_signal(signal.SIGTERM)}.items():
             with self.subTest(way):
                 child = self.start('serve', HASH='1')
-                while not (line := child.stdout.readline()).startswith('E4A:READY:1:'):
+                early = []
+                while not early or not early[-1].startswith('E4A:READY:1:'):
                     self.assertIsNone(child.poll())
+                    early.append(child.stdout.readline().strip())
+                self.assertIn('E4A:CHECKSUM', early, 'nobody asked for the checksum')
                 time.sleep(.3)
                 self.assertIsNone(child.poll())
                 stop(child)

@@ -24,7 +24,8 @@ if [ ! -s data/game-files.zip ]; then
 fi
 step keys
 [ -s data/login-keys.json ] || echo '{"dsaP":"17"}' >data/login-keys.json
-{ cat Client/Game.exe; echo patched; } >Client/Game.patched.exe
+# The real one judges an existing copy by its date.
+[ Client/Game.patched.exe -nt Client/Game.exe ] || { cat Client/Game.exe; echo patched; } >Client/Game.patched.exe
 step account
 if [ ! -s data/characters.db ]; then
     [ -n "$account" ] || fail 7 NeedsInput 'no account yet'

@@ -37,30 +37,31 @@ final class Winlator {
             +(arguments.isEmpty()?"":"execArgs="+arguments+"\n");
     }
 
-    /** Whether the start script has put these settings in place. */
-    static boolean applied(File folder,String settings){
+    /** Names a set of settings. With another round the same ones are put in place again. */
+    private static String id(String settings,int round){return settings+" "+round;}
+    /** Whether these settings were in place at the last start. */
+    static boolean applied(File folder,String settings,int round){
         try{
             File mark=new File(ClientFolder.own(folder),"settings.applied");
-            return mark.length()<64&&new String(Files.readAllBytes(mark.toPath()),StandardCharsets.US_ASCII).trim().equals(settings);
+            return mark.length()<64&&new String(Files.readAllBytes(mark.toPath()),StandardCharsets.US_ASCII).trim().equals(id(settings,round));
         }catch(IOException none){return false;}
     }
-    static void forget(File folder)throws IOException {Files.deleteIfExists(new File(ClientFolder.own(folder),"settings.applied").toPath());}
 
     /**
-     * Writes the shortcut that starts the game. Winlator's files are closed to other apps, so new settings travel with
-     * the first start: a small script inside Winlator puts them where the game looks, and then starts it.
+     * Writes the shortcut that starts the game. Winlator's files are closed to other apps, so the settings go along: a
+     * small script inside Winlator puts them where the game looks, once in every container, and then starts the game.
      *
      * @param windows the folder as {@link #path} gives it
      */
-    static File prepare(Assets assets,File folder,String windows,String settings,int container)throws IOException {
+    static File prepare(Assets assets,File folder,String windows,String settings,int round,int container)throws IOException {
         File own=ClientFolder.own(folder);
         ProfileStore.mkdir(own);
         String text;
-        if(settings.equals(KEEP)||applied(folder,settings))text=shortcut(windows,GAME,ARGUMENTS,container);
+        if(settings.equals(KEEP))text=shortcut(windows,GAME,ARGUMENTS,container);
         else{
             text=shortcut(windows+"\\"+ClientFolder.OWN,FIRST,"",container);
             write(new File(own,"settings.ini"),read(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
-            write(new File(own,"settings.id"),settings+"\r\n");
+            write(new File(own,"settings.id"),id(settings,round)+"\r\n");
             write(new File(own,FIRST),read(assets,FIRST));
         }
         File shortcut=new File(own,"LocalExile.desktop");

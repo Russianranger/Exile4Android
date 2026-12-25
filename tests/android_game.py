@@ -96,7 +96,7 @@ def play():
     assert '127.0.0.1:20493' in shell("cat '%s/Content.ggpk'" % GAME)
     assert 'secret99' not in servers.inside('cat shared_prefs/foundation.xml; cat files/logs/*/*.log')
 
-    # Play starts the servers and hands over to Winlator by itself. The first start brings the settings along.
+    # Play starts the servers and hands over to Winlator by itself. A script there puts the settings in place.
     ui.click('Play')
     shown('Account: exile')
     ui.save('play-ready')
@@ -112,15 +112,16 @@ def play():
     assert len(servers.guests()) >= 4, servers.guests()
     assert 'device_type=DirectX11' in shell("cat '%s/LocalExile/settings.ini'" % GAME)
 
-    # Back in the app, with the settings in place: the shortcut now starts the game itself.
+    # Back in the app, which now knows from the script that the settings are in place.
     shell("cp '%s/LocalExile/settings.id' '%s/LocalExile/settings.applied'" % (GAME, GAME))
     time.sleep(6)   # Coming back at once would mean that the game did not start.
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The servers run on this device')
     ui.save('playing')
+    ui.reach('Game settings   ·   DirectX 11, in place')
+    ui.click('Play')   # The tab, which goes back to the top.
     ui.click('Open the game')
-    log = handed_over()
-    assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\Game.patched.exe' in log and '| execArgs=--patching-server 127.0.0.1:12995' in log, log
+    assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in handed_over()
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The game did not start?')
     ui.save('hint')
@@ -146,11 +147,27 @@ def play():
     result('Cancelled')
     shell("rm '%s/slow'" % GAME)
 
-    # Ready again. Then the game updates itself: it cannot be played any more, and its folder stays as it is.
+    # Ready again. Undo gives the folder back, and it can be prepared anew.
     ui.reach('Prepare')
     ui.click('Prepare')
     ui.click('Prepare')
     result('Ready to play')
+    ui.reach('Undo')
+    ui.click('Undo')
+    shown('Take the changes out again?')
+    ui.save('undo')
+    ui.click('Undo')
+    result('Changes taken out of the game folder')
+    assert LIST in shell("cat '%s/Content.ggpk'" % GAME)
+    left = shell("cd '%s' && find . -type f -not -path './LocalExile/*' | sort" % GAME).split()
+    assert left == ['./Content.ggpk', './PathOfExile.exe'], left
+    ui.reach('Prepare')
+    assert 'text="Undo"' not in shown('Not prepared')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    result('Ready to play')
+
+    # Then the game updates itself: it cannot be played any more, and its folder stays as it is.
     shell("echo 'stand-in 3.30.0b, a larger program' > '%s/PathOfExile.exe'" % GAME)
     refusal = 'This is another version of the game. The server runs 3.29.3c and 3.29.3d only.'
     ui.click('Play')

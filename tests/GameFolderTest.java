@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.zip.*;
 
 /** What the app accepts as a game folder, and the copies of the characters that it keeps there. */
 public final class GameFolderTest {
@@ -86,12 +87,20 @@ public final class GameFolderTest {
         File damaged=copies.list()[0];
         byte[] bytes=Files.readAllBytes(damaged.toPath());
         String before=text(data,"characters.db");
-        for(byte[] bad:new byte[][]{Arrays.copyOf(bytes,bytes.length/2),flip(bytes)}){
+        for(byte[] bad:new byte[][]{Arrays.copyOf(bytes,bytes.length/2),flip(bytes),half()}){
             Files.write(damaged.toPath(),bad);
             try{copies.restore(damaged,data,"exile");throw new AssertionError("damaged copy used");}catch(IOException expected){}
             check(text(data,"characters.db").equals(before)&&!new File(data,"restore").exists(),"a damaged copy changed the profile");
         }
         check(client.list().length==1&&ClientFolder.own(client).list().length==1,"files outside its own folder");
+    }
+    /** A sound ZIP file, but without the characters. */
+    private static byte[] half()throws IOException {
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        try(ZipOutputStream zip=new ZipOutputStream(out)){
+            for(String name:new String[]{"auth.db","account.txt"}){zip.putNextEntry(new ZipEntry(name));zip.write(65);zip.closeEntry();}
+        }
+        return out.toByteArray();
     }
     private static byte[] flip(byte[] bytes){
         byte[] bad=bytes.clone();
@@ -105,18 +114,19 @@ public final class GameFolderTest {
         Winlator.Assets assets=name->new FileInputStream("app/src/main/assets/"+name);
         File own=ClientFolder.own(client);
         for(String kind:new String[]{Winlator.DIRECTX,Winlator.VULKAN}){
-            String first=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,1).getName());
-            check(first.contains("start.cmd")&&!first.contains("execArgs"),first);
+            // Every start goes through the script, because only it can see whether this container has the settings.
+            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,0,1).getName());
+            check(start.contains("start.cmd")&&!start.contains("execArgs"),start);
             check(text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
             check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
+            check(!Winlator.applied(client,kind,0),"counts as applied before the start");
             text(own,"settings.applied",text(own,"settings.id"));   // what the script does inside Winlator
-            check(Winlator.applied(client,kind),"mark");
-            check(text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,1).getName()).contains("Game.patched.exe"),"settings put in place twice");
+            check(Winlator.applied(client,kind,0),"mark");
+            check(!Winlator.applied(client,kind,1),"apply again");
         }
-        check(!Winlator.applied(client,Winlator.DIRECTX),"another renderer counts as applied");
-        Winlator.forget(client);
-        check(!Winlator.applied(client,Winlator.VULKAN),"apply again");
-        check(text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1).getName()).contains("Game.patched.exe"),"settings of the player replaced");
+        check(!Winlator.applied(client,Winlator.DIRECTX,0),"another renderer counts as applied");
+        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,0,1).getName());
+        check(keep.contains("Game.patched.exe")&&keep.contains("execArgs"),"settings of the player replaced");
     }
 
     public static void main(String[] args)throws Exception {

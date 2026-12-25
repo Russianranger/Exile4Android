@@ -6,6 +6,7 @@
 #   check   names the version of the game in Client, which is the player's own folder
 #   setup   prepares that folder and the permanent profile, then starts and stops the servers once
 #   serve   the servers of a game, until the app says stop
+#   undo    takes the changes of setup out of the player's folder again
 #
 # The app reads the fixed "E4A:" lines printed here, and LocalExile's own JSON lines during check and setup. Each server
 # writes to its own file in /session.
@@ -36,6 +37,8 @@ declare -A pid=()
 round=1
 ready=
 serving=
+# The original login list belongs to the player's folder. A copy stays there, where it outlives the app.
+original=data/gateway_list.original.txt kept=Client/LocalExile/gateway_list.original.txt
 
 say() { printf 'E4A:%s\n' "$1"; }
 
@@ -210,6 +213,17 @@ stop_all() {
     pid=()
 }
 
+# Prints the login list that the game would use.
+login_list() { ./app/GameServer.Patch gateway Client; }
+
+# The memory card may be pulled out next.
+flush() {
+    local file
+    for file in Game.exe Game.patched.exe Content.ggpk gateway_list.txt Bundles2/gateway_list.txt; do
+        [ ! -e "Client/$file" ] || sync "Client/$file"
+    done
+}
+
 trap cancel INT TERM HUP
 mkdir -p data Config logs Mods
 case ${1-} in
@@ -234,21 +248,19 @@ case ${1-} in
         # LocalExile's own setup, in the player's folder itself. $2 is the account to create, if there is none, $3 names
         # the folder. The app sends one line: the password, or nothing.
         IFS= read -r password
-        # The original login list belongs to this folder. A copy stays there, where it outlives the app.
-        original=data/gateway_list.original.txt kept=Client/LocalExile/gateway_list.original.txt
         if [ "$(cat data/client-folder 2>/dev/null)" != "$3" ]; then
             rm -f $original
             printf %s "$3" >data/client-folder
         fi
+        # A list that does not lead to this device is the game's own. After an update it can be newer than the copy.
+        if list=$(login_list) && [[ $list != *127.0.0.1:* ]]; then rm -f $kept $original; fi
         [ ! -e $kept ] || cp $kept $original
         # An interrupted extraction leaves its unfinished file. The patched copy is always made anew: setup would judge
         # an old one by its date, and dates on a memory card can be off.
         rm -f data/game-files.zip.*.tmp Client/Game.patched.exe
         ./LocalExile setup --json --no-update-check ${2:+--account "$2"} --password-stdin <<<"$password" || exit 1
         [ -e $kept ] || [ ! -e $original ] || { mkdir -p Client/LocalExile && cp $original $kept; }
-        for file in Game.exe Game.patched.exe Content.ggpk gateway_list.txt Bundles2/gateway_list.txt; do
-            [ ! -e "Client/$file" ] || sync "Client/$file"  # The card may be pulled out next.
-        done
+        flush
         # One start with the real keys and data builds the databases, and finds any problem before the first game.
         start_all
         stop_all
@@ -271,8 +283,22 @@ case ${1-} in
             done
         done
         ;;
+    undo)
+        # The patched copy goes first: if this is cut off, no game starts any more, and undo can be repeated.
+        rm -f Client/Game.patched.exe
+        list=$(login_list) || exit 1
+        if [[ $list == *127.0.0.1:* ]]; then
+            cp $kept $original && ./app/GameServer.Patch gateway Client --restore || exit 1
+        fi
+        for file in PathOfExile.exe PathOfExileSteam.exe; do
+            ! cmp -s Client/Game.exe "Client/$file" || rm -f Client/Game.exe  # Only while the same file is still beside it.
+        done
+        rm -f $kept $original data/client-folder
+        flush
+        say UNDONE
+        ;;
     *)
-        echo "usage: server_session.sh test | check | setup [account] <folder> | serve" >&2
+        echo "usage: server_session.sh test | check | setup [account] <folder> | serve | undo" >&2
         exit 2
         ;;
 esac
