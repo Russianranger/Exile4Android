@@ -38,7 +38,7 @@ echo "It closes by itself"
 begin 'for 14'; await run 60; await 'end 1' 40; gone
 grep -q 'front=1' "$game/started.txt" && grep -q 'device_type=DirectX11' "$game/started.txt" && grep -q 'patching-server 127.0.0.1:12995' "$game/started.txt" || fail "started $(cat "$game/started.txt")"
 grep -qx $'dx11\r' "$own/settings.applied" || fail 'settings not in place'
-[[ $(status) =~ ^end\ 1[3-6]\ [0-9]+\ [0-9]+\ 00000000$ ]] || fail 'how long it ran, or how it ended'
+[[ $(status) =~ ^end\ 1[2-6]\ [0-9]+\ [0-9]+\ 00000000$ ]] || fail 'how long it ran, or how it ended'
 echo "It is asked to close"
 begin ''; await 'run 0' 30; sleep 2; locked || fail 'no lock'; : >"$own/game.close"; await end 6; gone; [ ! -e "$own/game.close" ] || fail 'the wish is still there'
 ! locked || fail 'the lock is still there'

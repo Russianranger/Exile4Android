@@ -21,7 +21,8 @@ public final class Home extends Activity {
     static final int BG=0xff0d1218,CARD=0xff15202a,DIM=0xffafbec9,WHITE=0xfff4efe4,
             GOLD=0xffefc17d,SEA=0xff84d9c3,EDGE=0xff2b3944,ERR=0xfffca189;
     static final String[] TABS={"Play","Setup","Backups","Diagnostics"};
-    static final String WINLATOR="https://github.com/StevenMXZ/Winlator-Ludashi/releases";
+    /** The one that tests/real_winlator.sh runs. */
+    static final String WINLATOR="https://github.com/StevenMXZ/Winlator-Ludashi/releases/tag/5.1";
     private static final int PICK_FILE=80,PICK_FOLDER=81;
     int tab,epoch=-1,focus=-1;
     /** Android's settings are open for the permission that the folder picker needs next. */
@@ -381,6 +382,8 @@ public final class Home extends Activity {
             Winlator.Choice choice=new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false));
             // An open game only comes to the front, with what it was started with.
             if(!GameState.read(client).runs()){
+                // The end of the last game would end the session while this one is still starting.
+                GameState.forget(client);
                 Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice);
                 Session.choice=choice;
             }
@@ -487,11 +490,11 @@ public final class Home extends Activity {
         File client=Session.client(this);
         int container=prefs.getInt("container",1);
         boolean outside=client!=null&&!Winlator.inside(client,downloads()),builtIn=outside&&Winlator.builtIn(client,storage(),drive());
-        String detail=found?"Its first questions make container 1. Keep Proton 11 there, and allow access to all files. One more step saves power with DirectX 11: edit that container, and under Compatibility tap the DXVK Version 2.4.1-arm64ec-gplasync. It needs no translation."
-            :"Winlator runs the Windows game. Install the newest release, open it once and answer its first questions. Keep Proton 11, and allow access to all files. That makes container 1. Then come back.";
+        String detail=found?"Its first questions make container 1. Keep Proton 11 there, and allow access to all files. One more step saves power with DirectX 11: tap the pencil of that container, and under Compatibility choose the DXVK Version 2.4.1-arm64ec-gplasync. It needs no translation."
+            :"Winlator runs the Windows game. From its release 5.1 take the file bionic-vanilla.apk, 603 MB. Open it once and answer its questions. Keep Proton 11, and allow access to all files. That makes container 1. Then come back.";
         String path=builtIn?storage().getPath():outside?client.getParent():"";
-        if(found&&outside)detail+="\n"+(builtIn?"Your game is on Winlator's drive "+drive()+":. Only containers from before version 4.1 lack it. Add it there under Drives, with the path "+path
-            :"Your game is outside Winlator's own drives, so that container needs one more. Under Drives add "+drive()+": with the path "+path);
+        if(found&&outside)detail+="\n"+(builtIn?"Your game is on Winlator's drive "+drive()+":. Only containers from before version 4.1 lack it. Add it there under Storage, with the path "+path
+            :"Your game is outside Winlator's own drives, so that container needs one more. Under Storage add "+drive()+": with the path "+path);
         LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0))+" "+version(this,winlators.get(0)):"Not found"),detail);
         LinearLayout buttons=row(c);
         button(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
@@ -506,7 +509,7 @@ public final class Home extends Activity {
         // Older versions give a wrong path for memory cards in their own folder picker. The text field takes a pasted one.
         gap(extra,8);button(extra,"Copy path",false,()->{
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("path",path));
-            say("Copied. Paste it as the Target Path of the drive in Winlator.");
+            say("Copied. Paste it as the path of the drive in Winlator.");
         });
     }
     void heatCard(){

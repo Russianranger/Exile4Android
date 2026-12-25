@@ -75,6 +75,7 @@ static void note(HWND window, HRESULT graphics)
 
 int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
 {
+    ULONGLONG begun = GetTickCount64();
     char how[40] = "";
     int limit = 0;
     WNDCLASSW kind = {.lpfnWndProc = proc, .hInstance = self, .lpszClassName = L"POEWindowClass"};
@@ -96,7 +97,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
         DispatchMessageW(&message);
         if (message.message != WM_TIMER) continue;
         if (ticks % 20 == 10) note(window, graphics);
-        if (!limit || ticks < limit * 10) continue;
+        if (!limit || GetTickCount64() - begun < limit * 1000ull) continue;
         if (!strcmp(how, "crash")) RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, NULL);
         if (!strcmp(how, "again")) {
             STARTUPINFOW start = {.cb = sizeof start};

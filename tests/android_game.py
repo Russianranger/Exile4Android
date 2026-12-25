@@ -383,10 +383,11 @@ def play():
     reaches_game(51)
     tap_below('Diagnostics')
     reaches_game(52)
-    # The note about a session is a dialog. Its button is somewhere below the first card.
-    shell('input -d %d swipe 600 700 600 250 300' % panel[0])
-    for y in range(240, 780, 45):
-        tap_below((430, y))
+    # The note about a session is a dialog. Its button comes after the lines of the last sessions, so this feels its way down.
+    for step in range(40):
+        if step % 5 == 0:
+            shell('input -d %d swipe 700 650 700 400 900' % panel[0])
+        tap_below((430, 300 + step % 5 * 60))
         if len(windows_of_app()) > 1:
             break
     ui.save('two-screens-note')
@@ -493,7 +494,7 @@ def play():
     shown('with the path /storage/emulated/0"')
     ui.save('drive')
     ui.click('Drive F:  ·  Change')
-    shown('Under Drives add G: with the path /storage/emulated/0/Games')
+    shown('Under Storage add G: with the path /storage/emulated/0/Games')
     ui.click('Copy path')
     print('Setup and Play worked in the chosen folder on Android', shell('getprop ro.build.version.release').strip())
 
