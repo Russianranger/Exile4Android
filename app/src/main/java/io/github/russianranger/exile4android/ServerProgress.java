@@ -17,7 +17,7 @@ final class ServerProgress {
     }
     private static final Pattern UP=Pattern.compile("UP:(AUTH|PATCH|GATEWAY|LINK):([0-9]{1,7})");
     private static final Pattern STEP=Pattern.compile("(START|READY|SAVED):([12])(?::([0-9]{1,7}))?");
-    private static final Pattern IDLE=Pattern.compile("IDLE:([0-9]{1,6}):([0-9]{1,6}):([0-9]{1,6})");
+    private static final Pattern COST=Pattern.compile("(IDLE|LOAD):([0-9]{1,6}):([0-9]{1,6}):([0-9]{1,6}):([0-9]{1,7})");
     private static final Pattern FAIL=Pattern.compile("FAIL:([A-Z]{1,8}):(EXIT|TIMEOUT|BUSY|WEB|MISSING):([0-9]{1,5})");
     private String label,failure;
     private long changed;
@@ -47,9 +47,10 @@ final class ServerProgress {
             return "Failed · "+code.substring(5);
         }
         if((m=UP.matcher(code)).matches())return name(m.group(1))+(m.group(1).equals("LINK")?" connected after ":" up after ")+seconds(m.group(2));
-        if((m=IDLE.matcher(code)).matches()){
-            String text=String.format(Locale.US,"Idle, nobody connected: servers %s, PRoot %s of one core, %s MB",
-                percent(m.group(1)),percent(m.group(2)),m.group(3));
+        if((m=COST.matcher(code)).matches()){
+            String text=String.format(Locale.US,"%s: servers %s, PRoot %s of one core, %s MB",
+                m.group(1).equals("IDLE")?"Idle, nobody connected":"During "+(Integer.parseInt(m.group(5))+30)/60+" min of play",
+                percent(m.group(2)),percent(m.group(3)),m.group(4));
             summary+=" · "+text;
             return text;
         }

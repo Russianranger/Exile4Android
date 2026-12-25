@@ -62,7 +62,7 @@ class SessionTests(unittest.TestCase):
         labels = [':'.join(x.split(':')[1:3]) for x in lines]
         for label in ('START:1', 'READY:1', 'SAVED:1', 'START:2', 'READY:2', 'SAVED:2', 'UP:LINK'):
             self.assertIn(label, labels)
-        self.assertRegex('\n'.join(lines), r'E4A:IDLE:\d+:\d+:\d+\n')
+        self.assertRegex('\n'.join(lines), r'E4A:IDLE:\d+:\d+:\d+:\d+\n')
         self.assertEqual(lines[-1], 'E4A:SERVERS_OK')
         self.assertTrue((self.base / 'exile/data/login-keys.json').is_file())
 
@@ -211,7 +211,9 @@ class SessionTests(unittest.TestCase):
                 stop(child)
                 lines = child.stdout.read().splitlines()
                 self.assertEqual(child.wait(20), 0, lines)
+                self.assertRegex(lines[-2], r'^E4A:LOAD:\d+:\d+:\d+:\d+$')
                 self.assertRegex(lines[-1], r'^E4A:SAVED:1:\d+$')
+                self.assertIn('Cpus_allowed_list', (self.logs / 'cores.log').read_text())
                 child.stdin.close()
 
     def test_a_session_ends_when_a_server_does(self):

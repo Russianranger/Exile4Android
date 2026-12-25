@@ -91,6 +91,7 @@ public final class GameRehearsal {
             public void stopping(){stopping[0]=true;}
         });
         check(stopping[0]&&notes.stream().anyMatch(note->note.startsWith("Progress saved")),"no confirmed save: "+notes);
+        check(game.summary.matches(".* · During [0-9]+ min of play: servers [0-9.]+%, PRoot [0-9.]+% of one core, [0-9]{3,4} MB · Saved in .*"),game.summary);
         System.out.println("  "+game.summary);
     }
 

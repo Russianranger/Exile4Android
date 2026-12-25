@@ -92,7 +92,7 @@ def bundle(data, granularity=0x40000):
 
 def index(files, name="Tiny_00"):
     """One bundle with every file, and the index that finds them by path."""
-    body, records, table = b"", b"", b""
+    body, records, table = bytearray(), bytearray(), bytearray()
     for path, data in files.items():
         records += struct.pack("<Qiii", murmur64a(path.lower().encode()), 0, len(body), len(data))
         table += struct.pack("<i", 1) + path.encode() + b"\0"
@@ -100,7 +100,7 @@ def index(files, name="Tiny_00"):
     out = struct.pack("<i", 1) + struct.pack("<i", len(name)) + name.encode() + struct.pack("<i", len(body))
     out += struct.pack("<i", len(files)) + records
     out += struct.pack("<i", 1) + struct.pack("<Qiii", murmur64a(b""), 0, len(table), len(table))
-    return bundle(body), bundle(out + bundle(table))
+    return bundle(bytes(body)), bundle(out + bundle(bytes(table)))
 
 
 def murmur2(data, seed=0):

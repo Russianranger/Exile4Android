@@ -16,7 +16,7 @@ public final class RuntimeTestTest {
         +"case \"$*\" in\n"
         +"*proot_check.sh) echo E4A:PROOT_OK;;\n"
         +"*probe.sh*) [ ! -e no-tools ] || exit 1; for x in ARM64 SERVER_OK; do echo E4A:$x; done;;\n"
-        +"*server_session.sh*) for x in START:1 READY:1:900 SAVED:1:9 START:2 READY:2:300 IDLE:5:1:700 SAVED:2:9 SERVERS_OK; do echo E4A:$x; done;;\n"
+        +"*server_session.sh*) for x in START:1 READY:1:900 SAVED:1:9 START:2 READY:2:300 IDLE:5:1:700:15 SAVED:2:9 SERVERS_OK; do echo E4A:$x; done;;\n"
         +"esac\n";
     private static File home;
     private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);}

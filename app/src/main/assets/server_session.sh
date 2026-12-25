@@ -55,6 +55,7 @@ fail() {
 # Before the player's session is up this gives up on it. Afterwards it is how a session ends.
 cancel() {
     trap '' INT TERM HUP
+    [ -z "$serving" ] || cost LOAD
     stop_all
     if [ -n "$serving" ]; then [ "$ready" = 1 ]; exit; fi
     say CANCELLED
@@ -146,25 +147,36 @@ used() {
     ticks=$((ticks + ${12} + ${13}))
 }
 
-# What the servers cost with nobody connected: tenths of a millisecond of CPU per second, and resident megabytes.
-measure() {
-    local name server=0 tracer=0 began kb=0 key value rest tracer_pid=0 comm=
-    read -r comm <"/proc/$PPID/comm" 2>/dev/null
-    case $comm in *proot*) tracer_pid=$PPID ;; esac
-    pause "$settle"
+# Remembers what the servers and PRoot have used so far.
+tally() {
+    local name comm=
     ticks=0; for name in auth patch gateway; do used "${pid[$name]}"; done; server=$ticks
-    ticks=0; used "$tracer_pid"; tracer=$ticks
-    now; began=$ms
-    pause "$sample"
-    ticks=0; for name in auth patch gateway; do used "${pid[$name]}"; done; server=$((ticks - server))
-    ticks=0; used "$tracer_pid"; tracer=$((ticks - tracer))
-    now
+    ticks=0
+    read -r comm <"/proc/$PPID/comm" 2>/dev/null
+    case $comm in *proot*) used "$PPID" ;; esac
+    tracer=$ticks
+    now; since=$ms
+}
+
+# What they cost since then: tenths of a millisecond of CPU per second, resident megabytes, and seconds.
+cost() {
+    local name was_server=$server was_tracer=$tracer began=$since kb=0 key value rest
+    tally
+    [ $((ms - began)) -gt 0 ] || return
     for name in auth patch gateway; do
         while read -r key value rest; do
             [ "$key" = VmRSS: ] && kb=$((kb + value))
         done <"/proc/${pid[$name]}/status"
     done
-    say "IDLE:$((server * 100000 / (ms - began))):$((tracer * 100000 / (ms - began))):$((kb / 1024))"
+    say "$1:$(((server - was_server) * 100000 / (ms - began))):$(((tracer - was_tracer) * 100000 / (ms - began))):$((kb / 1024)):$(((ms - began) / 1000))"
+}
+
+# With nobody connected.
+measure() {
+    pause "$settle"
+    tally
+    pause "$sample"
+    cost IDLE
 }
 
 stop_all() {
@@ -247,6 +259,9 @@ case ${1-} in
         [ -s Client/Game.patched.exe ] || fail CLIENT MISSING
         start_all
         serving=1
+        tally
+        # Which cores Android gives the servers. That decides much of what they cost.
+        { cat /proc/$$/cgroup; grep Cpus_allowed_list "/proc/$$/status"; } >"$session/cores.log" 2>&1
         while :; do
             pause 5
             for name in auth patch gateway; do

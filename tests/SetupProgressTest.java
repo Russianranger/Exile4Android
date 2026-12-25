@@ -69,9 +69,9 @@ public final class SetupProgressTest {
         check(s.ready()&&s.status(99000).equals("Servers ready"),s.status(99000));
         s.stopping(100000);
         check(!s.ready()&&s.status(102000).equals("Saving and stopping · 2 s"),s.status(102000));
-        s.accept("E4A:SAVED:1:260",0);
+        s.accept("E4A:LOAD:310:21:812:1501",0);s.accept("E4A:SAVED:1:260",0);
         s.finish(0);
-        check(s.saved()&&s.summary.equals(" · Ready after 12.3 s · Saved in 0.3 s"),s.summary);
+        check(s.saved()&&s.summary.equals(" · Ready after 12.3 s · During 25 min of play: servers 3.10%, PRoot 0.21% of one core, 812 MB · Saved in 0.3 s"),s.summary);
         s.accept("E4A:FAIL:AUTH:EXIT:134",0);
         try{s.finish(1);throw new AssertionError("crash ignored");}catch(Stop e){check(e.getMessage().equals("Login server stopped early · exit 134 · Progress saved"),e.getMessage());}
         ServerProgress early=new ServerProgress(0,false);
