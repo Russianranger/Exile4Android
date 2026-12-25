@@ -100,7 +100,7 @@ final class ServerProgress {
             case "MISSING":return unit.equals("CLIENT")?"The prepared copy of the game program is missing. Prepare the folder again."
                 :"Game server stopped without confirming its save";
             default:
-                if(unit.equals("LIST"))return "The login list of the game is damaged, and its original could not be put back";
+                if(unit.equals("CARD"))return "The game folder did not take everything. Check the memory card, then try again";
                 if(unit.equals("ACCOUNT"))return "The new password was not accepted";
                 return name(unit)+" stopped early · exit "+code;
         }

@@ -148,8 +148,12 @@ class Ggpk:
 
 
 def gateway_list():
-    rows = ["Texas (US);Texas (US);203.0.113.7:20481;Realm", "Amsterdam (EU);Amsterdam (EU);198.51.100.23:20481;Realm"]
-    return b"\xff\xfe" + "\r\n".join(rows).encode("utf-16-le")
+    """The real format: an ID, a name, the login server, a server to measure the way to, and a switch."""
+    towns = ['Amsterdam', 'Auckland', 'California', 'Frankfurt', 'Hong Kong', 'London', 'Milan', 'Paris', 'Singapore', 'Sydney',
+             'Sao Paulo', 'Texas', 'Toronto', 'Washington']
+    hosts = [t.lower().replace(' ', '-') for t in towns]
+    rows = ['%s;%s (X);%s.login.example.com:20481;%s.speed.example.com;false' % (t, t, h, h) for t, h in zip(towns, hosts)]
+    return ('\ufeff' + '\r\n'.join(rows) + '\r\n').encode('utf-16-le')
 
 
 def main():

@@ -1,7 +1,6 @@
 package io.github.russianranger.exile4android;
 
 import java.io.*;
-import java.nio.file.Files;
 import java.util.*;
 
 /**
@@ -53,53 +52,14 @@ final class LocalGame {
     SetupProgress setup(boolean allowFast,String account,String password)throws Exception {
         // LocalExile's setup does not say when it takes an old copy of the program, because it does not know the new one.
         SetupProgress found=check(allowFast);
-        guarded(()->{
-            Guest guest=start("setup.log","setup",account==null?"":account,client.getPath());
-            guest.send(password==null?"":password);
-            prepare(guest,3*60*60*1000L);
-        });
+        try{LoginList.point(client);}
+        catch(Stop reason){throw reason;}
+        catch(IOException e){throw new Stop("The login list of the game could not be changed. Check the memory card, then try again.");}
+        finally{run.events.detail("Login list · "+LoginList.describe(client));}
+        Guest guest=start("setup.log","setup",account==null?"":account);
+        guest.send(password==null?"":password);
+        prepare(guest,3*60*60*1000L);
         return found;
-    }
-
-    /**
-     * Takes the changes of {@link #setup} out of the folder again. Short, and never cut off, because it edits a file of the
-     * game. Returns false if the login list stays changed because nobody has its original.
-     */
-    boolean undo(boolean allowFast)throws Exception {
-        run.choose(allowFast,false);
-        run.events.progress("Putting the login list back",false);
-        boolean[] done={false},lost={false};
-        guarded(()->{
-            Guest guest=start("undo.log","undo",client.getPath());
-            long end=run.device.now()+180000;
-            try{
-                guest.follow(()->{if(run.device.now()>end)throw new Stop("Timed out: Putting the login list back");},
-                    line->{if(line.startsWith("E4A:UNDONE")){done[0]=true;lost[0]=line.endsWith(":LIST_LOST");}});
-            }finally{
-                guest.stop(0);
-                discard();
-            }
-            if(!done[0])throw new Stop("The login list could not be put back. Close the game and try again.");
-        });
-        return !lost[0];
-    }
-
-    private interface Change { void run()throws Exception; }
-    /** Runs a change of the game folder. If the change of the login list in the archive is cut off, it never happened. */
-    private void guarded(Change change)throws Exception {
-        File archive=new File(client,"Content.ggpk"),kept=new File(ClientFolder.own(client),"archive.keep");
-        if(ArchiveGuard.settle(archive,kept))run.events.detail("The game's archive was repaired after an interruption");
-        if(archive.isFile()){
-            run.events.progress("Looking at the game's archive",false);
-            ProfileStore.mkdir(kept.getParentFile());
-            ArchiveGuard.keep(archive,kept);
-        }
-        boolean done=false;
-        try{change.run();done=true;}
-        finally{
-            if(done)Files.deleteIfExists(kept.toPath());
-            else try{ArchiveGuard.settle(archive,kept);}catch(IOException later){/* The next change tries again. */}
-        }
     }
 
     private SetupProgress prepare(Guest guest,long limit)throws Exception {
@@ -109,7 +69,7 @@ final class LocalGame {
         int exit;
         try{
             exit=guest.follow(()->{
-                if(!progress.writing())run.events.check();
+                run.events.check();
                 long now=run.device.now();
                 if(now>end)throw progress.timeout();
                 File[] pack=new File(profile,"data").listFiles(f->f.getName().matches("game-files[.]zip[.].*[.]tmp"));

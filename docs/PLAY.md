@@ -64,7 +64,8 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 ## What changes in your folder
 
 - **Game.exe** and **Game.patched.exe**, two copies of the game program, 159 MB together
-- the login list inside **Content.ggpk**, or **gateway_list.txt** in a Steam copy, points at the Thor. That is less than 1 KB, and the original list is kept
+- the login list inside **Content.ggpk**, or **gateway_list.txt** in a Steam copy, points at the Thor. That is one place of a few kilobytes, and the original is kept
+- if **Content.ggpk** has no checksum of its own, the server fills it in, 32 bytes. Without one the game would try to update itself
 - a folder **LocalExile** with the original list, the start files for Winlator and the copies of your characters
 
-**Setup → Game folder → Undo** puts the original list back and deletes the two copies. Your characters stay. If this copy of the game was already prepared by LocalExile on another computer, its original list is not known here. Undo then says so and leaves the list as it came.
+**Setup → Game folder → Undo** puts the original list back, byte for byte, and deletes the two copies. Your characters stay. If this copy of the game was already prepared by LocalExile on another computer, its original list is not known here. Undo then says so and leaves the list as it came.

@@ -35,8 +35,6 @@ if [ ! -s data/characters.db ]; then
     echo "characters of $account" >data/characters.db
 fi
 step login-list
-if grep -q 203.0.113.7:20481 Client/Content.ggpk; then
-    [ -e data/gateway_list.original.txt ] || grep 203.0.113.7 Client/Content.ggpk >data/gateway_list.original.txt
-    sed -i 's/203.0.113.7:20481/127.0.0.1:20493/' Client/Content.ggpk
-fi
+# The real one would change the list itself. The app has to have done that before.
+tr -d '\000' <Client/Content.ggpk | grep -q ';127.0.0.1:20493;' || fail 3 Client 'the login list still leads elsewhere'
 event '"done","message":"setup finished; start the game with LocalExile.exe"'

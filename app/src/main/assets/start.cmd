@@ -5,15 +5,19 @@ set "OWN=%USERPROFILE%\Documents\My Games\Path of Exile"
 set "HERE="
 set /p WANTED=<settings.id
 if exist "%OWN%\exile4android.id" set /p HERE=<"%OWN%\exile4android.id"
+if exist settings.again goto put
 if "%HERE%"=="%WANTED%" goto play
+:put
 if not exist settings.ini goto play
 if not exist "%OWN%\" md "%OWN%"
 set "LAST=%HERE%"
 if "%LAST%"=="" set "LAST=before"
 if exist "%OWN%\production_Config.ini" copy /y "%OWN%\production_Config.ini" "%OWN%\production_Config.%LAST%.ini" >nul
 set "FROM=settings.ini"
-if exist "%OWN%\production_Config.%WANTED%.ini" set "FROM=%OWN%\production_Config.%WANTED%.ini"
+if not exist settings.again if exist "%OWN%\production_Config.%WANTED%.ini" set "FROM=%OWN%\production_Config.%WANTED%.ini"
+set "HERE="
 copy /y "%FROM%" "%OWN%\production_Config.ini" >nul && copy /y settings.id "%OWN%\exile4android.id" >nul && set "HERE=%WANTED%"
+if "%HERE%"=="%WANTED%" if exist settings.again del settings.again
 :play
 rem The app reads this one to say that they are in place.
 if "%HERE%"=="%WANTED%" copy /y settings.id settings.applied >nul

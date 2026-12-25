@@ -1,6 +1,7 @@
 package io.github.russianranger.exile4android;
 
-import java.io.File;
+import java.io.*;
+import java.nio.file.Files;
 import java.util.*;
 
 /** The player's own folder with the Windows game. The app works in it where it is. */
@@ -58,8 +59,19 @@ final class ClientFolder {
     static File own(File folder){return new File(folder,OWN);}
     /** Whether there is anything in this folder that undo takes out, also after a setup that was cut off. */
     static boolean changed(File folder){
-        return new File(own(folder),"gateway_list.original.txt").isFile()||new File(folder,"Game.patched.exe").isFile()
+        return LoginList.kept(folder).isFile()||new File(folder,"Game.patched.exe").isFile()
             ||new File(folder,"Game.exe").isFile()&&original(folder)>=PROGRAM;
+    }
+    /**
+     * Takes out what setup has put in. The patched copy goes first: if this is cut off, no game starts any more, and it can
+     * be repeated. Returns false if the login list stays changed, because another program has changed it.
+     */
+    static boolean undo(File folder)throws IOException {
+        Files.deleteIfExists(new File(folder,"Game.patched.exe").toPath());
+        boolean whole=LoginList.restore(folder);
+        // This is LocalExile's copy only where the game's own program is beside it.
+        if(original(folder)>=PROGRAM)Files.deleteIfExists(new File(folder,"Game.exe").toPath());
+        return whole;
     }
 
     /**

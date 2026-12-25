@@ -115,7 +115,8 @@ public final class Home extends Activity {
             String op=prefs.getString("lastOp","");
             boolean played=op.equals("play");
             prefs.edit().putString("last",played?"The last session was cut off. The server saves every 15 seconds, so little can be missing."
-                :op.startsWith("client")||op.equals("undo")?"Work on the game folder was interrupted. Do it again.":"Previous task interrupted. Check the active profile.")
+                :op.startsWith("client")||op.equals("undo")?"Work on the game folder was interrupted. Do it again."
+                :op.equals("saves-restore")?"Going back to a copy was interrupted. Do it again.":"Previous task interrupted. Check the active profile.")
                 .putBoolean("ok",false).putBoolean("interrupted",false).putBoolean("cut",played).apply();
             // Its progress has no copy in the game folder yet, and an uninstall would take it along.
             if(played)Session.request(this,"saves-copy",null);
@@ -250,8 +251,7 @@ public final class Home extends Activity {
         if(missing!=null)return;
         card("First login","The game asks for an email. Type your account name there, click into the password field, type the password, then click Log In. Enter does nothing. With Save Login Details ticked you do this only once.");
         String settings=prefs.getString("settings",Winlator.DIRECTX);
-        int round=round();
-        boolean keep=settings.equals(Winlator.KEEP),applied=!keep&&Winlator.applied(Session.client(this),settings,round);
+        boolean keep=settings.equals(Winlator.KEEP),applied=!keep&&Winlator.applied(Session.client(this),settings);
         LinearLayout look=card("Game settings   ·   "+(keep?"left as they are":(settings.equals(Winlator.VULKAN)?"Vulkan":"DirectX 11")+(applied?", in place":", with the next start")),
             keep?"The game keeps its own settings file. A new one starts with DirectX 12, which Winlator does not offer by default."
                 :"Low details, 1280 × 720, at most 30 FPS. The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black. Each has settings, keys and a saved login of its own.");
@@ -262,7 +262,11 @@ public final class Home extends Activity {
         });
         if(applied){
             gap(choice,8);button(choice,"Apply again",false,()->confirm("Start over with these settings?","The next start of the game replaces its settings, your key bindings and the saved login with the first ones.",
-                "Start over",()->{prefs.edit().putInt("round-"+settings,round+1).apply();render(true);}));
+                "Start over",()->{
+                    try{new FileOutputStream(Winlator.again(Session.client(this))).close();}
+                    catch(IOException e){say("The game folder cannot be changed. Check the memory card.");}
+                    render(true);
+                }));
         }
     }
     /** Winlator variants on this device. They share the class name of the game screen, not the package name. */
@@ -290,14 +294,12 @@ public final class Home extends Activity {
         File folder=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         try{return folder.getCanonicalFile();}catch(IOException e){return folder;}
     }
-    /** How often the player has started over with the first settings of the chosen renderer. */
-    int round(){return prefs.getInt("round-"+prefs.getString("settings",Winlator.DIRECTX),0);}
     char drive(){return prefs.getString("drive","E").charAt(0);}
     void openGame(){
         File client=Session.client(this);
         if(client==null||winlators.isEmpty()){say("Winlator is not installed.");return;}
         try{
-            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),drive()),prefs.getString("settings",Winlator.DIRECTX),round(),prefs.getInt("container",1));
+            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),drive()),prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1));
             prefs.edit().putString("winlator",winlators.get(0)).apply();
             // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
             startActivity(new Intent().setClassName(winlators.get(0),Winlator.SCREEN).putExtra("shortcut_path",shortcut.getPath())
@@ -345,7 +347,7 @@ public final class Home extends Activity {
         TextView about=text(form,(again?"Everything is in place already. Doing it again repairs what is missing.\n\n":"")
             +"LocalExile works in this folder itself. It changes three things there:\n"
             +"•  adds Game.exe and Game.patched.exe, "+String.format(Locale.US,"%.0f MB",2*ClientFolder.program(client)/1e6)+"\n"
-            +"•  points the login list "+(steam?"gateway_list.txt":"inside Content.ggpk")+" at this device, less than 1 KB. The original list is kept\n"
+            +"•  points the login list "+(steam?"gateway_list.txt":"inside Content.ggpk")+" at this device, a few KB. The original is kept\n"
             +"•  adds a folder LocalExile with that list and copies of your characters\n\n"
             +"Undo takes the first two out again. Close the game first. Afterwards never start "+(steam?"PathOfExileSteam.exe":"PathOfExile.exe")+" from here: it would update the game past the version that the server runs."
             +(again?"":"\n\nThe first time also reads the game data. That can take many minutes, and the screen may go dark."),13,DIM,false);
@@ -393,7 +395,7 @@ public final class Home extends Activity {
             gap(buttons,8);
         }
         job(buttons,client==null?"Choose folder":"Change folder",client==null&&server,this::chooseFolder);
-        if(client==null||!server||!ClientFolder.changed(client))return;
+        if(client==null||!ClientFolder.changed(client))return;
         gap(buttons,8);job(buttons,"Undo",false,()->confirm("Take the changes out again?",
             "Close the game first. The original login list goes back into it, and the copies of the game program that were added are deleted. Your characters stay, and so does the folder LocalExile with their copies. You can prepare the game again at any time.",
             "Undo",()->start("undo",null)));

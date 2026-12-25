@@ -35,11 +35,11 @@ public final class SetupProgressTest {
         check(p.status(61000).equals("Reading the game data. This can take a while · about 49% · 60 s"),p.status(61000));
         p.packed(999L<<20);
         check(p.status(61000).contains("99%"),"never done before it is done");
-        check(!p.writing()&&!p.serving(),"too early");
+        check(!p.serving(),"too early");
         p.accept(event("\"step\",\"id\":\"login-list\",\"message\":\"checking the client\\u0027s login list ...\""),0);
-        check(p.writing()&&!p.status(0).contains("%"),"the archive is being edited");
+        check(!p.status(0).contains("%"),"the percentage of the step before");
         p.accept(event("\"done\",\"message\":\"setup finished; start the game with LocalExile.exe\""),0);
-        check(!p.writing()&&p.serving(),"servers");
+        check(p.serving(),"servers");
         p.accept("E4A:UP:AUTH:900",0);p.accept("E4A:READY:1:30000",0);p.accept("E4A:SAVED:1:300",0);
         check(p.accept("E4A:SETUP_OK",0).equals("Game folder prepared")&&!p.serving(),"end");
         p.finish(0);
@@ -50,7 +50,6 @@ public final class SetupProgressTest {
         stopped("different versions",3,error(3,"Client","Client mixes two builds: Client/PathOfExileSteam.exe is 3.29.3c"));
         stopped("No game files",3,error(3,"Client","Client has neither Content.ggpk (the standalone client) nor Bundles2/_.index.bin (the Steam client)"));
         stopped("No game program",3,error(3,"Client","Client does not hold a Path of Exile 3.29.3c or 3.29.3d executable."));
-        stopped("Close the game",3,error(3,"Client","could not change the client's login list; close every client and try again (exit 1; logs\\\\login-list.log):\\n"));
         stopped("could not be read",4,error(4,"Extraction","extracting game-pack failed (exit 1; logs\\\\extract-game-pack.log):\\nooz worker closed its output"));
         stopped("storage is full",3,error(3,"Client","auth-patch failed (exit 1; logs\\\\auth-patch.log):\\n[auth] No space left on device : '/opt/exile/Client/Game.patched.exe'"));
         stopped("cannot be changed",1,error(1,"Unexpected","System.IO.IOException: Read-only file system : '/opt/exile/Client/Game.exe'"));
@@ -62,7 +61,7 @@ public final class SetupProgressTest {
         stopped("Port 6112 is in use",1,done,"E4A:FAIL:PORTS:BUSY:6112");
         stopped("without confirming its save",1,done,"E4A:READY:1:9","E4A:FAIL:SAVE:MISSING:0");
         stopped("ended early",0,done,"E4A:READY:1:9","E4A:SAVED:1:9");   // the script never said it was done
-        stopped("original could not be put back",1,"E4A:FAIL:LIST:EXIT:1");   // before LocalExile's setup began
+        stopped("Check the memory card",1,done,"E4A:FAIL:CARD:EXIT:1");
         stopped("password was not accepted",1,done,"E4A:FAIL:ACCOUNT:EXIT:1");
 
         p=new SetupProgress(0);
@@ -84,6 +83,6 @@ public final class SetupProgressTest {
         try{s.finish(1);throw new AssertionError("crash ignored");}catch(Stop e){check(e.getMessage().equals("Login server stopped early · exit 134 · Progress saved"),e.getMessage());}
         ServerProgress early=new ServerProgress(0,false);
         try{early.finish(3);throw new AssertionError("cancel ignored");}catch(java.io.InterruptedIOException expected){}
-        System.out.println("Setup and session progress passed: real event lines, redaction, reasons, the guarded step and every way to end");
+        System.out.println("Setup and session progress passed: real event lines, redaction, reasons and every way to end");
     }
 }

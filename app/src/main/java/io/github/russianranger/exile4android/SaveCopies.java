@@ -3,6 +3,7 @@ package io.github.russianranger.exile4android;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.security.*;
 import java.text.*;
 import java.util.*;
 import java.util.zip.*;
@@ -47,9 +48,11 @@ final class SaveCopies {
             zip.putNextEntry(new ZipEntry(NAME));zip.write(account.getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             zip.finish();out.getFD().sync();
         }
-        read(part,null);
-        // A start that was cancelled changes nothing. Its copy must not push out an older state.
-        if(before.length>0&&same(part,before[0])){Files.delete(part.toPath());return;}
+        String content=sum(part);
+        if(content==null)throw new IOException("Copy not readable");
+        // A start that was cancelled changes nothing. Its copy must not push out an older state. But only a copy that can
+        // still be read makes this one superfluous.
+        if(before.length>0&&content.equals(sum(before[0]))){Files.delete(part.toPath());return;}
         if(!part.renameTo(new File(home,"saves-"+stamp().format(new Date(time))+".zip")))throw new IOException("Copy not kept");
         File[] all=list();
         for(int i=KEPT;i<all.length;i++)Files.deleteIfExists(all[i].toPath());
@@ -64,7 +67,7 @@ final class SaveCopies {
         File stage=new File(data,"restore");
         ProfileStore.remove(stage);ProfileStore.mkdir(stage);
         try{
-            String restored=read(copy,stage);
+            String restored=read(copy,stage,null);
             if(exist(data))create(data,account);
             for(String name:FILES)Files.deleteIfExists(new File(data,name).toPath());
             for(String name:new String[]{"auth.db-shm","characters.db-shm"})Files.deleteIfExists(new File(data,name).toPath());
@@ -73,18 +76,14 @@ final class SaveCopies {
             return restored;
         }finally{ProfileStore.remove(stage);}
     }
-    private static boolean same(File one,File other){
-        try(ZipFile a=new ZipFile(one);ZipFile b=new ZipFile(other)){
-            if(a.size()!=b.size())return false;
-            for(ZipEntry entry:Collections.list(a.entries())){
-                ZipEntry twin=b.getEntry(entry.getName());
-                if(twin==null||twin.getSize()!=entry.getSize()||twin.getCrc()!=entry.getCrc())return false;
-            }
-            return true;
-        }catch(IOException unreadable){return false;}
+    /** Stands for everything in a copy, read from its first to its last byte. Null if that fails. */
+    private static String sum(File copy)throws NoSuchAlgorithmException {
+        MessageDigest sum=MessageDigest.getInstance("SHA-256");
+        try{read(copy,null,sum);return ProfileStore.hash(sum.digest());}
+        catch(IOException damaged){return null;}
     }
     /** Reads every byte, so that a damaged copy is found by its checksums. Writes the files to a folder, or nowhere. */
-    private static String read(File copy,File to)throws IOException {
+    private static String read(File copy,File to,MessageDigest sum)throws IOException {
         String account="";
         Set<String> seen=new HashSet<>();
         byte[] buffer=new byte[65536];
@@ -95,6 +94,7 @@ final class SaveCopies {
                 String name=entry.getName();
                 boolean text=name.equals(NAME);
                 if(!seen.add(name)||!text&&!FILES.contains(name))throw new IOException("Unexpected file in the copy");
+                if(sum!=null)sum.update((name+"\n").getBytes(StandardCharsets.UTF_8));
                 ByteArrayOutputStream note=new ByteArrayOutputStream();
                 try(OutputStream out=text||to==null?note:new FileOutputStream(new File(to,name))){
                     long left=text?256:LIMIT;
@@ -102,6 +102,7 @@ final class SaveCopies {
                     while((n=zip.read(buffer))!=-1){
                         if((left-=n)<0)throw new IOException("Copy too large");
                         if(text||to!=null)out.write(buffer,0,n);
+                        if(sum!=null)sum.update(buffer,0,n);
                     }
                     if(out instanceof FileOutputStream)((FileOutputStream)out).getFD().sync();
                 }

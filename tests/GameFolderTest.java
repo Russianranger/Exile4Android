@@ -51,6 +51,29 @@ public final class GameFolderTest {
         Files.move(new File(steam,"PathOfExileSteam.exe").toPath(),new File(steam,"PathOfExileEGS.exe").toPath());
         refused("Epic",()->ClientFolder.look(steam));
 
+        // What setup has added goes again. The list of servers comes back, and the player's own files stay.
+        File loose=new File(home,"loose");
+        file(loose,"Bundles2/_.index.bin",9);file(loose,"PathOfExileSteam.exe",program);
+        byte[] list="Texas;Texas (US);dal.login.example.com:20481;dal.example.com;false\r\n".getBytes(StandardCharsets.UTF_16LE);
+        Files.write(new File(loose,"gateway_list.txt").toPath(),list);
+        LoginList.point(loose);
+        check(ClientFolder.changed(loose)&&!Arrays.equals(Files.readAllBytes(new File(loose,"gateway_list.txt").toPath()),list),"nothing changed");
+        file(loose,"Game.exe",program);file(loose,"Game.patched.exe",program);text(ClientFolder.own(loose),"saves.txt","characters");
+        for(int i=0;i<2;i++){
+            check(ClientFolder.undo(loose)&&!ClientFolder.changed(loose),"undo "+i);
+            check(Arrays.equals(Files.readAllBytes(new File(loose,"gateway_list.txt").toPath()),list),"list");
+            check(new TreeSet<>(Arrays.asList(loose.list())).equals(new TreeSet<>(Arrays.asList("Bundles2","LocalExile","PathOfExileSteam.exe","gateway_list.txt")))
+                &&ClientFolder.own(loose).list().length==1,"files after undo "+Arrays.toString(loose.list()));
+        }
+        // Prepared somewhere else: the copies go, and the player hears that the list stays.
+        LoginList.point(loose);Files.delete(LoginList.kept(loose).toPath());file(loose,"Game.exe",program);
+        check(!ClientFolder.undo(loose)&&!new File(loose,"Game.exe").exists()&&!ClientFolder.changed(loose),"undo without the original list");
+        // Where the game has no program of its own, Game.exe is the only one.
+        Files.delete(new File(loose,"PathOfExileSteam.exe").toPath());file(loose,"Game.exe",program);
+        check(!ClientFolder.changed(loose),"the player's own program");
+        ClientFolder.undo(loose);
+        check(new File(loose,"Game.exe").exists(),"the player's own program is gone");
+
         // LocalExile may take an old Game.exe although the game beside it has moved on.
         ClientFolder.unchanged(alone,"PathOfExile.exe");
         refused("updated itself",()->ClientFolder.unchanged(alone,"Game.exe"));
@@ -86,6 +109,13 @@ public final class GameFolderTest {
         File newest=copies.list()[0];
         copies.create(data,"exile");
         check(copies.list()[0].equals(newest)&&newest.getParentFile().list().length==5,"a copy of the same");
+        // Unless that one cannot be read any more. Then this state would have no copy at all.
+        String now=text(data,"characters.db");
+        Files.write(newest.toPath(),flip(Files.readAllBytes(newest.toPath())));
+        copies.restore(copies.list()[1],data,"exile");
+        check(!text(data,"characters.db").equals(now)&&!copies.list()[0].equals(newest),"a damaged copy stands for the current state");
+        copies.restore(copies.list()[0],data,"exile");
+        check(text(data,"characters.db").equals(now),"the state before is lost");
         text(data,"characters.db","characters 3");
         copies.restore(copies.list()[4],data,"exile");
         check(!text(data,"characters.db").equals("characters 3")&&copies.list().length==5,"oldest");
@@ -121,17 +151,23 @@ public final class GameFolderTest {
         File own=ClientFolder.own(client);
         for(String kind:new String[]{Winlator.DIRECTX,Winlator.VULKAN}){
             // Every start goes through the script, because only it can see whether this container has the settings.
-            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,0,1).getName());
+            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,1).getName());
             check(start.contains("start.cmd")&&!start.contains("execArgs"),start);
             check(text(own,"settings.ini").startsWith("\uFEFF[DISPLAY]\r\n")&&text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
             check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
-            check(!Winlator.applied(client,kind,0),"counts as applied before the start");
+            check(!Winlator.applied(client,kind),"counts as applied before the start");
             text(own,"settings.applied",text(own,"settings.id"));   // what the script does inside Winlator
-            check(Winlator.applied(client,kind,0)&&text(own,"settings.id").matches("[a-z0-9]+-0\r\n"),"mark");   // Part of a file name.
-            check(!Winlator.applied(client,kind,1),"apply again");
+            check(Winlator.applied(client,kind)&&text(own,"settings.id").matches("[a-z0-9]+\r\n"),"mark");   // Part of a file name.
+            check(Winlator.chosen(client).equals(kind),"a new installation does not know the choice");
+            text(own,Winlator.again(client).getName(),"");
+            check(!Winlator.applied(client,kind),"apply again");
+            Files.delete(Winlator.again(client).toPath());
         }
-        check(!Winlator.applied(client,Winlator.DIRECTX,0),"another renderer counts as applied");
-        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,0,1).getName());
+        check(!Winlator.applied(client,Winlator.DIRECTX),"another renderer counts as applied");
+        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1).getName());
+        check(Winlator.chosen(client).equals(Winlator.KEEP)&&Winlator.chosen(new File(home,"none"))==null,"choice");
+        text(own,"settings.id","something else");
+        check(Winlator.chosen(client)==null,"unknown settings");
         check(keep.contains("Game.patched.exe")&&keep.contains("\nexecArgs=")&&keep.contains("\nenvVars=DXVK_LOG_PATH=LocalExile\n"),"settings of the player replaced");
     }
 

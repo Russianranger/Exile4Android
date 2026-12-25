@@ -3,14 +3,15 @@ through Winlator's shortcut, and a confirmed save. LocalExile, the servers, the 
 programs take the same path in GameRehearsal."""
 import json
 import re
+import struct
 import subprocess
 import time
 
 import android_servers as servers
 import android_smoke as ui
+import make_client
 
 GAME = '/sdcard/Download/My Games/PoE'
-LIST = 'Texas (US);Texas (US);203.0.113.7:20481;Realm'
 
 
 def shell(script):
@@ -49,6 +50,30 @@ def handed_over():
     return log
 
 
+def archive():
+    """A small Content.ggpk with the structure of the real one."""
+    g = make_client.Ggpk()
+    bundles = g.folder('Bundles2', [g.file('_.index.bin', b'index' * 99)])
+    root = g.folder('', [bundles, g.file('gateway_list.txt', make_client.gateway_list()), g.file('other.txt', b'keep me')])
+    return g.finish(root)
+
+
+def in_folder():
+    """The archive as it is on the device now."""
+    return ui.adb('exec-out', "cat '%s/Content.ggpk'" % GAME)
+
+
+def servers_in(data):
+    """Where the login list of an archive leads, found the way the game finds it."""
+    root, = struct.unpack_from('<Q', data, 12)
+    names, count = struct.unpack_from('<II', data, root + 8)
+    for i in range(count):
+        at, = struct.unpack_from('<Q', data, root + 48 + 2 * names + 12 * i + 4)
+        length, kind, name = struct.unpack_from('<I4sI', data, at)
+        if kind == b'FILE' and data[at + 44:at + 42 + 2 * name].decode('utf-16-le') == 'gateway_list.txt':
+            return [row.split(';')[2] for row in data[at + 44 + 2 * name:at + length].decode('utf-16-le').splitlines()]
+
+
 def saves():
     return len(shell("ls '%s/LocalExile/saves'" % GAME).split())
 
@@ -71,7 +96,12 @@ def press_play():
 
 def play():
     # A game folder with a space in its path, as games have.
-    shell("mkdir -p '%s' && echo 'stand-in 3.29.3c' > '%s/PathOfExile.exe' && printf 'other data\\n%s\\n' > '%s/Content.ggpk'" % (GAME, GAME, LIST, GAME))
+    # The program is larger than any launcher, so that Undo knows whose copy Game.exe is.
+    shell("mkdir -p '%s' && cd '%s' && echo 'stand-in 3.29.3c' > PathOfExile.exe && truncate -s 17M PathOfExile.exe" % (GAME, GAME))
+    original = archive()
+    (ui.out / 'archive.bin').write_bytes(original)
+    ui.adb('push', str(ui.out / 'archive.bin'), GAME + '/Content.ggpk')
+    assert in_folder() == original and len(set(servers_in(original))) == 14
     ui.adb('install', '-r', '-g', 'winlator.apk')
     ui.adb('logcat', '-c')
     ui.adb('shell', 'am', 'force-stop', ui.id)
@@ -114,9 +144,13 @@ def play():
     result('Ready to play')
     files = shell("cd '%s' && find . -type f | sort" % GAME).splitlines()
     print(files)
-    assert files[:4] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', './LocalExile/gateway_list.original.txt'], files
+    assert files[:4] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', './LocalExile/login-list.original'], files
     assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[4]) and files[5:] == ['./PathOfExile.exe'], files
-    assert '127.0.0.1:20493' in shell("cat '%s/Content.ggpk'" % GAME)
+    changed = in_folder()
+    different = [i for i, (a, b) in enumerate(zip(original, changed)) if a != b]
+    assert len(changed) == len(original) and servers_in(changed) == ['127.0.0.1:20493'] * 14, servers_in(changed)
+    print('The archive differs in', different[-1] - different[0] + 1, 'of', len(original), 'bytes')
+    assert different[-1] - different[0] < len(make_client.gateway_list()) + 80, 'more than the list has changed'
     assert 'secret99' not in servers.inside('cat shared_prefs/foundation.xml; cat files/logs/*/*.log')
 
     # Play starts the servers and hands over to Winlator by itself. A script there puts the settings in place.
@@ -141,6 +175,10 @@ def play():
     ui.save('playing')
     ui.reach('Game settings   ·   DirectX 11, in place')
     ui.save('settings')
+    ui.click('Apply again')
+    ui.click('Start over')
+    ui.reach('Game settings   ·   DirectX 11, with the next start')
+    shell("rm '%s/LocalExile/settings.again'" % GAME)   # What the script does inside Winlator.
     ui.click('Play')   # The tab, which goes back to the top.
     ui.click('Open the game')
     assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in handed_over()
@@ -168,6 +206,7 @@ def play():
         game = json.loads(report.read('device.json'))['game']
         print(game)
         assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
+        assert game['loginList'].endswith(', 14 servers, 14 lead here, original kept'), game
         assert not any(b'secret99' in report.read(n) for n in names), 'the report holds the password'
     shell("rm -rf '%s/logs' '%s'/Exile4Android-diagnostics-*" % (GAME, GAME))
 
@@ -224,7 +263,7 @@ def play():
     ui.save('undo')
     ui.click('Undo')
     result('Changes taken out of the game folder')
-    assert LIST in shell("cat '%s/Content.ggpk'" % GAME)
+    assert in_folder() == original, 'not the original archive'
     left = shell("cd '%s' && find . -type f -not -path './LocalExile/*' | sort" % GAME).split()
     assert left == ['./Content.ggpk', './PathOfExile.exe'], left
     ui.reach('Prepare')
@@ -234,7 +273,7 @@ def play():
     result('Ready to play')
 
     # Then the game updates itself: it cannot be played any more, and its folder stays as it is.
-    shell("echo 'stand-in 3.30.0b, a larger program' > '%s/PathOfExile.exe'" % GAME)
+    shell("cd '%s' && echo 'stand-in 3.30.0b' > PathOfExile.exe && truncate -s 18M PathOfExile.exe" % GAME)
     refusal = 'This is another version of the game. The server runs 3.29.3c and 3.29.3d only.'
     ui.click('Play')
     shown('Step 2 of 3: prepare your game folder')
@@ -243,7 +282,7 @@ def play():
     ui.click('Prepare')
     ui.click('Prepare')
     result(refusal)
-    assert '127.0.0.1:20493' in shell("cat '%s/Content.ggpk'" % GAME)
+    assert in_folder() == changed
 
     # Chosen again it is refused as well, and then there is nothing to prepare.
     ui.reach('Change folder')

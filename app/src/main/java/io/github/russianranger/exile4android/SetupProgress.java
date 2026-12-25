@@ -19,7 +19,7 @@ final class SetupProgress {
         STEPS.put("extract","Reading the game data. This can take a while");
         STEPS.put("keys","Making the local copy of the game program");
         STEPS.put("account","Checking your account");
-        STEPS.put("login-list","Pointing the login list at this device");
+        STEPS.put("login-list","Checking the login list");
     }
     private final ServerProgress servers;
     private String label="Checking the game version",step="",failure;
@@ -109,7 +109,6 @@ final class SetupProgress {
                 if(message.contains("mixes two builds"))return "The game files and the game program in this folder are from different versions.";
                 if(message.contains(" has neither "))return "No game files in this folder.";
                 if(message.contains("does not hold"))return "No game program in this folder. It needs PathOfExile.exe or PathOfExileSteam.exe.";
-                if(message.contains("login list"))return "The login list could not be changed. Close the game and try again.";
                 return "The local copy of the game program could not be made.";
             case "Extraction":return "The game data could not be read. Files may be missing or damaged.";
             case "Usage":return first(message).replaceFirst("^\\[auth\\] [^:]*: ","");
@@ -120,8 +119,6 @@ final class SetupProgress {
     }
     /** The size of the unfinished pack. */
     void packed(long bytes){percent=(int)Math.min(99,bytes*100/PACK);}
-    /** The one step that edits a file of the game. It takes a moment and must not be cut off. */
-    boolean writing(){return step.equals("login-list");}
     /** The servers run, and have to save when they are stopped now. */
     boolean serving(){return prepared&&!done;}
     String status(long now){

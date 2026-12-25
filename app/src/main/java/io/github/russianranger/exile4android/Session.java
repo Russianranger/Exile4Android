@@ -214,6 +214,9 @@ public final class Session extends Service {
             File chosen=FolderAccess.path(this,tree);
             ClientFolder.look(chosen);
             if(!chosen.equals(client(this)))p.edit().putString("client",chosen.getPath()).remove("version").remove("prepared").apply();
+            // A new installation goes on with what the player had chosen before.
+            String settings=Winlator.chosen(chosen);
+            if(!p.contains("settings")&&settings!=null)p.edit().putString("settings",settings).apply();
         }
         File client=folder();
         // Without a version nothing can be prepared or played. A folder that is refused now must not keep its old one.
@@ -259,12 +262,12 @@ public final class Session extends Service {
     }
     private String undo(SharedPreferences p)throws Exception {
         File client=folder();
-        boolean[] whole={false};
-        RuntimePack.game(this,reporter,client,game->whole[0]=game.undo(p.getBoolean("fast",true)));
-        // Only now: after a failure it has to be possible to try again.
         p.edit().remove("prepared").apply();
-        return whole[0]?"Changes taken out of the game folder"
-            :"The copies of the game program are deleted. The login list was changed before this app came, so its original is not known. Only the game's own launcher can bring it back, and that also updates the game.";
+        boolean whole;
+        try{whole=ClientFolder.undo(client);}
+        catch(IOException e){throw new Stop("The changes could not all be taken out. Close the game, check the memory card and press Undo again.");}
+        return whole?"Changes taken out of the game folder"
+            :"The copies of the game program are deleted. The login list stays as it is, because another program had changed it.";
     }
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
@@ -376,7 +379,7 @@ public final class Session extends Service {
             .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator",""));
         if(client==null)return json;
         json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())
-            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX),p.getInt("round-"+p.getString("settings",Winlator.DIRECTX),0)));
+            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX))).put("loginList",LoginList.describe(client));
         JSONObject files=new JSONObject();
         for(String name:new String[]{"PathOfExile.exe","PathOfExileSteam.exe","Game.exe","Game.patched.exe","Content.ggpk","Bundles2/_.index.bin","gateway_list.txt","logs/Client.txt"})
             files.put(name,new File(client,name).length());

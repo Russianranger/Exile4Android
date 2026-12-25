@@ -3,6 +3,7 @@ package io.github.russianranger.exile4android;
 import java.io.*;
 import java.nio.charset.*;
 import java.nio.file.Files;
+import java.util.Arrays;
 
 /** What the user's Winlator needs to start the game: a shortcut file in its own format, and the game's first settings. */
 final class Winlator {
@@ -37,33 +38,39 @@ final class Winlator {
             +(arguments.isEmpty()?"":"execArgs="+arguments+"\nenvVars=DXVK_LOG_PATH="+ClientFolder.OWN+"\n");
     }
 
-    /** Names a set of settings. With another round the same ones are put in place again. */
-    private static String id(String settings,int round){return settings+"-"+round;}
-    /** Whether these settings were in place at the last start. */
-    static boolean applied(File folder,String settings,int round){
-        try{
-            File mark=new File(ClientFolder.own(folder),"settings.applied");
-            return mark.length()<64&&new String(Files.readAllBytes(mark.toPath()),StandardCharsets.US_ASCII).trim().equals(id(settings,round));
-        }catch(IOException none){return false;}
+    /** Whether these settings were in place at the last start, and the next one leaves them alone. */
+    static boolean applied(File folder,String settings){return settings.equals(mark(folder,"settings.applied"))&&!again(folder).exists();}
+    /** The settings that the player chose last in this folder, or null. They outlive the app, like everything in there. */
+    static String chosen(File folder){
+        String last=mark(folder,"settings.id");
+        return Arrays.asList(DIRECTX,VULKAN,KEEP).contains(last)?last:null;
     }
+    private static String mark(File folder,String name){
+        try{
+            File mark=new File(ClientFolder.own(folder),name);
+            return mark.length()<64?new String(Files.readAllBytes(mark.toPath()),StandardCharsets.US_ASCII).trim():null;
+        }catch(IOException none){return null;}
+    }
+    /** While this is there, the next start puts the first settings in place again. The script then deletes it. */
+    static File again(File folder){return new File(ClientFolder.own(folder),"settings.again");}
 
     /**
      * Writes the shortcut that starts the game. Winlator's files are closed to other apps, so the settings go along: a
      * small script inside Winlator puts them where the game looks, once in every container, and then starts the game. It
-     * keeps one settings file for each name that {@link #id} gives.
+     * keeps a settings file for each renderer.
      *
      * @param windows the folder as {@link #path} gives it
      */
-    static File prepare(Assets assets,File folder,String windows,String settings,int round,int container)throws IOException {
+    static File prepare(Assets assets,File folder,String windows,String settings,int container)throws IOException {
         File own=ClientFolder.own(folder);
         ProfileStore.mkdir(own);
+        write(new File(own,"settings.id"),settings+"\r\n");
         String text;
         if(settings.equals(KEEP))text=shortcut(windows,GAME,ARGUMENTS,container);
         else{
             text=shortcut(windows+"\\"+ClientFolder.OWN,FIRST,"",container);
             // With a byte order mark, as the game itself writes this file.
             write(new File(own,"settings.ini"),"\uFEFF"+read(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
-            write(new File(own,"settings.id"),id(settings,round)+"\r\n");
             write(new File(own,FIRST),read(assets,FIRST));
         }
         File shortcut=new File(own,"LocalExile.desktop");
