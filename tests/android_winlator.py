@@ -138,20 +138,25 @@ def native_layer():
     press('Edit')
     press('Compatibility')
     press('DXVK Version')
-    press('Search')
-    shell('input text 2.4.1-arm64ec')
-    press(LAYER)
-    servers.until('the graphics layer', lambda: LAYER in (now := names()) and 'Download' not in now, 90)
-    for _ in range(4):   # The keyboard, the list, and then the page itself.
-        shell('input keyevent KEYCODE_BACK')
+    for _ in range(12):
+        if LAYER in names():
+            break
+        shell('input swipe 1200 800 1200 450 400')
         time.sleep(1.5)
+    press(LAYER)
+    time.sleep(12)
+    shell('input keyevent KEYCODE_BACK')   # Closes the list.
+    for _ in range(20):
         now = names()
-        if 'DXVK Version' in now and 'Search' not in now:
-            say('DXVK Version:', now[now.index('DXVK Version') + 1])
-            assert LAYER in now, now
-        if 'Container-1' in now and 'Container settings' not in now:
-            return
-    raise RuntimeError('No way back to the containers: %s' % now)
+        if LAYER in now:
+            break
+        time.sleep(2)
+    say('DXVK Version:', now[now.index('DXVK Version') + 1])
+    assert now[now.index('DXVK Version') + 1] == LAYER, now
+    ui.save('layer')
+    shell('input keyevent KEYCODE_BACK')
+    time.sleep(2)
+    assert 'Container settings' not in names() and 'Container-1' in names(), names()
 
 
 def whole():

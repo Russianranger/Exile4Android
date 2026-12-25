@@ -36,10 +36,6 @@ shell('settings put secure immersive_mode_confirmations confirmed; svc bluetooth
 ui.adb('install', '-g', 'winlator.apk'); shell('appops set %s MANAGE_EXTERNAL_STORAGE allow' % w.WINLATOR)
 w.first_run()
 try:
-    w.press('Edit'); w.press('Compatibility'); w.press('DXVK Version'); w.press('Search')
-    shell('input text 2.4.1-arm64ec'); look('typed')
-    w.press(w.LAYER)
-    for i in range(8): time.sleep(2); look('after-%d' % i)
-    for i in range(4): shell('input keyevent KEYCODE_BACK'); look('back-%d' % i)
+    w.native_layer(); look('containers')
 finally:
     print(shell('dumpsys activity activities | grep -i resumed'))
