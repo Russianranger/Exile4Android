@@ -3,7 +3,7 @@ package io.github.russianranger.exile4android;
 import java.io.*;
 import java.nio.charset.*;
 import java.nio.file.Files;
-import java.util.Arrays;
+import java.util.*;
 
 /** What the user's Winlator needs to start the game: a shortcut file in its own format, and the game's first settings. */
 final class Winlator {
@@ -13,29 +13,55 @@ final class Winlator {
     static final String GAME="Game.patched.exe",ARGUMENTS="--patching-server 127.0.0.1:12995",FIRST="start.cmd";
     /** Settings to put in place, or none. */
     static final String DIRECTX="dx11",VULKAN="vulkan",KEEP="keep";
+    /** Winlator's own drive for the whole internal storage. Its containers have it since version 4.1. */
+    static final char STORAGE='F';
 
     /**
-     * The folder as Windows programs see it. Winlator's drive D: is Download. Any other place needs one more drive,
-     * which then has to lead to the folder that holds the game folder.
+     * The folder as Windows programs see it. Winlator's drive D: is Download, and F: the internal storage. Any other place
+     * needs one more drive, which then has to lead to the folder that holds the game folder.
      */
-    static String path(File folder,File downloads,char drive)throws Stop {
-        String path=folder.getPath(),base=downloads.getPath();
-        String windows=path.startsWith(base+"/")?"D:"+path.substring(base.length()):drive+":/"+folder.getName();
+    static String path(File folder,File downloads,File storage,char drive)throws Stop {
+        String path=folder.getPath(),windows;
+        if(inside(folder,downloads))windows="D:"+path.substring(downloads.getPath().length());
+        else if(builtIn(folder,storage,drive))windows=drive+":"+path.substring(storage.getPath().length());
+        else windows=drive+":/"+folder.getName();
         // The way to the game leads through old Windows calls that know only the letters of one code page.
         if(!StandardCharsets.US_ASCII.newEncoder().canEncode(windows))throw new Stop("Rename the game folder so that its path has only plain English letters, digits and spaces.");
         // Winlator looks for the last "wine " in the line to find where the path begins.
         if(windows.contains("wine ")||windows.contains("\""))throw new Stop("Rename the game folder. Winlator cannot start a game from \""+windows+"\".");
         return windows.replace('/','\\');
     }
-    static boolean inDownloads(File folder,File downloads){return folder.getPath().startsWith(downloads.getPath()+"/");}
+    static boolean inside(File folder,File place){return folder.getPath().startsWith(place.getPath()+"/");}
+    /** Whether this drive leads there without anything to set up. */
+    static boolean builtIn(File folder,File storage,char drive){return drive==STORAGE&&inside(folder,storage);}
 
-    /** @param directory of the program, as {@link #path} gives it */
-    static String shortcut(String directory,String program,String arguments,int container){
+    /**
+     * @param directory of the program, as {@link #path} gives it
+     * @param extras Winlator's settings for this game. Those that are not named come from the container.
+     */
+    static String shortcut(String directory,String program,int container,Map<String,String> extras){
         // Winlator removes escapes twice. With fewer backslashes it fails while it reads the file. It also takes the
         // last dot of this line for the program's extension, so the arguments have to go elsewhere.
-        return "[Desktop Entry]\nName=LocalExile\nExec=wine "+(directory+"\\"+program).replace("\\","\\\\\\\\")
-            +"\nType=Application\nStartupNotify=True\ncontainer_id:"+container+"\n\n[Extra Data]\n"
-            +(arguments.isEmpty()?"":"execArgs="+arguments+"\nenvVars=DXVK_LOG_PATH="+ClientFolder.OWN+"\n");
+        StringBuilder text=new StringBuilder("[Desktop Entry]\nName=LocalExile\nExec=wine ").append((directory+"\\"+program).replace("\\","\\\\\\\\"))
+            .append("\nType=Application\nStartupNotify=True\ncontainer_id:").append(container).append("\n\n[Extra Data]\n");
+        extras.forEach((name,value)->text.append(name).append('=').append(value).append('\n'));
+        return text.toString();
+    }
+    /** What the app sets with every start. The rest of the file belongs to Winlator, which keeps the player's choices there. */
+    private static final Set<String> OURS=new HashSet<>(Arrays.asList("execArgs","envVars","nativeFpsLimit","nativeFpsLimiterEnabled","graphicsFpsPreset","cpuList","syncCpuTopology"));
+    private static Map<String,String> kept(File shortcut){
+        Map<String,String> extras=new LinkedHashMap<>();
+        if(shortcut.length()<1<<16)try{
+            boolean extra=false;
+            for(String line:new String(Files.readAllBytes(shortcut.toPath()),StandardCharsets.UTF_8).split("\\R")){
+                if(line.startsWith("["))extra=line.equals("[Extra Data]");
+                else if(extra&&line.matches("[A-Za-z0-9_]{1,40}=.{1,500}")){
+                    String name=line.substring(0,line.indexOf('='));
+                    if(!OURS.contains(name))extras.put(name,line.substring(name.length()+1));
+                }
+            }
+        }catch(IOException none){/* The first start. */}
+        return extras;
     }
 
     /** Whether these settings were in place at the last start, and the next one leaves them alone. */
@@ -57,34 +83,43 @@ final class Winlator {
     /**
      * Writes the shortcut that starts the game. Winlator's files are closed to other apps, so the settings go along: a
      * small script inside Winlator puts them where the game looks, once in every container, and then starts the game. It
-     * keeps a settings file for each renderer.
+     * keeps a settings file for each renderer. It also starts the helper that tells the app how the game is doing.
      *
      * @param windows the folder as {@link #path} gives it
+     * @param limit frames per second at most, or 0
+     * @param cores the only ones for the game, such as "3,4,5,6", or empty for all
      */
-    static File prepare(Assets assets,File folder,String windows,String settings,int container)throws IOException {
-        File own=ClientFolder.own(folder);
+    static File prepare(Assets assets,File folder,String windows,String settings,int container,int limit,String cores)throws IOException {
+        File own=ClientFolder.own(folder),shortcut=new File(own,"LocalExile.desktop");
         ProfileStore.mkdir(own);
         write(new File(own,"settings.id"),settings+"\r\n");
-        String text;
-        if(settings.equals(KEEP))text=shortcut(windows,GAME,ARGUMENTS,container);
-        else{
-            text=shortcut(windows+"\\"+ClientFolder.OWN,FIRST,"",container);
+        // Starting over includes what the player has changed in Winlator's menu.
+        Map<String,String> extras=again(folder,settings).exists()?new LinkedHashMap<>():kept(shortcut);
+        // Winlator's overlay shows the frame rate and the power. Its own menu switches it off for good.
+        extras.putIfAbsent("hudMode","2");
+        extras.put("nativeFpsLimit",String.valueOf(limit));
+        if(!cores.isEmpty())extras.put("cpuList",cores);
+        if(settings.equals(KEEP)){
+            extras.put("execArgs",ARGUMENTS);extras.put("envVars","DXVK_LOG_PATH="+ClientFolder.OWN);
+            write(shortcut,shortcut(windows,GAME,container,extras));
+        }else{
             // With a byte order mark, as the game itself writes this file.
-            write(new File(own,"settings.ini"),"\uFEFF"+read(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
-            write(new File(own,FIRST),read(assets,FIRST));
+            write(new File(own,"settings.ini"),"\uFEFF"+text(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
+            write(new File(own,FIRST),text(assets,FIRST));
+            Files.write(new File(own,GameState.PROGRAM).toPath(),read(assets,GameState.PROGRAM));
+            write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,container,extras));
         }
-        File shortcut=new File(own,"LocalExile.desktop");
-        write(shortcut,text);
         return shortcut;
     }
-    private static String read(Assets assets,String name)throws IOException {
-        ByteArrayOutputStream text=new ByteArrayOutputStream();
+    private static byte[] read(Assets assets,String name)throws IOException {
+        ByteArrayOutputStream all=new ByteArrayOutputStream();
         byte[] buffer=new byte[4096];
         try(InputStream in=assets.open(name)){
             int n;
-            while((n=in.read(buffer))!=-1)text.write(buffer,0,n);
+            while((n=in.read(buffer))!=-1)all.write(buffer,0,n);
         }
-        return new String(text.toByteArray(),StandardCharsets.US_ASCII);
+        return all.toByteArray();
     }
+    private static String text(Assets assets,String name)throws IOException {return new String(read(assets,name),StandardCharsets.US_ASCII);}
     private static void write(File file,String text)throws IOException {Files.write(file.toPath(),text.getBytes(StandardCharsets.UTF_8));}
 }

@@ -32,6 +32,8 @@ export Game_PACKET_DUMPS=0
 
 # Seconds. Host tests shorten these. The first start builds the game databases, so it gets ten minutes.
 start_limit=${E4A_START_LIMIT:-600} save_limit=${E4A_SAVE_LIMIT:-60} settle=${E4A_SETTLE:-5} sample=${E4A_SAMPLE:-15}
+# Cool mode: the small processor cores, such as 0,1,2, and those with the middle ones added. Both are empty without it.
+cool=${E4A_CORES:-} more=${E4A_MORE_CORES:-} hold=${E4A_HOLD:-60}
 declare -A pid=()
 round=1
 ready=
@@ -41,6 +43,22 @@ say() { printf 'E4A:%s\n' "$1"; }
 
 # The time in $ms. No process is started: that is slow in the guest.
 now() { ms=$((${EPOCHREALTIME/[^0-9]/} / 1000)); }
+
+# Keeps everything that runs here on the cores $1. PRoot stands between the programs and the system, so it goes along.
+# If Android does not allow it, all cores are used as usual.
+cores() {
+    local name one all=
+    read -r name <"/proc/$PPID/comm" 2>/dev/null
+    case ${name-} in *proot*) all=$PPID ;; esac
+    for name in "${!pid[@]}"; do all+=" ${pid[$name]}"; done
+    if taskset -cp "$1" $$ >/dev/null 2>&1; then
+        for one in $all; do taskset -acp "$1" "$one" >/dev/null 2>&1; done
+        say "CORES:$1"
+    else
+        cool=
+        say CORES:ALL
+    fi
+}
 
 # Milliseconds since $1, in $took. Android may correct its clock meanwhile, and the app takes only sane numbers.
 since() { now; took=$((ms - $1)); [ $took -ge 0 ] && [ $took -le 9999999 ] || took=0; }
@@ -175,8 +193,26 @@ cost() {
     say "$1:$(((server - was_server) * 100000 / (ms - began))):$(((tracer - was_tracer) * 100000 / (ms - began))):$((kb / 1024)):$(((ms - began) / 1000))"
 }
 
+# In cool mode the servers live on the small cores. Those need less power for the same work, and more time. But a game
+# server that is late slows the whole world down. So it gets the middle cores as soon as it keeps one small core busy for
+# 60 % of the time, and gives them back after a minute, then after two, four and so on.
+wide= load=0 looked=0
+balance() {
+    local was=$load began=$looked percent
+    now; looked=$ms; ticks=0; used "${pid[gateway]}"; load=$ticks
+    [ $began -gt 0 ] && [ $((looked - began)) -gt 500 ] || return
+    percent=$(((load - was) * 1000 / (looked - began)))
+    if [ -z "$wide" ]; then
+        [ $percent -lt 60 ] || { wide=$looked; cores "$more"; }
+    # The middle cores are about four times as fast.
+    elif [ $((looked - wide)) -ge $((hold * 1000)) ] && [ $percent -lt 15 ]; then
+        wide= hold=$((hold * 2)); cores "$cool"
+    fi
+}
+
 # With nobody connected.
 measure() {
+    [ -z "$cool" ] || cores "$cool"
     pause "$settle"
     tally
     pause "$sample"
@@ -250,6 +286,8 @@ case ${1-} in
         # sends one line: the password, or nothing. It has already led the game's login list to this device, so
         # LocalExile leaves the game's archive alone.
         IFS= read -r password
+        # Nothing here is in a hurry.
+        [ -z "$cool" ] || cores "$cool"
         # An interrupted extraction leaves its unfinished file. The patched copy is always made anew: setup would judge
         # an old one by its date, and dates on a memory card can be off.
         rm -f data/game-files.zip.*.tmp Client/Game.patched.exe
@@ -276,16 +314,19 @@ case ${1-} in
         [ -s Client/Game.patched.exe ] || fail CLIENT MISSING
         start_all
         serving=1
+        # Not before: the start is short, and the player waits for it.
+        [ -z "$cool" ] || cores "$cool"
         tally
         # Which cores Android gives the servers. That decides much of what they cost.
         { cat /proc/$$/cgroup; grep Cpus_allowed_list "/proc/$$/status"; } >"$session/cores.log" 2>&1
         while :; do
-            pause 5
+            if [ -n "$cool" ]; then pause 2; else pause 5; fi
             for name in auth patch gateway; do
                 alive $name && continue
                 wait "${pid[$name]}"
                 fail "${name^^}" EXIT $?
             done
+            [ -z "$cool" ] || balance
         done
         ;;
     *)

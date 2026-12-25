@@ -1,0 +1,58 @@
+package io.github.russianranger.exile4android;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Locale;
+import java.util.regex.*;
+
+/**
+ * What native/watch.c says about the game. That runs inside Winlator, where this app cannot look, and it leaves one line in
+ * the game folder. Without it everything works as before, only the player has to stop the servers himself.
+ */
+final class GameState {
+    static final String PROGRAM="watch.exe",STATUS="game.status",CLOSE="game.close";
+    private static final Pattern LINE=Pattern.compile("(wait|run|crash|end)(?: ([0-9]{1,7}) ([0-9]{1,10}) ([0-9]{1,6})(?: ([0-9a-f]{8}))?)?");
+    /** "wait", "run", "crash", "end", or empty if nothing is known. */
+    final String kind;
+    /** How long the game has been running, and the memory it has at the moment. */
+    final int seconds,megabytes;
+    /** Milliseconds of processor time, all cores together. */
+    final long cpu;
+    /** Windows' exit code, hexadecimal, after the end. */
+    final String code;
+    private GameState(String kind,int seconds,long cpu,int megabytes,String code){
+        this.kind=kind;this.seconds=seconds;this.cpu=cpu;this.megabytes=megabytes;this.code=code;
+    }
+    static GameState read(File client){
+        try{
+            File file=new File(ClientFolder.own(client),STATUS);
+            Matcher m=LINE.matcher(file.length()<200?new String(Files.readAllBytes(file.toPath()),StandardCharsets.US_ASCII).trim():"");
+            if(m.matches()&&(m.group(1).equals("wait")||m.group(2)!=null))
+                return m.group(2)==null?new GameState("wait",0,0,0,""):new GameState(m.group(1),Integer.parseInt(m.group(2)),Long.parseLong(m.group(3)),
+                    Integer.parseInt(m.group(4)),m.group(5)==null?"":m.group(5));
+        }catch(IOException none){/* Nothing has been written yet. */}
+        return new GameState("",0,0,0,"");
+    }
+    /** Before a start: what an earlier game has left does not count. */
+    static void forget(File client)throws IOException {
+        for(String name:new String[]{STATUS,CLOSE})Files.deleteIfExists(new File(ClientFolder.own(client),name).toPath());
+    }
+    /** Asks the game to close, the way the button in its corner would. */
+    static void close(File client)throws IOException {new FileOutputStream(new File(ClientFolder.own(client),CLOSE)).close();}
+
+    boolean runs(){return kind.equals("run")||kind.equals("crash");}
+    boolean over(){return kind.equals("end")||kind.equals("crash");}
+    /** Whether something went wrong: a crash, an error code of Windows, or an end before anybody could have played. */
+    boolean failed(){return kind.equals("crash")||kind.equals("end")&&(seconds<45||code.matches("[c8].*"));}
+    /** For the player and the report, or empty while it runs. */
+    String end(){
+        if(kind.equals("crash"))return "The game crashed after "+time();
+        if(!kind.equals("end"))return "";
+        return "The game closed after "+time()+(failed()&&!code.equals("00000000")?", code "+code:"");
+    }
+    private String time(){return seconds<120?seconds+" s":(seconds+30)/60+" min";}
+    /** Cores that the game kept busy, on average. */
+    double cores(){return seconds<20?0:cpu/1000d/seconds;}
+    String cost(){return seconds<20?"":String.format(Locale.US,"game %.1f cores, %.1f GB",cores(),megabytes/1024d);}
+}

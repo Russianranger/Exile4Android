@@ -186,11 +186,17 @@ final class RuntimePack {
         ProfileStore.remove(work);ProfileStore.mkdir(work);
         // Not the cache folder: Android may empty that while the servers use it. The short name keeps socket paths legal.
         File tmp=new File(ctx.getDir("t",Context.MODE_PRIVATE),label);
-        return new Runner(new Runner.Device(){
+        Runner run=new Runner(new Runner.Device(){
             public InputStream asset(String name)throws IOException {return ctx.getAssets().open(name);}
             public long now(){return android.os.SystemClock.uptimeMillis();}
             public void send(int pid,int signal)throws Exception {Os.kill(pid,signal);}
         },events,proot,loader,root,work,tmp);
+        // Not the Windows test. That one shows how fast this device can draw.
+        if(this==SERVER&&Session.cool(ctx)){
+            List<Cores.Group> groups=Cores.groups();
+            run.cores=Cores.small(groups);run.moreCores=Cores.more(groups);
+        }
+        return run;
     }
     /** Runs this runtime's test. The result is one line of measurements. */
     String probe(Context ctx,Events events,boolean allowFast)throws Exception {

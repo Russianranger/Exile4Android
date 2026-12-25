@@ -34,6 +34,8 @@ public final class Home extends Activity {
     FramePanel panel;
     LinearLayout page,nav;
     TextView status;
+    /** Power and heat during a session, on the Play page only. */
+    TextView live;
     ScrollView scroll;
     final Handler main=new Handler(Looper.getMainLooper());
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -129,12 +131,16 @@ public final class Home extends Activity {
         @Override public void run(){
             if(epoch!=Session.change||(panel==null&&showProbe()))render(true);
             if(Session.busy.get())status.setText(Session.progress);
+            if(live!=null&&Session.ready)live.setText(vitals());
             if(Session.launch&&Session.ready){Session.launch=false;openGame();}
             main.postDelayed(this,Session.ready?1000:200);
         }
     };
     @Override protected void onResume(){
         super.onResume();
+        // On the Thor's lower screen this app covers nothing.
+        Display here=getDisplay();
+        Session.covered=here!=null&&here.getDisplayId()==Display.DEFAULT_DISPLAY&&!isInMultiWindowMode();
         winlators=findWinlator();
         if(asking){
             asking=false;
@@ -142,11 +148,11 @@ public final class Home extends Activity {
         }
         // Winlator says nothing when it lacks the container: its screen just closes again.
         if(opened>0&&SystemClock.elapsedRealtime()-opened<5000&&Session.ready)
-            confirm("The game did not start?","Winlator closed at once. Open Winlator and check that container "+prefs.getInt("container",1)+" exists, then try again.","Open Winlator",this::openWinlator);
+            confirm("The game did not start?","Winlator closed at once. Either it has no container "+prefs.getInt("container",1)+", or it was still busy with it. Close Winlator completely, open it again and look under Containers. Then try once more.","Open Winlator",this::openWinlator);
         opened=0;
         render(true);main.post(tick);
     }
-    @Override protected void onPause(){main.removeCallbacks(tick);super.onPause();}
+    @Override protected void onPause(){Session.covered=false;main.removeCallbacks(tick);super.onPause();}
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e){return (panel!=null&&panel.stick(e))||super.dispatchGenericMotionEvent(e);}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         if(panel!=null&&panel.key(e))return true;
@@ -160,7 +166,7 @@ public final class Home extends Activity {
     boolean showProbe(){return "probe-windows".equals(Session.action)&&Session.busy.get()&&Session.frames;}
     void render(boolean retain){
         int y=retain&&scroll!=null?scroll.getScrollY():0;
-        panel=null;epoch=Session.change;
+        panel=null;live=null;epoch=Session.change;
         // Keep the picture on during a test. Installs only need the processor, and the service sees to that.
         if(Session.busy.get()&&(Session.action.startsWith("probe")||Session.playing()&&!Session.ready))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -238,8 +244,10 @@ public final class Home extends Activity {
         LinearLayout content=layout(false);pad(content,compact?15:21,compact?14:22);
         TextView eyebrow=text(content,"THOR   /   LOCALEXILE",10,GOLD,true);eyebrow.setLetterSpacing(.12f);
         gap(content,7);text(content,"Path of Exile",compact?22:30,WHITE,false).setTypeface(Typeface.SERIF);
-        gap(content,5);text(content,up?"The servers run on this device.\nClose the game before you stop them.":playing?"The game opens when its servers are up."
+        gap(content,5);text(content,up?"The servers run on this device. "+(prefs.getString("settings",Winlator.DIRECTX).equals(Winlator.KEEP)?"Close the game before you stop them."
+                :"They save and stop by themselves when you close the game."):playing?"The game opens when its servers are up."
             :missing!=null?missing:prefs.getString("version","")+"\nAccount: "+prefs.getString("account","your LocalExile account"),compact?12:14,DIM,false);
+        if(up){gap(content,6);live=text(content,vitals(),compact?12:14,SEA,true);}
         gap(content,compact?11:17);LinearLayout buttons=row(content);
         if(up){
             button(buttons,"Open the game",true,this::openGame);gap(buttons,8);
@@ -255,6 +263,7 @@ public final class Home extends Activity {
         LinearLayout look=card("Game settings   ·   "+(keep?"left as they are":(settings.equals(Winlator.VULKAN)?"Vulkan":"DirectX 11")+(applied?", in place":", with the next start")),
             keep?"The game keeps its own settings file. A new one starts with DirectX 12, which Winlator does not offer by default."
                 :"Low details, 1280 × 720, at most 30 FPS. The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black. Each has settings, keys and a saved login of its own.");
+        int limit=limit();
         // These only matter for the next start of the game, so they work while the servers run.
         LinearLayout choice=row(look);
         button(choice,"Change",false,()->{
@@ -268,7 +277,17 @@ public final class Home extends Activity {
                     render(true);
                 }));
         }
+        gap(choice,8);
+        button(choice,limit==0?"No frame limit  ·  Change":"Limit "+limit+" FPS  ·  Change",false,()->{
+            int next=limit==30?40:limit==40?60:limit==60?0:30;
+            prefs.edit().putInt("limit",next).apply();render(true);
+            say(next==0?"Winlator no longer limits the game. The limit in the game's own menu stays."
+                :"From the next start Winlator holds the game at "+next+" FPS. "+(next==30?"":"The game's own menu has a limit too, which starts at 30."));
+        });
     }
+    /** Frames per second at most, or 0. Nothing saves more power than a low one. */
+    int limit(){return prefs.getInt("limit",30);}
+    String vitals(){return Session.live.isEmpty()?"Measuring power and heat":Session.live;}
     /** Winlator variants on this device. They share the class name of the game screen, not the package name. */
     List<String> findWinlator(){
         List<String> found=new ArrayList<>();
@@ -280,6 +299,11 @@ public final class Home extends Activity {
         String chosen=prefs.getString("winlator","");
         if(found.remove(chosen))found.add(0,chosen);
         return found;
+    }
+    /** Such as "5.0". The names of its releases can be ahead of this. */
+    static String version(Context ctx,String name){
+        try{return String.valueOf(ctx.getPackageManager().getPackageInfo(name,0).versionName);}
+        catch(PackageManager.NameNotFoundException gone){return "";}
     }
     String appName(String name){
         try{return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(name,0)).toString();}
@@ -294,16 +318,25 @@ public final class Home extends Activity {
         File folder=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         try{return folder.getCanonicalFile();}catch(IOException e){return folder;}
     }
-    char drive(){return prefs.getString("drive","E").charAt(0);}
+    static File storage(){
+        File folder=Environment.getExternalStorageDirectory();
+        try{return folder.getCanonicalFile();}catch(IOException e){return folder;}
+    }
+    /** The letter that leads to the game when it is not in Download. */
+    char drive(){
+        File client=Session.client(this);
+        return prefs.getString("drive",client!=null&&Winlator.inside(client,storage())?String.valueOf(Winlator.STORAGE):"E").charAt(0);
+    }
     void openGame(){
         File client=Session.client(this);
         if(client==null||winlators.isEmpty()){say("Winlator is not installed.");return;}
         try{
-            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),drive()),prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1));
+            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),
+                limit(),Session.cool(this)?Cores.game(Cores.groups()):"");
             prefs.edit().putString("winlator",winlators.get(0)).apply();
             // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
             startActivity(new Intent().setClassName(winlators.get(0),Winlator.SCREEN).putExtra("shortcut_path",shortcut.getPath())
-                .putExtra("shortcut_name","LocalExile").putExtra("container_id",prefs.getInt("container",1)),
+                .putExtra("shortcut_name","Path of Exile").putExtra("container_id",prefs.getInt("container",1)),
                 ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
             opened=SystemClock.elapsedRealtime();
         }catch(Stop reason){say(reason.getMessage());}
@@ -348,9 +381,9 @@ public final class Home extends Activity {
             +"LocalExile works in this folder itself. It changes three things there:\n"
             +"•  adds Game.exe and Game.patched.exe, "+String.format(Locale.US,"%.0f MB",2*ClientFolder.program(client)/1e6)+"\n"
             +"•  points the login list "+(steam?"gateway_list.txt":"inside Content.ggpk")+" at this device, a few KB. The original is kept\n"
-            +"•  adds a folder LocalExile with that list and copies of your characters\n\n"
-            +"Undo takes the first two out again. Close the game first. Afterwards never start "+(steam?"PathOfExileSteam.exe":"PathOfExile.exe")+" from here: it would update the game past the version that the server runs."
-            +(again?"":"\n\nThe first time also reads the game data. That can take many minutes, and the screen may go dark."),13,DIM,false);
+            +"•  adds a folder LocalExile with that list, copies of your characters and the data read from the game, about "+(GameData.SIZE>>20)+" MB\n\n"
+            +"Undo takes all of it out again, except the copies of your characters. Close the game first. Afterwards never start "+(steam?"PathOfExileSteam.exe":"PathOfExile.exe")+" from here: it would update the game past the version that the server runs."
+            +(again?"":"\n\nThe first time also reads the game data. That can take many minutes"+(Session.cool(this)?", in cool mode even longer":"")+", and the screen may go dark."),13,DIM,false);
         about.setTextColor(0xffd8dfe4);
         EditText name=null,password=null;
         if(back)text(form,"\nYour characters come back from the copy of "+when(copies[0])+".",13,SEA,true);
@@ -397,18 +430,20 @@ public final class Home extends Activity {
         job(buttons,client==null?"Choose folder":"Change folder",client==null&&server,this::chooseFolder);
         if(client==null||!ClientFolder.changed(client))return;
         gap(buttons,8);job(buttons,"Undo",false,()->confirm("Take the changes out again?",
-            "Close the game first. The original login list goes back into it, and the copies of the game program that were added are deleted. Your characters stay, and so does the folder LocalExile with their copies. You can prepare the game again at any time.",
+            "Close the game first. The original login list goes back into it. The copies of the game program and of the game data that were added are deleted. Your characters stay, and so does the folder LocalExile with their copies. You can prepare the game again at any time.",
             "Undo",()->start("undo",null)));
     }
     void winlatorCard(){
         boolean found=!winlators.isEmpty();
         File client=Session.client(this);
         int container=prefs.getInt("container",1);
-        String detail=found?"Create a container in Winlator with the Wine Version proton-9.0-arm64ec and, under DX Wrapper, a DXVK version with arm64ec in its name. The first one you create is container 1."
-            :"Winlator runs the Windows game. Install it, open it once and let it finish, then come back.";
-        if(found&&client!=null&&!Winlator.inDownloads(client,downloads()))
-            detail+="\nYour game is outside Download, so that container also needs a drive. Under Drives add "+drive()+": with the path "+client.getParent();
-        LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0)):"Not found"),detail);
+        boolean outside=client!=null&&!Winlator.inside(client,downloads()),builtIn=outside&&Winlator.builtIn(client,storage(),drive());
+        String detail=found?"Its first questions make container 1. Keep Proton 11 there, and allow access to all files. One more step saves power with DirectX 11: edit that container, and under Compatibility tap the DXVK Version 2.4.1-arm64ec-gplasync. It needs no translation."
+            :"Winlator runs the Windows game. Install the newest release, open it once and answer its first questions. Keep Proton 11, and allow access to all files. That makes container 1. Then come back.";
+        String path=builtIn?storage().getPath():outside?client.getParent():"";
+        if(found&&outside)detail+="\n"+(builtIn?"Your game is on Winlator's drive "+drive()+":. Only containers from before version 4.1 lack it. Add it there under Drives, with the path "+path
+            :"Your game is outside Winlator's own drives, so that container needs one more. Under Drives add "+drive()+": with the path "+path);
+        LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0))+" "+version(this,winlators.get(0)):"Not found"),detail);
         LinearLayout buttons=row(c);
         button(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
         if(!found)return;
@@ -416,14 +451,25 @@ public final class Home extends Activity {
         if(winlators.size()>1){
             gap(buttons,8);button(buttons,"Other Winlator",false,()->{prefs.edit().putString("winlator",winlators.get(1)).apply();winlators=findWinlator();render(true);});
         }
-        if(client==null||Winlator.inDownloads(client,downloads()))return;
+        if(!outside)return;
         gap(c,8);LinearLayout extra=row(c);
         button(extra,"Drive "+drive()+":  ·  Change",false,()->{prefs.edit().putString("drive",String.valueOf((char)(drive()=='H'?'E':drive()+1))).apply();render(true);});
-        // Winlator's own folder button gives a wrong path for memory cards. Its text field takes a pasted one.
+        // Older versions give a wrong path for memory cards in their own folder picker. The text field takes a pasted one.
         gap(extra,8);button(extra,"Copy path",false,()->{
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("path",client.getParent()));
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("path",path));
             say("Copied. Paste it as the Target Path of the drive in Winlator.");
         });
+    }
+    void heatCard(){
+        boolean cool=Session.cool(this),guard=prefs.getBoolean("guard",true);
+        LinearLayout c=card("Heat and power   ·   "+(cool?"Cool mode":"Full speed"),(cool
+            ?"The servers stay on the small processor cores as long as those are fast enough, and the game stays off the fastest one. That needs less power. Preparing takes longer. Try full speed if the game stutters."
+            :"The system may use every processor core, which needs more power. Cool mode keeps the servers on the small cores and the game off the fastest one.")
+            +"\n"+(guard?"At "+Vitals.WARN+" °C battery temperature the app warns you. At "+Vitals.STOP+" °C it closes the game and saves."
+                :"The heat guard is off. The game goes on however hot the device gets."));
+        LinearLayout buttons=row(c);
+        job(buttons,cool?"Use full speed":"Use cool mode",!cool,()->{prefs.edit().putBoolean("cool",!cool).apply();render(true);});
+        gap(buttons,8);job(buttons,guard?"Heat guard on  ·  Change":"Heat guard off  ·  Change",false,()->{prefs.edit().putBoolean("guard",!guard).apply();render(true);});
     }
     void pack(RuntimePack r,String title,String step,String description){
         LinearLayout c=card(step+title+"   ·   "+readiness(r),description);
@@ -440,6 +486,7 @@ public final class Home extends Activity {
         folderCard();
         winlatorCard();
         text(page,"Tests and options",14,GOLD,true);gap(page,8);
+        heatCard();
         pack(RuntimePack.WINDOWS,"Windows runtime","","This app's own Wine, still a test. Play does not use it. The first run needs 2.5 GB free. Move the left stick and press A when the bar appears.");
         boolean fast=prefs.getBoolean("fast",true);
         LinearLayout mode=card("Runtime speed","Fast mode uses far less CPU time. Every test checks it first and falls back by itself. Choose Compatibility only if a test still fails.");
@@ -483,13 +530,33 @@ public final class Home extends Activity {
     void diagnostics(){
         LinearLayout card=card("Support report","Includes device and build details, timings, test results, the raw logs of the last six runs and the game's own log. The logs name folders on this device, your account and your characters. Read them before you post them publicly. Saved databases stay out.");
         job(row(card),"Export diagnostics",true,()->pick("report","Exile4Android-diagnostics-"+System.currentTimeMillis()+".zip"));
-        if(prefs.contains("sessionResult")){text(page,"Last game session",14,GOLD,true);gap(page,5);text(page,prefs.getString("sessionResult",""),12,DIM,false);gap(page,12);}
+        sessions();
         text(page,"Local server",14,GOLD,true);gap(page,5);text(page,prefs.getString("serverResult",prefs.getString("serverStage","Not tested yet.")),12,DIM,false);
         gap(page,12);text(page,"Frame display",14,GOLD,true);gap(page,5);text(page,prefs.getString("display","No frames measured yet."),12,DIM,false);
         if(prefs.contains("wineStage"))text(page,"Wine · "+prefs.getString("wineStage","untested"),12,DIM,false);
         if(prefs.contains("adapter"))text(page,"DXVK adapter · "+prefs.getString("adapter","unreported"),12,DIM,false);
         gap(page,12);text(page,"Recent tasks",14,GOLD,true);gap(page,6);
         text(page,prefs.getString("history","Run a test or create a backup to see timings."),12,DIM,false).setTypeface(Typeface.MONOSPACE);
+    }
+    /** The latest game sessions, and what the player has noted about them. */
+    void sessions(){
+        File client=Session.client(this);
+        List<Map<String,String>> rows=client==null?new ArrayList<>():SessionList.read(client);
+        if(rows.isEmpty()&&!prefs.contains("sessionResult"))return;
+        StringBuilder text=new StringBuilder();
+        for(int i=rows.size()-1;i>=Math.max(0,rows.size()-4);i--)text.append(text.length()==0?"":"\n").append(SessionList.line(rows.get(i)));
+        LinearLayout c=card("Game sessions",text.length()==0?prefs.getString("sessionResult",""):text.toString());
+        if(text.length()>0&&prefs.contains("sessionResult")){text(c,"The last one in detail: "+prefs.getString("sessionResult",""),12,DIM,false);gap(c,12);}
+        if(!rows.isEmpty())button(row(c),"Note about the last one",false,()->{
+            LinearLayout form=layout(false);pad(form,22,8);
+            text(form,"What did you see? The table LocalExile/"+SessionList.NAME+" in your game folder keeps it, so that you can compare settings.",13,0xffd8dfe4,false);
+            EditText note=field(row(form),"For example: 30 FPS in town, 22 in fights",rows.get(rows.size()-1).getOrDefault("note",""),false);
+            new AlertDialog.Builder(this).setTitle("Note about "+rows.get(rows.size()-1).get("date")).setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",(dialog,i)->{
+                try{SessionList.note(client,note.getText().toString());}
+                catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
+                render(true);
+            }).show();
+        });
     }
     void probePage(){
         text(page,"Move the left stick and press A. Listen for the short click.",13,DIM,false);

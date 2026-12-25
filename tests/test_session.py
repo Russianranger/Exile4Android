@@ -30,8 +30,8 @@ class SessionTests(unittest.TestCase):
         (self.base / 'bin').mkdir()
         shutil.copy(ROOT / 'tests/stub_sqlite3.sh', self.base / 'bin/sqlite3')
 
-    def start(self, *mode, **stubs):
-        env = dict(os.environ, E4A_SESSION=str(self.logs), E4A_EXILE=str(self.base / 'exile'), HOME=str(self.base),
+    def start(self, *mode, cores=('', ''), **stubs):
+        env = dict(os.environ, E4A_CORES=cores[0], E4A_MORE_CORES=cores[1], E4A_HOLD='1', E4A_SESSION=str(self.logs), E4A_EXILE=str(self.base / 'exile'), HOME=str(self.base),
                    PATH='%s:%s' % (self.base / 'bin', os.environ['PATH']),
                    E4A_START_LIMIT='6', E4A_SAVE_LIMIT='2', E4A_SETTLE='0.1', E4A_SAMPLE='0.5',
                    **{'STUB_' + k: v for k, v in stubs.items()})
@@ -228,6 +228,49 @@ class SessionTests(unittest.TestCase):
                 self.assertRegex(lines[-1], r'^E4A:SAVED:1:\d+$')
                 self.assertIn('Cpus_allowed_list', (self.logs / 'cores.log').read_text())
                 child.stdin.close()
+
+    def test_cool_mode_uses_more_cores_only_when_it_has_to(self):
+        if len(os.sched_getaffinity(0)) < 2:
+            self.skipTest('needs two cores')
+        first, second = [str(c) for c in sorted(os.sched_getaffinity(0))[:2]]
+        both = first + ',' + second
+        self.game()
+        # Preparing is not in a hurry, so all of it stays there.
+        child = self.start('setup', 'exile', cores=(first, both))
+        child.stdin.write('some secret\n')
+        child.stdin.flush()
+        code, lines = self.result(child)
+        self.assertEqual((code, lines[0], lines[-1]), (0, 'E4A:CORES:' + first, 'E4A:SETUP_OK'), lines)
+
+        child = self.start('serve', cores=(first, both), GATEWAY='busy')
+        lines, where = [], []
+        while len(where) < 3:
+            self.assertIsNone(child.poll(), lines)
+            lines.append(child.stdout.readline().strip())
+            if lines[-1].startswith('E4A:CORES:'):
+                gateway = subprocess.run(['pgrep', '-g', str(child.pid), '-f', 'stub_server.pl gateway'], capture_output=True, text=True, check=True).stdout
+                where.append((lines[-1], sorted(os.sched_getaffinity(int(gateway)))))
+        small, wide = [int(first)], [int(first), int(second)]
+        self.assertEqual(where, [('E4A:CORES:' + first, small), ('E4A:CORES:' + both, wide), ('E4A:CORES:' + first, small)])
+        self.assertTrue(any(x.startswith('E4A:READY:1:') for x in lines[:lines.index('E4A:CORES:' + first)]), 'slow start: %s' % lines)
+        child.stdin.write('stop\n')
+        child.stdin.flush()
+        lines = child.stdout.read().splitlines()
+        self.assertEqual(child.wait(20), 0, lines)
+        child.stdin.close()
+
+        # Android can refuse. Then it goes on with all cores.
+        child = self.start('serve', cores=('4000', '4001'), GATEWAY='busy')
+        lines = []
+        while 'E4A:CORES:ALL' not in lines:
+            self.assertIsNone(child.poll(), lines)
+            lines.append(child.stdout.readline().strip())
+        time.sleep(5)
+        child.stdin.write('stop\n')
+        child.stdin.flush()
+        lines = child.stdout.read().splitlines()
+        self.assertEqual((child.wait(20), [x for x in lines if 'CORES' in x]), (0, []), lines)
+        child.stdin.close()
 
     def test_a_session_ends_when_a_server_does(self):
         self.game()

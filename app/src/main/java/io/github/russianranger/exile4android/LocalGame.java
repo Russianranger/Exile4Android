@@ -9,19 +9,33 @@ import java.util.*;
  */
 final class LocalGame {
     interface Phase {
-        /** The servers are up. Nothing more happens until the player stops them. */
+        /** The servers are up. */
         void ready();
+        /**
+         * Called about every second from then on.
+         *
+         * @param asked whether the player wants to stop
+         * @return whether the servers should save and stop now
+         */
+        boolean over(boolean asked);
         /** The game server saves now. */
         void stopping();
     }
     private final Runner run;
     private final File profile,client;
+    /** What the game server says while it runs. */
+    final WorldLog world;
     /** For the report and the Diagnostics page. */
     String summary="";
+    /** What the servers have cost during the last session, as {@link ServerProgress#load}, or null. */
+    double[] load;
     /** The account in the profile, as soon as setup has named it. Also right when setup fails later. */
     String account="";
 
-    LocalGame(Runner run,File profile,File client){this.run=run;this.profile=profile;this.client=client;}
+    LocalGame(Runner run,File profile,File client){
+        this.run=run;this.profile=profile;this.client=client;
+        world=new WorldLog(new File(run.work,"gateway-1.log"));
+    }
 
     private Guest start(String log,String... arguments)throws IOException {
         run.asset("server_session.sh");
@@ -56,9 +70,15 @@ final class LocalGame {
         catch(Stop reason){throw reason;}
         catch(IOException e){throw new Stop("The login list of the game could not be changed. Check the memory card, then try again.");}
         finally{run.events.detail("Login list · "+LoginList.describe(client));}
+        File data=new File(profile,"data");
+        run.events.status("Looking for game data from an earlier installation");
+        if(GameData.fit(data,client,found.version))run.events.detail("Game data brought back from the game folder");
         Guest guest=start("setup.log","setup",account==null?"":account);
         guest.send(password==null?"":password);
-        prepare(guest,3*60*60*1000L);
+        prepare(guest,6*60*60*1000L);
+        run.events.status("Keeping a copy of the game data in the game folder");
+        try{GameData.keep(data,client,found.version);}
+        catch(IOException e){run.events.detail("No copy of the game data · "+e.getClass().getSimpleName());}
         return found;
     }
 
@@ -89,7 +109,7 @@ final class LocalGame {
         return progress;
     }
 
-    /** Runs the servers until the player cancels, which here means: save and stop. */
+    /** Runs the servers until the session is over. To cancel means here: save and stop. */
     void serve(boolean allowFast,Phase phase)throws Exception {
         run.choose(allowFast,false);
         ServerProgress progress=new ServerProgress(run.device.now(),false);
@@ -101,15 +121,17 @@ final class LocalGame {
         try{
             exit=guest.follow(()->{
                 long now=run.device.now();
-                if(end[0]==0)try{run.events.check();}
-                catch(InterruptedIOException asked){
-                    end[0]=now+90000;
-                    guest.pace=150;
-                    phase.stopping();
-                    progress.stopping(now);
-                    try{guest.send("stop");}catch(IOException closed){/* It is ending by itself. */}
-                }
-                else if(now>end[0])throw progress.timeout();
+                if(end[0]==0){
+                    boolean asked=false;
+                    try{run.events.check();}catch(InterruptedIOException stop){asked=true;}
+                    if(up[0]?phase.over(asked):asked){
+                        end[0]=now+90000;
+                        guest.pace=150;
+                        phase.stopping();
+                        progress.stopping(now);
+                        try{guest.send("stop");}catch(IOException closed){/* It is ending by itself. */}
+                    }
+                }else if(now>end[0])throw progress.timeout();
                 String next=progress.status(now);
                 if(!next.equals(shown[0]))run.events.progress(shown[0]=next,false);
             },line->{
@@ -125,6 +147,7 @@ final class LocalGame {
             guest.stop(0);
             discard();
             summary=run.mode+progress.summary;
+            load=progress.load;
         }
         progress.finish(exit);
     }

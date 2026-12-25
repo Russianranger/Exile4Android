@@ -74,6 +74,15 @@ def servers_in(data):
             return [row.split(';')[2] for row in data[at + 44 + 2 * name:at + length].decode('utf-16-le').splitlines()]
 
 
+def status(line):
+    """What the helper writes in the game folder. It runs inside Winlator, beside the real game."""
+    shell("cd '%s/LocalExile' && echo '%s' > game.status.new && mv game.status.new game.status" % (GAME, line))
+
+
+def in_own(name):
+    return name in shell("ls '%s/LocalExile'" % GAME).split()
+
+
 def saves():
     return len(shell("ls '%s/LocalExile/saves'" % GAME).split())
 
@@ -144,8 +153,9 @@ def play():
     result('Ready to play')
     files = shell("cd '%s' && find . -type f | sort" % GAME).splitlines()
     print(files)
-    assert files[:4] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', './LocalExile/login-list.original'], files
-    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[4]) and files[5:] == ['./PathOfExile.exe'], files
+    kept = ['./LocalExile/data/' + name for name in ('client-constants.json', 'contents.txt', 'extract-stamps.json', 'game-files.zip')]
+    assert files[:8] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', *kept, './LocalExile/login-list.original'], files
+    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[8]) and files[9:] == ['./PathOfExile.exe'], files
     changed = in_folder()
     different = [i for i, (a, b) in enumerate(zip(original, changed)) if a != b]
     assert len(changed) == len(original) and servers_in(changed) == ['127.0.0.1:20493'] * 14, servers_in(changed)
@@ -161,8 +171,10 @@ def play():
     log = handed_over()
     print(log)
     path = '/storage/emulated/0/Download/My Games/PoE/LocalExile/LocalExile.desktop'
-    assert 'container 1, name LocalExile, path ' + path in log, log
+    assert 'container 1, name Path of Exile, path ' + path in log, log
     assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in log and '| container_id:1' in log, log
+    assert '| nativeFpsLimit=30' in log and '| hudMode=2' in log, log
+    assert shell("head -c 2 '%s/LocalExile/watch.exe'" % GAME) == 'MZ', 'no helper beside the game'
     assert not servers.awake(), 'the app keeps the processor awake during the game'
     assert len(servers.guests()) >= 4, servers.guests()
     assert 'device_type=DirectX11' in shell("cat '%s/LocalExile/settings.ini'" % GAME)
@@ -172,6 +184,9 @@ def play():
     time.sleep(6)   # Coming back at once would mean that the game did not start.
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The servers run on this device')
+    # What the helper beside the game writes. The app shows it together with power and heat.
+    status('run 600 1200000 2048')
+    shown('game 2.0 cores, 2.0 GB', 20)
     ui.save('playing')
     ui.reach('Game settings   ·   DirectX 11, in place')
     ui.save('settings')
@@ -187,22 +202,38 @@ def play():
     ui.save('hint')
     ui.click('Cancel')
     shown('The servers run on this device')
+    # Winlator has frozen the game, because this app lies over it. So the wish to close has to wait there for it.
+    began = time.monotonic()
     ui.click('Save and stop')
     result('Progress saved. Servers stopped')
+    assert time.monotonic() - began < 20, 'waited for a frozen game'
+    assert in_own('game.close'), 'the game was not asked to close'
     newest = servers.inside('ls files/logs | tail -1').strip()
     assert 'unsaved progress saved' in servers.inside('cat files/logs/' + newest + '/gateway-1.log')
     assert saves() == 2, saves()
     print(servers.pref('sessionResult'))
+    assert 'game 2.0 cores, 2.0 GB' in servers.pref('sessionResult'), servers.pref('sessionResult')
 
     # The report gathers what can explain a start: the game's own log, the graphics layer's and Winlator's newest of ours.
     shell("mkdir -p '%s/logs' && echo own > '%s/logs/Client.txt' && echo layer > '%s/LocalExile/Game.patched_dxgi.log'" % (GAME, GAME, GAME))
     shell('mkdir -p /sdcard/Winlator/logs && cd /sdcard/Winlator/logs && for name in start_2026-12-24_10-00-00 start_2026-12-25_10-00-00 other_2026-12-25_11-00-00; do echo $name > $name.txt; sleep 1; done')
     ui.click('Diagnostics')
-    ui.find('Last game session')
+    ui.find('Game sessions')
+    ui.click('Note about the last one')
+    shown('What did you see?')
+    ui.adb('shell', 'input', 'text', '30FPS')
+    if 'mInputShown=true' in shell('dumpsys input_method'):
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    ui.save('note')
+    ui.click('Save')
+    shown('30FPS')
     ui.save('report')
+    table = shell("cat '%s/LocalExile/sessions.csv'" % GAME).splitlines()
+    print(*table, sep='\n')
+    assert len(table) == 2 and table[1].endswith(',30FPS') and ',dx11,' in table[1] and ',2.0,2048,' in table[1], table
     with ui.exported() as report:
         names = report.namelist()
-        assert [n for n in names if n.startswith('logs/game/')] == ['logs/game/Client.txt', 'logs/game/Game.patched_dxgi.log', 'logs/game/start_2026-12-25_10-00-00.txt'], names
+        assert [n for n in names if n.startswith('logs/game/')] == ['logs/game/Client.txt', 'logs/game/Game.patched_dxgi.log', 'logs/game/sessions.csv', 'logs/game/start_2026-12-25_10-00-00.txt'], names
         game = json.loads(report.read('device.json'))['game']
         print(game)
         assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
@@ -235,6 +266,51 @@ def play():
     ui.click('Copy now')
     result('Your characters are copied into the game folder.')
     assert saves() == 4, 'a second copy of the same'
+
+    # The player closes the game in its own menu. The servers save and stop by themselves.
+    press_play()
+    handed_over()
+    assert not in_own('game.close') and not in_own('game.status'), 'leftovers of the last game'
+    status('run 1200 3000000 2048')
+    time.sleep(6)
+    assert len(servers.guests()) >= 4, servers.guests()
+    status('end 1230 3000000 2048 00000000')
+    result('The game closed after 21 min. Progress saved. Servers stopped')
+    assert 'The game closed after 21 min' in shell('dumpsys notification --noredact')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('The game closed after 21 min')
+    ui.save('closed')
+
+    # It gets hot: first a warning over the game, then the end. The game is asked to close before the servers stop.
+    press_play()
+    handed_over()
+    shell('dumpsys battery unplug; dumpsys battery set temp 440')
+    for second in range(10, 60, 10):
+        status('run %d 60000 2048' % second)
+        if 'It is getting hot' in shell('dumpsys notification --noredact'):
+            break
+        time.sleep(5)
+    ui.save('hot')
+    assert 'It is getting hot' in shell('dumpsys notification --noredact') and not in_own('game.close')
+    shell('dumpsys battery set temp 480')
+    servers.until('the wish to close the game', lambda: in_own('game.close'), 40)
+    ui.save('too-hot')
+    status('end 90 60000 2048 00000000')
+    result('The device got too hot, battery 48 °C. Let it cool down. Progress saved. Servers stopped')
+    shell('dumpsys battery reset')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+    # The game crashes at once. The player has to see that as a failure.
+    press_play()
+    handed_over()
+    status('end 9 4000 300 c0000005')
+    result('The game closed after 9 s, code c0000005. Progress saved. Servers stopped')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('code c0000005')
+    ui.save('crashed')
+    table = shell("cat '%s/LocalExile/sessions.csv'" % GAME).splitlines()
+    print(*table, sep='\n')
+    assert len(table) == 6, table
 
     # Cancel while the game data is read. Nothing may be left running.
     servers.inside('rm no_backup/localexile/data/game-files.zip')
@@ -297,16 +373,20 @@ def play():
     ui.reach('Check version')
     assert 'text="Prepare"' not in shown('Not checked yet')
 
-    # A folder outside Download needs a drive in Winlator. The card names its path, and copies it.
+    # A folder outside Download is on Winlator's drive F:. Any other letter needs a drive. The card names its path, and copies it.
     ui.adb('shell', 'am', 'force-stop', ui.id)
     shell('mkdir -p /sdcard/Games/PoE')
     servers.inside('sed -i "s#/Download/My Games/PoE#/Games/PoE#" shared_prefs/foundation.xml')
     ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
     ui.click('Setup')
     ui.reach('Copy path')
-    shown('Under Drives add E: with the path /storage/emulated/0/Games')
-    ui.click('Copy path')
+    # Two lines of one text, so ask for what both hold.
+    shown("Your game is on Winlator's drive F:")
+    shown('with the path /storage/emulated/0"')
     ui.save('drive')
+    ui.click('Drive F:  ·  Change')
+    shown('Under Drives add G: with the path /storage/emulated/0/Games')
+    ui.click('Copy path')
     print('Setup and Play worked in the chosen folder on Android', shell('getprop ro.build.version.release').strip())
 
 

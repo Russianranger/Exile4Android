@@ -1,0 +1,96 @@
+package io.github.russianranger.exile4android;
+
+import java.util.*;
+
+/**
+ * Power and heat during a game session. Android gives every app the battery's current, voltage and temperature, its own
+ * verdict on the device's heat, and the clocks of the processor. Any of them can be missing.
+ */
+final class Vitals {
+    /** What Android calls these steps, from PowerManager. The last three of its scale end in a shutdown. */
+    private static final String[] HEAT={"cool","slightly warm","warm, some throttling","hot, strong throttling","critical","critical","critical"};
+    /** Degrees of the battery, which is what suffers. Devices stop charging at 45, and it must never reach 60. */
+    static final int WARN=43,STOP=47;
+    private static final int SEVERE=3,CRITICAL=4;
+
+    static final class Reading {
+        /** Milliseconds, any origin. */
+        long at;
+        /** Microamperes in either direction, or 0 if unknown. Some devices give milliamperes. */
+        long current;
+        int millivolts,level=-1;
+        /** Tenths of a degree, or 0 if unknown. */
+        int temperature;
+        boolean charging;
+        /** Android's scale from 0 to 6, or -1. */
+        int heat=-1;
+        /** Megahertz of each kind of core, from the smallest to the largest. */
+        int[] clocks={};
+        /** Watts taken from the battery, or 0 if there is no telling. */
+        double watts(){
+            double ampere=Math.abs(current)/(Math.abs(current)<20000?1e3:1e6);
+            return charging?0:ampere*millivolts/1000;
+        }
+    }
+    private final Deque<Reading> recent=new ArrayDeque<>();
+    private Reading first,last;
+    private double energy,seconds;
+    private int hottest,heat=-1,tooHot,warm;
+    private double[] clocks={};
+    private long readings;
+
+    void add(Reading now){
+        // What was drawn since the last look. A device that slept in between has drawn next to nothing.
+        double passed=last==null?0:(now.at-last.at)/1000d;
+        if(passed>0&&passed<60&&now.watts()>0){energy+=now.watts()*passed;seconds+=passed;}
+        if(first==null)first=now;
+        last=now;readings++;
+        hottest=Math.max(hottest,now.temperature);heat=Math.max(heat,now.heat);
+        if(clocks.length!=now.clocks.length)clocks=new double[now.clocks.length];
+        for(int i=0;i<clocks.length;i++)clocks[i]+=(now.clocks[i]-clocks[i])/readings;
+        // One odd value is no reason to end a game.
+        tooHot=now.temperature>=STOP*10||now.heat>=CRITICAL?tooHot+1:0;
+        warm=now.temperature>=WARN*10||now.heat>=SEVERE?warm+1:0;
+        recent.add(now);
+        while(now.at-recent.peek().at>30000)recent.remove();
+    }
+    /** The device or its battery is so hot that the session should end now. */
+    boolean tooHot(){return tooHot>=3;}
+    /** Time for a break. */
+    boolean warm(){return warm>=3;}
+
+    /** For the screen during a session: the last half minute. */
+    String live(){
+        if(last==null)return "";
+        double watts=0;
+        int counted=0;
+        for(Reading one:recent)if(one.watts()>0){watts+=one.watts();counted++;}
+        List<String> parts=new ArrayList<>();
+        if(last.charging)parts.add("charging");
+        else if(counted>0)parts.add(String.format(Locale.US,"%.1f W",watts/counted));
+        if(last.temperature>0)parts.add("battery "+degrees(last.temperature));
+        if(last.heat>=0)parts.add(HEAT[Math.min(last.heat,6)]);
+        return String.join(" · ",parts);
+    }
+    /** For the report and the list of sessions, or empty. */
+    String summary(){
+        if(first==null)return "";
+        List<String> parts=new ArrayList<>();
+        if(seconds>=30)parts.add(String.format(Locale.US,"%.1f W",watts()));
+        if(first.temperature>0)parts.add("battery "+first.temperature/10+" to "+degrees(hottest));
+        if(heat>0)parts.add("at most "+HEAT[Math.min(heat,6)]);
+        if(clocks.length>0){
+            StringBuilder text=new StringBuilder("cores at ");
+            for(int i=0;i<clocks.length;i++)text.append(i==0?"":" / ").append(String.format(Locale.US,"%.1f",clocks[i]/1000));
+            parts.add(text+" GHz");
+        }
+        return String.join(" · ",parts);
+    }
+    /** The average while the battery was in use, or 0. */
+    double watts(){return seconds>0?energy/seconds:0;}
+    int hottest(){return hottest;}
+    int heat(){return heat;}
+    Reading first(){return first;}
+    Reading last(){return last;}
+    static String degrees(int tenths){return String.format(Locale.US,"%.0f °C",tenths/10d);}
+}

@@ -156,12 +156,14 @@ public final class GameFolderTest {
     private static void settings(File home)throws Exception {
         File client=new File(home,"game");
         ProfileStore.mkdir(client);
-        Winlator.Assets assets=name->new FileInputStream("app/src/main/assets/"+name);
+        // The helper is a Windows program, which only a full build of the app compiles.
+        Winlator.Assets assets=name->name.equals(GameState.PROGRAM)?new ByteArrayInputStream(new byte[]{'M','Z',0,(byte)200}):new FileInputStream("app/src/main/assets/"+name);
         File own=ClientFolder.own(client);
         for(String kind:new String[]{Winlator.DIRECTX,Winlator.VULKAN}){
             // Every start goes through the script, because only it can see whether this container has the settings.
-            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,1).getName());
+            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,1,30,"3,4,5,6").getName());
             check(start.contains("start.cmd")&&!start.contains("execArgs"),start);
+            check(Arrays.equals(Files.readAllBytes(new File(own,GameState.PROGRAM).toPath()),new byte[]{'M','Z',0,(byte)200}),"helper");
             check(text(own,"settings.ini").startsWith("\uFEFF[DISPLAY]\r\n")&&text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
             check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
             check(!Winlator.applied(client,kind),"counts as applied before the start");
@@ -177,11 +179,37 @@ public final class GameFolderTest {
             Files.delete(other.toPath());
         }
         check(!Winlator.applied(client,Winlator.DIRECTX),"another renderer counts as applied");
-        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1).getName());
+        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1,30,"").getName());
         check(Winlator.chosen(client).equals(Winlator.KEEP)&&Winlator.chosen(new File(home,"none"))==null,"choice");
         text(own,"settings.id","something else");
         check(Winlator.chosen(client)==null,"unknown settings");
         check(keep.contains("Game.patched.exe")&&keep.contains("\nexecArgs=")&&keep.contains("\nenvVars=DXVK_LOG_PATH=LocalExile\n"),"settings of the player replaced");
+    }
+    /** Winlator writes into the shortcut as well. What the player has changed in its menu has to survive our next start. */
+    private static void menu(File home)throws Exception {
+        File client=new File(home,"game"),own=ClientFolder.own(client);
+        ProfileStore.mkdir(client);
+        Winlator.Assets assets=name->new ByteArrayInputStream("x".getBytes());
+        String first=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.DIRECTX,1,30,"3,4,5,6").getName());
+        check(extras(first).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30"),extras(first));
+        // As Shortcut.saveData leaves it: the empty lines are gone, the rest stands in any order.
+        text(own,"LocalExile.desktop",first.substring(0,first.indexOf("[Extra Data]")).replaceAll("\n+","\n")+"\n[Extra Data]\nlastRunAt=1766690000000\nhudMode=0\nnativeFpsLimit=60\n"
+            +"nativeFpsLimiterEnabled=0\ngraphicsFpsPreset=0\ncpuList=0,1\nsyncCpuTopology=1\ncontrolsProfile=3\nexecArgs=--other\nenvVars=WINEDEBUG=+all\ngraphicsSharpness=40\n broken\n=\n");
+        String next=text(own,Winlator.prepare(assets,client,"F:\\Games\\PoE",Winlator.DIRECTX,2,40,"").getName());
+        check(extras(next).equals("controlsProfile=3 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
+        check(next.contains("\ncontainer_id:2\n")&&next.contains("Exec=wine F:\\\\\\\\Games"),next);
+        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1,0,"").getName());
+        check(extras(keep).equals("controlsProfile=3 envVars=DXVK_LOG_PATH=LocalExile execArgs=--patching-server 127.0.0.1:12995 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=0"),extras(keep));
+        // Back from there, nothing of it may stay: the script takes no arguments.
+        check(!text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.DIRECTX,1,30,"").getName()).contains("execArgs"),"arguments of the other kind stay");
+        // Starting over covers the menu too.
+        text(own,"dx11.again","");
+        String again=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.DIRECTX,1,30,"3,4,5,6").getName());
+        check(extras(again).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30"),extras(again));
+    }
+    private static String extras(String shortcut){
+        String[] lines=shortcut.substring(shortcut.indexOf("[Extra Data]\n")+13).trim().split("\n");
+        Arrays.sort(lines);return String.join(" ",lines);
     }
 
     private static void logs(File home)throws Exception {
@@ -189,16 +217,17 @@ public final class GameFolderTest {
         check(ClientFolder.logs(client,storage).isEmpty(),"logs of nothing");
         text(new File(client,"logs"),"Client.txt","own");
         text(ClientFolder.own(client),"Game.patched_d3d11.log","graphics layer");text(ClientFolder.own(client),"settings.ini","no log");
-        String[] names={"start_2026-12-25_10-00-00.txt","start_2026-12-25_11-00-00.txt","game.patched_2026-12-25_09-00-00.txt","othergame_2026-12-25_12-00-00.txt","start_menu.txt"};
+        String[] names={"start_2026-12-25_10-00-00.txt","start_2026-12-25_11-00-00.txt","game.patched_2026-12-25_09-00-00.txt","othergame_2026-12-25_12-00-00.txt","start_menu.txt",
+            "start_winlator_2026-12-25_10-00-00.txt","start_winlator_2026-12-25_11-00-00.txt"};
         for(int i=0;i<names.length;i++){text(winlator,names[i],"x");check(new File(winlator,names[i]).setLastModified(1800000000000L+i*1000L*(i==2?-1:1)),"date");}
         List<String> found=new ArrayList<>();
         for(File log:ClientFolder.logs(client,storage))found.add(log.getName());
-        check(found.equals(Arrays.asList("Client.txt","Game.patched_d3d11.log",names[1])),"found "+found);
+        check(found.equals(Arrays.asList("Client.txt","Game.patched_d3d11.log",names[1],names[6])),"found "+found);
     }
     public static void main(String[] args)throws Exception {
         File home=Files.createTempDirectory("e4-folder").toFile();
         try{
-            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));logs(new File(home,"d"));
+            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));logs(new File(home,"d"));menu(new File(home,"e"));
             System.out.println("Game folder, copies of the characters, first settings and logs passed");
         }finally{ProfileStore.remove(home);}
     }

@@ -26,3 +26,6 @@ rem The graphics layer writes its short log there. The app puts it into the diag
 set DXVK_LOG_PATH=LocalExile
 rem With "start" this window closes, and nothing but the game is left to have the focus.
 start "" Game.patched.exe --patching-server 127.0.0.1:12995
+rem It has no window. It tells the app how the game is doing, and ends with it. The game does not need it.
+cd LocalExile
+if exist watch.exe start "" watch.exe

@@ -21,6 +21,8 @@ if [ ! -s data/game-files.zip ]; then
     head -c 3000000 /dev/zero >data/game-files.zip.1234.tmp
     [ ! -e Client/slow ] || sleep 7777
     mv data/game-files.zip.1234.tmp data/game-files.zip
+    echo '{"HncMask":"00"}' >data/client-constants.json
+    echo '{"game-pack":{"version":11}}' >data/extract-stamps.json
 fi
 step keys
 [ -s data/login-keys.json ] || echo '{"dsaP":"17"}' >data/login-keys.json

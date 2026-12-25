@@ -60,7 +60,7 @@ final class ClientFolder {
     /** Whether there is anything in this folder that undo takes out, also after a setup that was cut off. */
     static boolean changed(File folder){
         return LoginList.kept(folder).isFile()||new File(folder,"Game.patched.exe").isFile()
-            ||new File(folder,"Game.exe").isFile()&&original(folder)>=PROGRAM;
+            ||new File(folder,"Game.exe").isFile()&&original(folder)>=PROGRAM||GameData.kept(folder);
     }
     /**
      * Takes out what setup has put in. The patched copy goes first: if this is cut off, no game starts any more, and it can
@@ -71,12 +71,14 @@ final class ClientFolder {
         boolean whole=LoginList.restore(folder);
         // This is LocalExile's copy only where the game's own program is beside it.
         if(original(folder)>=PROGRAM)Files.deleteIfExists(new File(folder,"Game.exe").toPath());
+        GameData.drop(folder);
         return whole;
     }
 
     /**
-     * The files that can explain a start of the game: its own log, those of the graphics layer, and the newest that
-     * Winlator has written about one of our starts. Winlator writes one only while its setting "Enable Wine debug" is on.
+     * The files that can explain a start of the game: its own log, those of the graphics layer, the table of sessions, and
+     * the newest that Winlator has written about one of our starts. Winlator writes two kinds, each only while its setting "Enable Wine
+     * debug" or "Enable Winlator logcat" is on.
      *
      * @param storage the internal shared storage, where Winlator has its folder
      */
@@ -86,8 +88,12 @@ final class ClientFolder {
         if(game.isFile())found.add(game);
         File[] own=own(folder).listFiles(f->f.isFile()&&f.getName().endsWith(".log"));
         if(own!=null)Collections.addAll(found,own);
-        File[] winlator=new File(storage,"Winlator/logs").listFiles(f->f.isFile()&&f.getName().matches("(?:start|game[.]patched)_[0-9_-]+[.]txt"));
-        if(winlator!=null&&winlator.length>0)found.add(Collections.max(Arrays.asList(winlator),Comparator.comparingLong(File::lastModified)));
+        File sessions=new File(own(folder),SessionList.NAME);
+        if(sessions.isFile())found.add(sessions);
+        for(String kind:new String[]{"","_winlator"}){
+            File[] winlator=new File(storage,"Winlator/logs").listFiles(f->f.isFile()&&f.getName().matches("(?:start|game[.]patched)"+kind+"_[0-9_-]+[.]txt"));
+            if(winlator!=null&&winlator.length>0)found.add(Collections.max(Arrays.asList(winlator),Comparator.comparingLong(File::lastModified)));
+        }
         return found;
     }
 }
