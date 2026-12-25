@@ -1,62 +1,43 @@
 name: Rehearse installed runtimes
-# Runs the app's own start, stop and test code on ARM64 Linux against the exact packages that the app pins.
+# Temporary: the whole path with the real Winlator in Android on an ARM64 machine
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: &paths
-      - 'tests/installed_pack.py'
-      - 'tests/build-host-proot.sh'
-      - 'tests/*.java'
-      - 'tests/compile.sh'
-      - 'tests/make_client.py'
-      - 'tests/build-test-server.sh'
-      - 'delivery/server.json'
-      - '.github/workflows/rehearsal.yml'
-      - 'app/src/main/java/**'
-      - 'app/src/main/assets/**'
-  pull_request:
-    paths: *paths
 permissions:
   actions: read
   contents: read
 jobs:
-  check:
+  probe:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        kind: [server, windows, game]
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build the patched PRoot for native Linux
-        run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
-      - name: Find the server package, released or still waiting for its pull request
-        if: matrix.kind != 'windows'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.405'
+      - name: Test app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
-          tag=$(jq -r .tag delivery/server.json)
-          file=$RUNNER_TEMP/server/exile-server-arm64.zip
-          mkdir -p "$RUNNER_TEMP/server"
-          curl -fLsS --retry 3 -o "$file" "https://github.com/Russianranger/Exile4Android/releases/download/$tag/exile-server-arm64.zip" ||
-            gh run download "$(jq -r .buildRun delivery/server.json)" --repo "$GITHUB_REPOSITORY" --name server-distribution --dir "$RUNNER_TEMP/server"
-          echo "E4_PACK=$file" >> "$GITHUB_ENV"
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        if: matrix.kind == 'game'
-        with:
-          dotnet-version: '10.0.405'
-      - name: Get the server's source for a build that knows the stand-in game
-        if: matrix.kind == 'game'
-        run: git submodule update --init --depth 1 -- upstream/localexile
-      - name: Unpack the pinned runtime and run the app's tests against it
-        env:
-          KIND: ${{ matrix.kind }}
+          gh run download "$(cat apk-run.txt)" --repo "$GITHUB_REPOSITORY" --name test-apk --dir apk; ls -la apk
+          git submodule update --init --depth 1 -- upstream/localexile
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -qy --no-install-recommends adb python3-pil gcc-mingw-w64-x86-64 >/dev/null
+      - name: The whole path
+        run: bash tests/real_winlator.sh apk/*.apk
+      - name: Pictures
+        if: always()
         run: |
-          java -version
-          export PROOT_LOADER="$RUNNER_TEMP/proot/src/loader/loader"
-          python3 -B tests/installed_pack.py "$KIND" "$RUNNER_TEMP/proot/src/proot"
+          python3 - <<'PY'
+          import base64, io
+          from pathlib import Path
+          from PIL import Image
+          for f in sorted(Path('smoke').glob('*.png'), key=lambda f: f.stat().st_mtime):
+              try: im = Image.open(f).convert('RGB')
+              except Exception as e: print(f, e); continue
+              im.thumbnail((900, 900)); b = io.BytesIO(); im.save(b, 'JPEG', quality=55); d = base64.b64encode(b.getvalue()).decode()
+              print('@@@', f.stem)
+              for i in range(0, len(d), 900): print('@@', d[i:i+900])
+          for f in sorted(Path('smoke').glob('*.txt')) + sorted(Path('smoke').glob('*.xml')): print('==', f.name, '\n' + f.read_text(errors='replace')[-6000:])
+          PY

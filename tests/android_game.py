@@ -135,6 +135,15 @@ def kill_app():
     assert shell('pidof %s || true' % ui.id).strip() != pid, 'the app still runs'
 
 
+def pick():
+    """In the system's folder picker, which begins in Download."""
+    shown('My Games')
+    ui.click('My Games')
+    ui.click('PoE')
+    ui.click('Use this folder')
+    ui.click('Allow')
+
+
 def press_play():
     """The button, not the tab of the same name."""
     ui.click('Play')
@@ -167,11 +176,7 @@ def play():
     ui.click('Continue')
     ui.click('Allow access to manage all files')
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    shown('My Games')
-    ui.click('My Games')
-    ui.click('PoE')
-    ui.click('Use this folder')
-    ui.click('Allow')
+    pick()
     result('Found Path of Exile 3.29.3c (stand-in for tests, build 0)')
     assert shell("ls '%s'" % GAME).split() == ['Content.ggpk', 'PathOfExile.exe'], 'the check changed the folder'
     shown('Download / My Games / PoE')
@@ -464,11 +469,7 @@ def play():
     # Chosen again it is refused as well, and then there is nothing to prepare.
     ui.reach('Change folder')
     ui.click('Change folder')
-    shown('My Games')
-    ui.click('My Games')
-    ui.click('PoE')
-    ui.click('Use this folder')
-    ui.click('Allow')
+    pick()
     servers.until('the second look', lambda: servers.pref('version') == '')
     result(refusal)
     ui.reach('Check version')
