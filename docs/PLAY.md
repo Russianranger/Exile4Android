@@ -17,14 +17,16 @@ You need:
 2. **Local server.** Open **Setup** and download it, 335 MB. If you still have `exile-server-arm64.zip`, choose **Import ZIP** instead.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
 
-   Reading the game data is the longest part. It takes a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect much longer here, perhaps an hour. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. This happens only once: a copy of the data stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
+   Reading the game data is the longest part. It takes a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect much longer here, perhaps an hour. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. The data has to be read only once: a copy stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
 4. **Winlator.** Install [Winlator Ludashi 5.1](https://github.com/StevenMXZ/Winlator-Ludashi/releases/tag/5.1) from the file **bionic-vanilla.apk**, 603 MB. The file **bionic-ludashi.apk** calls itself a benchmark, for which some devices switch to full power. Other variants from version 4.1 on should work too, but only this one is tested.
 
-   Open it, press **Continue** on each page, which keeps **Proton 11**, and then **Grant permissions**. When it lists **Container-1**, it is ready.
+   Open it, press **Continue** on each page, which keeps **Proton 11**, and then **Grant permissions**. Allow it to access all files, or it cannot see your game. When it lists **Container-1**, it is ready.
 
-   One change there saves power: tap the pencil of **Container-1**, then **Compatibility → DXVK Version**, scroll down and tap **2.4.1-arm64ec-gplasync**. Winlator downloads it and uses it from then on. This is the layer for DirectX 11, which the app uses at first. The versions that come with Winlator have to be translated, like the game itself.
+   One change there saves power: tap the pencil of **Container-1**, then **Compatibility → DXVK Version**, scroll down and tap **2.4.1-arm64ec-gplasync**. Winlator downloads it and uses it from then on. If the list only has 2.3.1 and 1.10.3, close it and open it again, because the rest comes over the network. This is the layer for DirectX 11, which the app uses at first. The versions that come with Winlator have to be translated, like the game itself.
 
    If the app's Winlator card asks for a drive, for example for a memory card, you find that behind the same pencil under **Storage → Add drive**. **Copy path** on the card copies the path to paste there.
+
+   Then press **Test** on the app's Winlator card. Winlator opens for about 20 seconds with a golden bar that moves and a short tone. The left stick moves the bar, and any button changes its color. After that the card names your graphics chip, the pictures per second and what else it found, or what to try if something failed. The game does not run, so the Thor hardly warms up.
 
 5. **Play.** The servers start, which took about 10 seconds on GitHub's ARM64 machine, and then the game opens on the top screen.
 
@@ -64,6 +66,7 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 
 | You see | Try |
 | --- | --- |
+| The Winlator test fails | The card says at which step, and what to try. The game would fail there too |
 | Winlator closes at once | The container has another number. Change it under **Setup → Winlator**. If Winlator says that the container is busy, close Winlator completely and start again |
 | Winlator opens, but not the game | The drive is missing or its path is wrong. The app's Winlator card shows both |
 | A black picture, or the game closes again | **Play → Game settings → Change**, then start again |

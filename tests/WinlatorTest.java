@@ -69,8 +69,11 @@ public final class WinlatorTest {
         File downloads=new File("/storage/emulated/0/Download"),storage=new File("/storage/emulated/0");
         if(args.length>0&&args[0].equals("prepare")){
             File game=new File(args[1]);
-            Winlator.prepare(name->new java.io.FileInputStream("app/src/main/assets/"+name),game,Winlator.path(game,game.getParentFile(),new File("/none"),'E'),
-                new Winlator.Choice(args[2],1,30,"",false));
+            Winlator.Assets assets=name->new java.io.FileInputStream("app/src/main/assets/"+name);
+            String windows=Winlator.path(game,game.getParentFile(),new File("/none"),'E');
+            Winlator.Choice choice=new Winlator.Choice(args[2],1,30,"",false);
+            Winlator.prepare(assets,game,windows,choice);
+            Winlator.check(assets,game,windows,choice);
             return;
         }
         if(args.length>0){
