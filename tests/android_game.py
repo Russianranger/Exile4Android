@@ -203,6 +203,8 @@ def play():
     ui.click('Setup')
     ui.reach('Prepare again')
     ui.click('Prepare again')
+    shown('Only if you want another password')
+    ui.save('prepare-again')
     ui.click('Prepare')
     servers.until('the slow setup', lambda: any('sleep 7777' in row for row in servers.guests()))
     ui.save('preparing')
