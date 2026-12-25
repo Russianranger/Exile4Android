@@ -32,7 +32,7 @@ public final class VitalsTest {
         check(plugged.watts()==0&&plugged.live().startsWith("charging · battery 31 °C")&&!plugged.summary().contains("W ·"),plugged.live()+" / "+plugged.summary());
         // Without anything to read there is nothing to say, and no alarm.
         Vitals none=new Vitals();
-        for(int i=0;i<20;i++){Vitals.Reading r=new Vitals.Reading();r.at=i*5000L;none.add(r);}
+        for(int i=0;i<20;i++){Vitals.Reading r=new Vitals.Reading();r.at=i*5000L;r.clocks=new int[]{0,0};none.add(r);}
         check(none.live().isEmpty()&&none.summary().isEmpty()&&!none.warm()&&!none.tooHot(),"["+none.live()+"]["+none.summary()+"]");
     }
 
@@ -166,13 +166,13 @@ public final class VitalsTest {
         row.put("date","2026-12-25 20:14");row.put("minutes","34");row.put("settings","dx11");row.put("cool","yes");row.put("watts","6.1");
         row.put("battery_from","31");row.put("battery_to","39");row.put("game_cores","2.4");row.put("servers_percent","21");row.put("slow_steps","0");row.put("end","The game closed after 34 min");
         SessionList.add(client,row);
-        row.put("date","2026-12-26 09:00");row.put("settings","vulkan");row.put("cool","no");row.put("slow_steps","7");row.remove("watts");row.put("end","");
+        row.put("date","2026-12-26 09:00");row.put("settings","vulkan");row.put("cool","no");row.put("translation","fast");row.put("slow_steps","7");row.remove("watts");row.put("end","");
         SessionList.add(client,row);
         SessionList.note(client,"30 FPS in town, \"22\"\nin fights");
         List<Map<String,String>> rows=SessionList.read(client);
         check(rows.size()==2,"rows "+rows);
         check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 6.1 W · battery 31 to 39 °C · game 2.4 cores · servers 21% of one · The game closed after 34 min"),SessionList.line(rows.get(0)));
-        check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan · battery 31 to 39 °C · game 2.4 cores · servers 21% of one · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
+        check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan, fast translation · battery 31 to 39 °C · game 2.4 cores · servers 21% of one · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
         // The table of another version, with a column less, one more and a broken line.
         File file=new File(ClientFolder.own(client),SessionList.NAME);
         Files.write(file.toPath(),"date,new,watts\n2026-01-01 10:00,1,5.0\n\n,,\n2026-01-02\n".getBytes(StandardCharsets.UTF_8));

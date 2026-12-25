@@ -304,13 +304,36 @@ def play():
     press_play()
     handed_over()
     status('end 9 4000 300 c0000005')
-    result('The game closed after 9 s, code c0000005. Progress saved. Servers stopped')
+    result('The game closed after 9 s, code c0000005. Progress saved. Servers stopped. Try the other renderer on the Play page.')
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('code c0000005')
     ui.save('crashed')
     table = shell("cat '%s/LocalExile/sessions.csv'" % GAME).splitlines()
     print(*table, sep='\n')
     assert len(table) == 6, table
+
+    # With a second screen the app can move there. Then it no longer covers the game, so the game can close itself.
+    shell('settings put global overlay_display_devices 1240x1080/420')
+    time.sleep(4)
+    ui.click('Setup')
+    ui.click('Play')
+    press_play()
+    handed_over()
+    status('run 600 1200000 2048')
+    time.sleep(6)
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    ui.click('Lower screen')
+    time.sleep(3)
+    ui.save('two-screens')
+    windows = shell('dumpsys window windows')
+    ours = [part for part in windows.split('  Window #') if 'exile4android.Home' in part.split('\n')[0]]
+    print(re.findall(r'mDisplayId=\d+|NOT_FOCUSABLE', ours[0]) if ours else windows[:3000])
+    assert ours and 'mDisplayId=0' not in ours[0] and 'NOT_FOCUSABLE' in ours[0], 'the panel is not on the other screen, or it takes the buttons away from the game'
+    status('end 640 1200000 2048 00000000')
+    result('The game closed after 11 min. Progress saved. Servers stopped')
+    shell('settings delete global overlay_display_devices')
+    time.sleep(4)
+    ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
 
     # Cancel while the game data is read. Nothing may be left running.
     servers.inside('rm no_backup/localexile/data/game-files.zip')

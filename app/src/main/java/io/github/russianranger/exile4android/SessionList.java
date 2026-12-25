@@ -8,7 +8,7 @@ import java.util.*;
 /** One line for each game session, as a table in the game folder. Shows what a change of the settings has brought. */
 final class SessionList {
     static final String NAME="sessions.csv";
-    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","settings","cool","watts","battery_from","battery_to","heat",
+    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","settings","cool","translation","watts","battery_from","battery_to","heat",
         "servers_percent","servers_mb","game_cores","game_mb","slow_steps","end","note");
     private static final int ROWS=500;
 
@@ -60,7 +60,8 @@ final class SessionList {
         parts.add(row.get("date"));
         add(parts,row,"minutes",""," min");
         String settings=row.getOrDefault("settings","");
-        parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":"own settings")+("yes".equals(row.get("cool"))?", cool mode":""));
+        parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":"own settings")+("yes".equals(row.get("cool"))?", cool mode":"")
+            +("fast".equals(row.get("translation"))?", fast translation":""));
         add(parts,row,"watts",""," W");
         if(!row.getOrDefault("battery_to","").isEmpty())parts.add("battery "+row.getOrDefault("battery_from","?")+" to "+row.get("battery_to")+" °C");
         add(parts,row,"game_cores","game "," cores");

@@ -79,7 +79,7 @@ final class Vitals {
         if(seconds>=30)parts.add(String.format(Locale.US,"%.1f W",watts()));
         if(first.temperature>0)parts.add("battery "+first.temperature/10+" to "+degrees(hottest));
         if(heat>0)parts.add("at most "+HEAT[Math.min(heat,6)]);
-        if(clocks.length>0){
+        if(clocks.length>0&&clocks[clocks.length-1]>0){
             StringBuilder text=new StringBuilder("cores at ");
             for(int i=0;i<clocks.length;i++)text.append(i==0?"":" / ").append(String.format(Locale.US,"%.1f",clocks[i]/1000));
             parts.add(text+" GHz");

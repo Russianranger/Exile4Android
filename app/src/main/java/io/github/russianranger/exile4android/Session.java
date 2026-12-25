@@ -304,7 +304,8 @@ public final class Session extends Service {
         String result=(reason.isEmpty()?"":reason+". ")+"Progress saved. Servers stopped"+trouble;
         // Winlator is in front now. This tells why the servers are gone.
         if(!reason.isEmpty())notice(CHANNEL,result);
-        if(now[0].watch!=null&&now[0].watch.failed())throw new Stop(result);
+        if(now[0].watch!=null&&now[0].watch.failed())
+            throw new Stop(result+(trouble.isEmpty()?". ":" ")+(p.getBoolean("quick",false)?"Go back to careful translation under Setup.":"Try the other renderer on the Play page."));
         return result;
     }
     private void notice(String channel,String text){
@@ -367,7 +368,7 @@ public final class Session extends Service {
             Map<String,String> row=new HashMap<>();
             row.put("date",began);row.put("app",BuildConfig.VERSION_NAME);
             row.put("minutes",String.valueOf((SystemClock.uptimeMillis()-since+30000)/60000));
-            row.put("settings",p.getString("settings",Winlator.DIRECTX));row.put("cool",cool(Session.this)?"yes":"no");
+            row.put("settings",p.getString("settings",Winlator.DIRECTX));row.put("cool",cool(Session.this)?"yes":"no");row.put("translation",p.getBoolean("quick",false)?"fast":"careful");
             if(vitals.watts()>0)row.put("watts",String.format(Locale.US,"%.1f",vitals.watts()));
             if(vitals.first()!=null&&vitals.first().temperature>0){
                 row.put("battery_from",String.valueOf(vitals.first().temperature/10));row.put("battery_to",String.valueOf(vitals.hottest()/10));
@@ -434,7 +435,7 @@ public final class Session extends Service {
             .put("fastModeAllowed",p.getBoolean("fast",true))
             .put("dxvkAdapter",p.getString("adapter","untested"))
             .put("packagedRenderer","DXVK 2.7.1 / Turnip 25.2.8")
-            .put("game",game(p))
+            .put("game",game(p)).put("power",power())
             .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported");
         try(ZipOutputStream zip=new ZipOutputStream(output(uri))){
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
@@ -446,13 +447,22 @@ public final class Session extends Service {
             }catch(IOException gone){/* The card may be out. The rest of the report still counts. */}
         }
     }
+    /** What this device tells about its cores, its battery and its heat, as it is and without our own judgement. */
+    private JSONObject power()throws JSONException {
+        JSONArray cores=new JSONArray();
+        for(Cores.Group group:Cores.groups())cores.put(group.cores+" @ "+group.fastest/1000+" MHz");
+        Vitals.Reading now=new Gauges(this).read();
+        return new JSONObject().put("cores",cores).put("servers",Cores.small(Cores.groups())).put("game",Cores.game(Cores.groups()))
+            .put("current",now.current).put("millivolts",now.millivolts).put("temperature",now.temperature).put("level",now.level)
+            .put("charging",now.charging).put("heat",now.heat).put("clocks",new JSONArray(now.clocks));
+    }
     /** Sizes and names only. No account, and no path except the last folder's name. */
     private JSONObject game(SharedPreferences p)throws JSONException {
         File client=client(this);
         JSONObject json=new JSONObject().put("allFiles",FolderAccess.granted()).put("chosen",client!=null).put("version",p.getString("version",""))
             .put("prepared",prepared(this)).put("session",p.getString("sessionResult","none yet")).put("settings",p.getString("settings",Winlator.DIRECTX))
             .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator","")).put("winlatorVersion",Home.version(this,p.getString("winlator","")))
-            .put("frameLimit",p.getInt("limit",30)).put("cool",cool(this)).put("heatGuard",p.getBoolean("guard",true)).put("smallCores",Cores.small(Cores.groups())).put("gameCores",Cores.game(Cores.groups()));
+            .put("frameLimit",p.getInt("limit",30)).put("cool",cool(this)).put("heatGuard",p.getBoolean("guard",true)).put("fastTranslation",p.getBoolean("quick",false));
         if(client==null)return json;
         json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())
             .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX))).put("loginList",LoginList.describe(client));

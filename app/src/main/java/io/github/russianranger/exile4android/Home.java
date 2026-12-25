@@ -136,11 +136,24 @@ public final class Home extends Activity {
             main.postDelayed(this,Session.ready?1000:200);
         }
     };
+    /** Whether this app is on the Thor's lower screen, and the game can stay in front on the upper one. */
+    boolean below(){return getDisplay()!=null&&getDisplay().getDisplayId()!=Display.DEFAULT_DISPLAY;}
+    /** The other screen of this device, or null. */
+    Display other(){
+        for(Display display:getSystemService(android.hardware.display.DisplayManager.class).getDisplays())
+            if(display.getDisplayId()!=Display.DEFAULT_DISPLAY&&display.getState()!=Display.STATE_OFF)return display;
+        return null;
+    }
+    /** While the game runs, this app is a panel there: it shows power and heat, and stops the game without freezing it. */
+    void moveBelow(){
+        Display other=other();
+        if(other!=null)try{
+            startActivity(new Intent(this,Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),ActivityOptions.makeBasic().setLaunchDisplayId(other.getDisplayId()).toBundle());
+        }catch(SecurityException|IllegalArgumentException refused){say("This device does not let the app move there. Its own menu may.");}
+    }
     @Override protected void onResume(){
         super.onResume();
-        // On the Thor's lower screen this app covers nothing.
-        Display here=getDisplay();
-        Session.covered=here!=null&&here.getDisplayId()==Display.DEFAULT_DISPLAY&&!isInMultiWindowMode();
+        Session.covered=!below()&&!isInMultiWindowMode();
         winlators=findWinlator();
         if(asking){
             asking=false;
@@ -170,6 +183,9 @@ public final class Home extends Activity {
         // Keep the picture on during a test. Installs only need the processor, and the service sees to that.
         if(Session.busy.get()&&(Session.action.startsWith("probe")||Session.playing()&&!Session.ready))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // There the sticks and buttons have to stay with the game. Touch still works.
+        if(below()&&Session.ready)getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         compact=getResources().getConfiguration().screenWidthDp<760||getResources().getConfiguration().screenHeightDp<395;
         LinearLayout base=layout(true);base.setBackgroundColor(BG);
         base.setOnApplyWindowInsetsListener((v,w)->{
@@ -254,6 +270,7 @@ public final class Home extends Activity {
             button(buttons,"Save and stop",false,()->Session.stop(this));
         }else if(missing!=null)button(buttons,"Open setup",true,()->navigate(1));
         else job(buttons,"Play",true,()->{Session.launch=true;start("play",null);});
+        if(missing==null&&!below()&&other()!=null){gap(buttons,8);button(buttons,"Lower screen",false,this::moveBelow);}
         hero.addView(content,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));page.addView(hero,-1,-2);
         gap(page,10);
         if(missing!=null)return;
@@ -331,8 +348,8 @@ public final class Home extends Activity {
         File client=Session.client(this);
         if(client==null||winlators.isEmpty()){say("Winlator is not installed.");return;}
         try{
-            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),
-                limit(),Session.cool(this)?Cores.game(Cores.groups()):"");
+            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),
+                new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false)));
             prefs.edit().putString("winlator",winlators.get(0)).apply();
             // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
             startActivity(new Intent().setClassName(winlators.get(0),Winlator.SCREEN).putExtra("shortcut_path",shortcut.getPath())
@@ -461,15 +478,18 @@ public final class Home extends Activity {
         });
     }
     void heatCard(){
-        boolean cool=Session.cool(this),guard=prefs.getBoolean("guard",true);
+        boolean cool=Session.cool(this),guard=prefs.getBoolean("guard",true),quick=prefs.getBoolean("quick",false);
         LinearLayout c=card("Heat and power   ·   "+(cool?"Cool mode":"Full speed"),(cool
             ?"The servers stay on the small processor cores as long as those are fast enough, and the game stays off the fastest one. That needs less power. Preparing takes longer. Try full speed if the game stutters."
             :"The system may use every processor core, which needs more power. Cool mode keeps the servers on the small cores and the game off the fastest one.")
             +"\n"+(guard?"At "+Vitals.WARN+" °C battery temperature the app warns you. At "+Vitals.STOP+" °C it closes the game and saves."
-                :"The heat guard is off. The game goes on however hot the device gets."));
+                :"The heat guard is off. The game goes on however hot the device gets.")
+            +"\n"+(quick?"Fast translation is on. If the game crashes or stands still, go back to the careful one."
+                :"The game's Windows program is translated with care. Fast translation can need less power, but the game may crash. Try it when everything else works."));
         LinearLayout buttons=row(c);
         job(buttons,cool?"Use full speed":"Use cool mode",!cool,()->{prefs.edit().putBoolean("cool",!cool).apply();render(true);});
         gap(buttons,8);job(buttons,guard?"Heat guard on  ·  Change":"Heat guard off  ·  Change",false,()->{prefs.edit().putBoolean("guard",!guard).apply();render(true);});
+        gap(buttons,8);job(buttons,quick?"Fast translation  ·  Change":"Careful translation  ·  Change",false,()->{prefs.edit().putBoolean("quick",!quick).apply();render(true);});
     }
     void pack(RuntimePack r,String title,String step,String description){
         LinearLayout c=card(step+title+"   ·   "+readiness(r),description);

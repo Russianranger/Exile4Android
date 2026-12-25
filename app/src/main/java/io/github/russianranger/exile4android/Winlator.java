@@ -13,6 +13,21 @@ final class Winlator {
     static final String GAME="Game.patched.exe",ARGUMENTS="--patching-server 127.0.0.1:12995",FIRST="start.cmd";
     /** Settings to put in place, or none. */
     static final String DIRECTX="dx11",VULKAN="vulkan",KEEP="keep";
+    /** What the player has chosen in this app for the next start. */
+    static final class Choice {
+        /** The renderer that comes with our first settings, or none. */
+        final String settings;
+        final int container;
+        /** Frames per second at most, or 0. */
+        final int limit;
+        /** The only cores for the game, such as "3,4,5,6", or empty for all. */
+        final String cores;
+        /** Leaves out some of the care with which the game's program is translated. It can cost less, and it can crash. */
+        final boolean fast;
+        Choice(String settings,int container,int limit,String cores,boolean fast){
+            this.settings=settings;this.container=container;this.limit=limit;this.cores=cores;this.fast=fast;
+        }
+    }
     /** Winlator's own drive for the whole internal storage. Its containers have it since version 4.1. */
     static final char STORAGE='F';
 
@@ -48,7 +63,7 @@ final class Winlator {
         return text.toString();
     }
     /** What the app sets with every start. The rest of the file belongs to Winlator, which keeps the player's choices there. */
-    private static final Set<String> OURS=new HashSet<>(Arrays.asList("execArgs","envVars","nativeFpsLimit","nativeFpsLimiterEnabled","graphicsFpsPreset","cpuList","syncCpuTopology"));
+    private static final Set<String> OURS=new HashSet<>(Arrays.asList("execArgs","envVars","nativeFpsLimit","nativeFpsLimiterEnabled","graphicsFpsPreset","cpuList","syncCpuTopology","fexcorePreset"));
     private static Map<String,String> kept(File shortcut){
         Map<String,String> extras=new LinkedHashMap<>();
         if(shortcut.length()<1<<16)try{
@@ -86,10 +101,9 @@ final class Winlator {
      * keeps a settings file for each renderer. It also starts the helper that tells the app how the game is doing.
      *
      * @param windows the folder as {@link #path} gives it
-     * @param limit frames per second at most, or 0
-     * @param cores the only ones for the game, such as "3,4,5,6", or empty for all
      */
-    static File prepare(Assets assets,File folder,String windows,String settings,int container,int limit,String cores)throws IOException {
+    static File prepare(Assets assets,File folder,String windows,Choice choice)throws IOException {
+        String settings=choice.settings;
         File own=ClientFolder.own(folder),shortcut=new File(own,"LocalExile.desktop");
         ProfileStore.mkdir(own);
         write(new File(own,"settings.id"),settings+"\r\n");
@@ -97,17 +111,19 @@ final class Winlator {
         Map<String,String> extras=again(folder,settings).exists()?new LinkedHashMap<>():kept(shortcut);
         // Winlator's overlay shows the frame rate and the power. Its own menu switches it off for good.
         extras.putIfAbsent("hudMode","2");
-        extras.put("nativeFpsLimit",String.valueOf(limit));
-        if(!cores.isEmpty())extras.put("cpuList",cores);
+        extras.put("nativeFpsLimit",String.valueOf(choice.limit));
+        if(!choice.cores.isEmpty())extras.put("cpuList",choice.cores);
+        // Otherwise the container decides, and that is a careful one unless the player has changed it.
+        if(choice.fast)extras.put("fexcorePreset","PERFORMANCE");
         if(settings.equals(KEEP)){
             extras.put("execArgs",ARGUMENTS);extras.put("envVars","DXVK_LOG_PATH="+ClientFolder.OWN);
-            write(shortcut,shortcut(windows,GAME,container,extras));
+            write(shortcut,shortcut(windows,GAME,choice.container,extras));
         }else{
             // With a byte order mark, as the game itself writes this file.
             write(new File(own,"settings.ini"),"\uFEFF"+text(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
             write(new File(own,FIRST),text(assets,FIRST));
             Files.write(new File(own,GameState.PROGRAM).toPath(),read(assets,GameState.PROGRAM));
-            write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,container,extras));
+            write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,choice.container,extras));
         }
         return shortcut;
     }
