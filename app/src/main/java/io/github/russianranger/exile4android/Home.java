@@ -36,6 +36,8 @@ public final class Home extends Activity {
     TextView status;
     /** Power and heat during a session, on the Play page only. */
     TextView live;
+    /** This window leaves the sticks and buttons to the game. */
+    boolean quiet;
     ScrollView scroll;
     final Handler main=new Handler(Looper.getMainLooper());
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -89,8 +91,11 @@ public final class Home extends Activity {
     }
     void confirm(String title,String detail,Runnable run){confirm(title,detail,"Continue",run);}
     void confirm(String title,String detail,String yes,Runnable run){
-        new AlertDialog.Builder(this).setTitle(title).setMessage(detail).setNegativeButton("Cancel",null)
-            .setPositiveButton(yes,(dialog,i)->run.run()).show();
+        show(new AlertDialog.Builder(this).setTitle(title).setMessage(detail).setNegativeButton("Cancel",null).setPositiveButton(yes,(dialog,i)->run.run()));
+    }
+    AlertDialog show(AlertDialog.Builder dialog){
+        // A dialog takes the sticks and buttons for itself, also on the lower screen.
+        return dialog.setOnDismissListener(gone->{if(panel())front();}).show();
     }
     void pick(String op,String name){
         pending=op;
@@ -132,6 +137,7 @@ public final class Home extends Activity {
             if(epoch!=Session.change||(panel==null&&showProbe()))render(true);
             if(Session.busy.get())status.setText(Session.progress);
             if(live!=null&&Session.ready)live.setText(vitals());
+            if(below()&&panel()!=quiet)render(true);
             if(Session.launch&&Session.ready){Session.launch=false;openGame();}
             main.postDelayed(this,Session.ready?1000:200);
         }
@@ -143,6 +149,26 @@ public final class Home extends Activity {
         for(Display display:getSystemService(android.hardware.display.DisplayManager.class).getDisplays())
             if(display.getDisplayId()!=Display.DEFAULT_DISPLAY&&display.getState()!=Display.STATE_OFF)return display;
         return null;
+    }
+    /** The game runs and this app lies below it. */
+    boolean panel(){
+        File client=Session.client(this);
+        return below()&&Session.ready&&client!=null&&GameState.read(client).runs();
+    }
+    /** Brings the open game to the front of the upper screen. Winlator changes nothing about it by this. */
+    void front(){
+        try{startActivity(winlator(prefs.getString("winlator","")),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());}
+        catch(ActivityNotFoundException|SecurityException gone){/* It has just been removed. */}
+    }
+    Intent winlator(String name){
+        return new Intent().setClassName(name,Winlator.SCREEN).putExtra("shortcut_path",Winlator.file(Session.client(this)).getPath())
+            .putExtra("shortcut_name","Path of Exile").putExtra("container_id",prefs.getInt("container",1));
+    }
+    /** The game closes first, and it can do that only while nothing covers it. Then the servers save. */
+    void stopSession(){
+        File client=Session.client(this);
+        if(Session.covered&&Session.ready&&client!=null&&GameState.read(client).runs()){Session.covered=false;front();}
+        Session.stop(this);
     }
     /** While the game runs, this app is a panel there: it shows power and heat, and stops the game without freezing it. */
     void moveBelow(){
@@ -159,6 +185,8 @@ public final class Home extends Activity {
             asking=false;
             if(FolderAccess.granted())pickFolder();else say("Without access to all files the app cannot use your game folder.");
         }
+        // Whatever comes to a screen last also gets the sticks and buttons. Those belong to the game.
+        if(panel())front();
         // Winlator says nothing when it lacks the container: its screen just closes again.
         if(opened>0&&SystemClock.elapsedRealtime()-opened<5000&&Session.ready)
             confirm("The game did not start?","Winlator closed at once. Either it has no container "+prefs.getInt("container",1)+", or it was still busy with it. Close Winlator completely, open it again and look under Containers. Then try once more.","Open Winlator",this::openWinlator);
@@ -183,8 +211,9 @@ public final class Home extends Activity {
         // Keep the picture on during a test. Installs only need the processor, and the service sees to that.
         if(Session.busy.get()&&(Session.action.startsWith("probe")||Session.playing()&&!Session.ready))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        // There the sticks and buttons have to stay with the game. Touch still works.
-        if(below()&&Session.ready)getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        // A touch down there must not take the sticks and buttons away from the game.
+        quiet=panel();
+        if(quiet)getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         compact=getResources().getConfiguration().screenWidthDp<760||getResources().getConfiguration().screenHeightDp<395;
         LinearLayout base=layout(true);base.setBackgroundColor(BG);
@@ -232,7 +261,7 @@ public final class Home extends Activity {
         status.setTextColor(busy?GOLD:prefs.getBoolean("ok",true)?SEA:ERR);
         status.setText(busy?Session.progress:prefs.getString("last","Ready for setup"));flex(bottom,status);
         // The Play page has its own button for this.
-        if(busy&&Session.cancellable()&&!(tab==0&&Session.ready))button(bottom,Session.ready?"Save and stop":"Cancel",false,()->Session.stop(this));
+        if(busy&&Session.cancellable()&&!(tab==0&&Session.ready))button(bottom,Session.ready?"Save and stop":"Cancel",false,this::stopSession);
         setContentView(base);
         if(focus>=0&&nav.getChildCount()>2+focus*2){nav.getChildAt(2+focus*2).requestFocus();focus=-1;}
         if(y>0&&!showProbe())scroll.post(()->scroll.scrollTo(0,y));
@@ -260,14 +289,13 @@ public final class Home extends Activity {
         LinearLayout content=layout(false);pad(content,compact?15:21,compact?14:22);
         TextView eyebrow=text(content,"THOR   /   LOCALEXILE",10,GOLD,true);eyebrow.setLetterSpacing(.12f);
         gap(content,7);text(content,"Path of Exile",compact?22:30,WHITE,false).setTypeface(Typeface.SERIF);
-        gap(content,5);text(content,up?"The servers run on this device.\n"+(prefs.getString("settings",Winlator.DIRECTX).equals(Winlator.KEEP)?"Close the game before you stop them."
-                :"They save and stop when you close the game."):playing?"The game opens when its servers are up."
+        gap(content,5);text(content,up?"The servers run on this device.\nThey save and stop when you close the game.":playing?"The game opens when its servers are up."
             :missing!=null?missing:prefs.getString("version","")+"\nAccount: "+prefs.getString("account","your LocalExile account"),compact?12:14,DIM,false);
         if(up){gap(content,6);live=text(content,vitals(),compact?12:14,SEA,true);}
         gap(content,compact?11:17);LinearLayout buttons=row(content);
         if(up){
             button(buttons,"Open the game",true,this::openGame);gap(buttons,8);
-            button(buttons,"Save and stop",false,()->Session.stop(this));
+            button(buttons,"Save and stop",false,this::stopSession);
         }else if(missing!=null)button(buttons,"Open setup",true,()->navigate(1));
         else job(buttons,"Play",true,()->{Session.launch=true;start("play",null);});
         if(missing==null&&!below()&&other()!=null){gap(buttons,8);button(buttons,"Lower screen",false,this::moveBelow);}
@@ -319,8 +347,10 @@ public final class Home extends Activity {
     }
     /** Such as "5.0". The names of its releases can be ahead of this. */
     static String version(Context ctx,String name){
-        try{return String.valueOf(ctx.getPackageManager().getPackageInfo(name,0).versionName);}
-        catch(PackageManager.NameNotFoundException gone){return "";}
+        try{
+            String version=ctx.getPackageManager().getPackageInfo(name,0).versionName;
+            return version==null?"":version;
+        }catch(PackageManager.NameNotFoundException gone){return "";}
     }
     String appName(String name){
         try{return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(name,0)).toString();}
@@ -348,13 +378,15 @@ public final class Home extends Activity {
         File client=Session.client(this);
         if(client==null||winlators.isEmpty()){say("Winlator is not installed.");return;}
         try{
-            File shortcut=Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),
-                new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false)));
+            Winlator.Choice choice=new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false));
+            // An open game only comes to the front, with what it was started with.
+            if(!GameState.read(client).runs()){
+                Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice);
+                Session.choice=choice;
+            }
             prefs.edit().putString("winlator",winlators.get(0)).apply();
             // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
-            startActivity(new Intent().setClassName(winlators.get(0),Winlator.SCREEN).putExtra("shortcut_path",shortcut.getPath())
-                .putExtra("shortcut_name","Path of Exile").putExtra("container_id",prefs.getInt("container",1)),
-                ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
+            startActivity(winlator(winlators.get(0)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
             opened=SystemClock.elapsedRealtime();
         }catch(Stop reason){say(reason.getMessage());}
         catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
@@ -399,7 +431,7 @@ public final class Home extends Activity {
             +"•  adds Game.exe and Game.patched.exe, "+String.format(Locale.US,"%.0f MB",2*ClientFolder.program(client)/1e6)+"\n"
             +"•  points the login list "+(steam?"gateway_list.txt":"inside Content.ggpk")+" at this device, a few KB. The original is kept\n"
             +"•  adds a folder LocalExile with that list, copies of your characters and the data read from the game, about 120 MB\n\n"
-            +"Undo takes all of it out again, except the copies of your characters. Close the game first. Afterwards never start "+(steam?"PathOfExileSteam.exe":"PathOfExile.exe")+" from here: it would update the game past the version that the server runs."
+            +"Undo takes all of it out again, except the copies of your characters and the table of your sessions. Close the game first. Afterwards never start "+(steam?"PathOfExileSteam.exe":"PathOfExile.exe")+" from here: it would update the game past the version that the server runs."
             +(again?"":"\n\nThe first time also reads the game data. That can take many minutes"+(Session.cool(this)?", in cool mode even longer":"")+", and the screen may go dark."),13,DIM,false);
         about.setTextColor(0xffd8dfe4);
         EditText name=null,password=null;
@@ -414,7 +446,7 @@ public final class Home extends Activity {
         }
         ScrollView all=new ScrollView(this);all.addView(form);
         EditText who=name,secret=password;
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Prepare this game folder?").setView(all).setNegativeButton("Cancel",null).setPositiveButton("Prepare",null).show();
+        AlertDialog dialog=show(new AlertDialog.Builder(this).setTitle("Prepare this game folder?").setView(all).setNegativeButton("Cancel",null).setPositiveButton("Prepare",null));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(secret!=null){
                 String n=who==null?null:who.getText().toString().trim(),p=secret.getText().toString();
@@ -447,7 +479,7 @@ public final class Home extends Activity {
         job(buttons,client==null?"Choose folder":"Change folder",client==null&&server,this::chooseFolder);
         if(client==null||!ClientFolder.changed(client))return;
         gap(buttons,8);job(buttons,"Undo",false,()->confirm("Take the changes out again?",
-            "Close the game first. The original login list goes back into it. The copies of the game program and of the game data that were added are deleted. Your characters stay, and so does the folder LocalExile with their copies. You can prepare the game again at any time.",
+            "Close the game first. The original login list goes back into it. The copies of the game program and of the game data and the start files are deleted. Your characters stay, and so does the folder LocalExile with their copies and the table of your sessions. You can prepare the game again at any time.",
             "Undo",()->start("undo",null)));
     }
     void winlatorCard(){
@@ -480,12 +512,12 @@ public final class Home extends Activity {
     void heatCard(){
         boolean cool=Session.cool(this),guard=prefs.getBoolean("guard",true),quick=prefs.getBoolean("quick",false);
         LinearLayout c=card("Heat and power   ·   "+(cool?"Cool mode":"Full speed"),(cool
-            ?"The servers stay on the small processor cores as long as those are fast enough, and the game stays off the fastest one. That needs less power. Preparing takes longer. Try full speed if the game stutters."
-            :"The system may use every processor core, which needs more power. Cool mode keeps the servers on the small cores and the game off the fastest one.")
-            +"\n"+(guard?"The app warns you when the battery reaches "+Vitals.WARN+" °C or the processor "+Vitals.SLOW+" °C. At "+Vitals.STOP+" or "+Vitals.CRITICAL_CORE+" °C it closes the game and saves."
+            ?"The servers stay on the small processor cores while those are fast enough, and the game stays off the fastest one. That saves power, and preparing takes longer. Try full speed if the game stutters."
+            :"Every processor core may be used, which needs more power. Cool mode keeps the servers on the small cores and the game off the fastest one.")
+            +"\n"+(guard?"Warning at "+Vitals.WARN+" °C battery or "+Vitals.SLOW+" °C processor temperature. At "+Vitals.STOP+" or "+Vitals.CRITICAL_CORE+" °C the app closes the game and saves."
                 :"The heat guard is off. The game goes on however hot the device gets.")
             +"\n"+(quick?"Fast translation is on. If the game crashes or stands still, go back to the careful one."
-                :"The game's Windows program is translated with care. Fast translation can need less power, but the game may crash. Try it when everything else works."));
+                :"Fast translation of the Windows program can save more, but the game may crash. Try it when everything else works."));
         LinearLayout buttons=row(c);
         job(buttons,cool?"Use full speed":"Use cool mode",!cool,()->{prefs.edit().putBoolean("cool",!cool).apply();render(true);});
         gap(buttons,8);job(buttons,guard?"Heat guard on  ·  Change":"Heat guard off  ·  Change",false,()->{prefs.edit().putBoolean("guard",!guard).apply();render(true);});
@@ -527,8 +559,8 @@ public final class Home extends Activity {
         if(copies.length>0)job(choice,"Go back to a copy",false,()->{
             String[] names=new String[copies.length];
             for(int i=0;i<names.length;i++)names[i]=when(copies[i]);
-            new AlertDialog.Builder(this).setTitle("Go back to which copy?").setItems(names,(dialog,i)->
-                confirm("Go back to "+names[i]+"?","Your characters return to that moment. The current state is copied first.",()->start("saves-restore",Uri.fromParts("copy",copies[i].getName(),null)))).setNegativeButton("Cancel",null).show();
+            show(new AlertDialog.Builder(this).setTitle("Go back to which copy?").setItems(names,(dialog,i)->
+                confirm("Go back to "+names[i]+"?","Your characters return to that moment. The current state is copied first.",()->start("saves-restore",Uri.fromParts("copy",copies[i].getName(),null)))).setNegativeButton("Cancel",null));
         });
         text(page,"Recovery test",14,GOLD,true);gap(page,8);
         int n=prefs.getInt("step",-1);
@@ -571,11 +603,11 @@ public final class Home extends Activity {
             LinearLayout form=layout(false);pad(form,22,8);
             text(form,"What did you see? The table LocalExile/"+SessionList.NAME+" in your game folder keeps it, so that you can compare settings.",13,0xffd8dfe4,false);
             EditText note=field(row(form),"For example: 30 FPS in town, 22 in fights",rows.get(rows.size()-1).getOrDefault("note",""),false);
-            new AlertDialog.Builder(this).setTitle("Note about "+rows.get(rows.size()-1).get("date")).setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",(dialog,i)->{
+            show(new AlertDialog.Builder(this).setTitle("Note about "+rows.get(rows.size()-1).get("date")).setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",(dialog,i)->{
                 try{SessionList.note(client,note.getText().toString());}
                 catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
                 render(true);
-            }).show();
+            }));
         });
     }
     void probePage(){

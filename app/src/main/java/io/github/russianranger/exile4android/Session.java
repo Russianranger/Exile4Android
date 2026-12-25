@@ -25,6 +25,8 @@ public final class Session extends Service {
     static volatile boolean covered;
     /** Power, heat and the game's own load during a session. */
     static volatile String live="";
+    /** What the last start of the game in this session was started with, or null. */
+    static volatile Winlator.Choice choice;
     /** Name and password of an account to create. Only in memory, and only until setup has taken them. */
     static volatile String[] login;
     static final AtomicBoolean busy=new AtomicBoolean();
@@ -57,7 +59,7 @@ public final class Session extends Service {
         int flags=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
         PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,Home.class),flags);
         PendingIntent cancel=PendingIntent.getService(this,2,new Intent(this,Session.class).setAction(STOP),flags);
-        Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mark).setContentTitle("Exile4Android")
+        Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.notice).setContentTitle("Exile4Android")
             .setContentText(ready?live.isEmpty()?"Servers ready. Tap to open the game.":live:text).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true);
         if(cancellable())b.addAction(new Notification.Action.Builder(null,ready?"Save and stop":"Cancel",cancel).build());
         return b.build();
@@ -93,12 +95,26 @@ public final class Session extends Service {
         }
         return "Operation failed. Check storage and the selected package.";
     }
+    /** Of the preparation. A game session has its own. */
+    private Vitals heat=new Vitals();
+    private Gauges gauges;
+    private long measured;
     private void record(String text){
         if(events.size()>=48)events.removeFirst();
         events.add((SystemClock.elapsedRealtime()-began)+" ms · "+text);
     }
     private final Events reporter=new Events(){
         public void check()throws InterruptedIOException {if(cancelled)throw new InterruptedIOException();}
+        /** Preparing is the longest work of all, and it can go on without anybody near. */
+        public void look()throws Stop {
+            long now=SystemClock.uptimeMillis();
+            if(now-measured<5000)return;
+            measured=now;
+            if(gauges==null)gauges=new Gauges(Session.this);
+            heat.add(gauges.read());
+            if(heat.tooHot()&&prefs(Session.this).getBoolean("guard",true))
+                throw new Stop("The device got too hot, "+Vitals.cause(heat.last())+". Let it cool down, then prepare the folder again.");
+        }
         public void status(String text){
             if(!text.contains("%"))record(text);
             update(text);
@@ -109,7 +125,8 @@ public final class Session extends Service {
         }
         public void progress(String text,boolean rendering){
             frames=rendering;
-            update(text);
+            String warm=action.equals("client-setup")?heat.live():"";
+            update(warm.isEmpty()?text:text+"\n"+warm);
         }
         private void update(String text){
             // A game session keeps talking after "stop", because saving takes a moment.
@@ -120,7 +137,7 @@ public final class Session extends Service {
         }
     };
     private void execute(String op,Uri uri){
-        began=SystemClock.elapsedRealtime();events.clear();
+        began=SystemClock.elapsedRealtime();events.clear();heat=new Vitals();
         SharedPreferences p=prefs(this);
         p.edit().putBoolean("interrupted",true).putString("lastOp",op).commit();
         String result;
@@ -280,37 +297,45 @@ public final class Session extends Service {
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
         if(!prepared(this))throw new Stop("Prepare the game folder first.");
+        Vitals.Reading now=new Gauges(this).read();
+        if(p.getBoolean("guard",true)&&Vitals.critical(now))throw new Stop("The device is too hot to play, "+Vitals.cause(now)+". Let it cool down first.");
         SaveCopies copies=new SaveCopies(client);
         // The last session was cut off, and nothing has copied what it left.
         if(p.getBoolean("uncopied",false))copy(copies,data);
         p.edit().putBoolean("uncopied",true).commit();
         notices.cancel(45);
-        Play[] now={null};
+        choice=null;
+        Play[] play={null};
         try{
             RuntimePack.game(this,reporter,client,game->{
-                now[0]=new Play(client,game);
-                try{game.serve(p.getBoolean("fast",true),now[0]);}
-                finally{now[0].keep(p);}
+                play[0]=new Play(client,game);
+                try{game.serve(p.getBoolean("fast",true),play[0]);}
+                finally{play[0].keep(p);}
             });
         }catch(Stop reason){
             // The servers are stopped here too. What they have saved up to now is worth a copy.
             String trouble=copy(copies,data);
-            throw now[0]!=null&&now[0].watch!=null?new Stop(reason.getMessage()+(trouble.isEmpty()?" · Characters copied":trouble)):reason;
+            if(play[0]==null||play[0].watch==null)throw reason;
+            // He is in the game, which has just lost its server.
+            notice(HEAT,"The servers have stopped: "+reason.getMessage()+". Close the game.");
+            throw new Stop(reason.getMessage()+(trouble.isEmpty()?" · Characters copied":trouble));
         }catch(Exception e){
             copy(copies,data);
+            if(play[0]!=null&&play[0].watch!=null)notice(HEAT,"The servers have stopped unexpectedly. Close the game.");
             throw e;
         }finally{ready=false;}
-        String trouble=copy(copies,data),reason=now[0].watch==null?"":now[0].watch.reason();
+        SessionWatch watch=play[0].watch;
+        String trouble=copy(copies,data),reason=watch==null?"":watch.reason();
         String result=(reason.isEmpty()?"":reason+". ")+"Progress saved. Servers stopped"+trouble;
         // Winlator is in front now. This tells why the servers are gone.
         if(!reason.isEmpty())notice(CHANNEL,result);
-        if(now[0].watch!=null&&now[0].watch.failed())
+        if(watch!=null&&watch.failed())
             throw new Stop(result+(trouble.isEmpty()?". ":" ")+(p.getBoolean("quick",false)?"Go back to careful translation under Setup.":"Try the other renderer on the Play page."));
         return result;
     }
     private void notice(String channel,String text){
         PendingIntent open=PendingIntent.getActivity(this,3,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        notices.notify(45,new Notification.Builder(this,channel).setSmallIcon(R.drawable.mark).setContentTitle("Exile4Android").setContentText(text)
+        notices.notify(45,new Notification.Builder(this,channel).setSmallIcon(R.drawable.notice).setContentTitle("Exile4Android").setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build());
     }
     /** One game session, from the moment the servers are up: what it costs, and when it ends. */
@@ -319,6 +344,7 @@ public final class Session extends Service {
         private final LocalGame game;
         private final Gauges gauges=new Gauges(Session.this);
         private final String began=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
+        private final boolean cool=cool(Session.this);
         private long since,noticed;
         /** Null until the servers are up. */
         SessionWatch watch;
@@ -368,7 +394,10 @@ public final class Session extends Service {
             Map<String,String> row=new HashMap<>();
             row.put("date",began);row.put("app",BuildConfig.VERSION_NAME);
             row.put("minutes",String.valueOf((SystemClock.uptimeMillis()-since+30000)/60000));
-            row.put("settings",p.getString("settings",Winlator.DIRECTX));row.put("cool",cool(Session.this)?"yes":"no");row.put("translation",p.getBoolean("quick",false)?"fast":"careful");
+            // Not what is chosen now: that may be for the next time.
+            Winlator.Choice last=choice;
+            if(last!=null){row.put("settings",last.settings);row.put("limit",String.valueOf(last.limit));row.put("translation",last.fast?"fast":"careful");}
+            row.put("cool",cool?"yes":"no");
             if(vitals.watts()>0)row.put("watts",String.format(Locale.US,"%.1f",vitals.watts()));
             if(vitals.first()!=null&&vitals.first().temperature>0){
                 row.put("battery_from",String.valueOf(vitals.first().temperature/10));row.put("battery_to",String.valueOf(vitals.hottest()/10));

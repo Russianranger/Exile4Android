@@ -5,6 +5,8 @@ set "OWN=%USERPROFILE%\Documents\My Games\Path of Exile"
 set "HERE="
 set /p WANTED=<settings.id
 if exist "%OWN%\exile4android.id" set /p HERE=<"%OWN%\exile4android.id"
+rem The player wants the game's own settings.
+if "%WANTED%"=="keep" goto play
 if exist %WANTED%.again goto put
 if "%HERE%"=="%WANTED%" goto play
 :put

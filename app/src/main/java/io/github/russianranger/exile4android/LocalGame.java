@@ -72,7 +72,8 @@ final class LocalGame {
         finally{run.events.detail("Login list · "+LoginList.describe(client));}
         File data=new File(profile,"data");
         run.events.status("Looking for game data from an earlier installation");
-        if(GameData.fit(data,client,found.version))run.events.detail("Game data brought back from the game folder");
+        try{if(GameData.fit(data,client,found.version))run.events.detail("Game data brought back from the game folder");}
+        catch(IOException e){run.events.detail("The game folder's copy of the game data cannot be read");}
         Guest guest=start("setup.log","setup",account==null?"":account);
         guest.send(password==null?"":password);
         prepare(guest,6*60*60*1000L);
@@ -89,7 +90,7 @@ final class LocalGame {
         int exit;
         try{
             exit=guest.follow(()->{
-                run.events.check();
+                run.events.check();run.events.look();
                 long now=run.device.now();
                 if(now>end)throw progress.timeout();
                 File[] pack=new File(profile,"data").listFiles(f->f.getName().matches("game-files[.]zip[.].*[.]tmp"));
@@ -114,7 +115,7 @@ final class LocalGame {
         run.choose(allowFast,false);
         ServerProgress progress=new ServerProgress(run.device.now(),false);
         long[] end={0};
-        boolean[] up={false};
+        boolean[] up={false},lost={false};
         String[] shown={""};
         Guest guest=start("session.log","serve");
         int exit;
@@ -124,7 +125,11 @@ final class LocalGame {
                 if(end[0]==0){
                     boolean asked=false;
                     try{run.events.check();}catch(InterruptedIOException stop){asked=true;}
-                    if(up[0]?phase.over(asked):asked){
+                    // Whatever goes wrong with the measuring, the servers must get to save.
+                    boolean over=asked;
+                    if(up[0])try{over=phase.over(asked);}
+                    catch(RuntimeException broken){if(!lost[0])run.events.detail("Session watch · "+broken);lost[0]=true;}
+                    if(over){
                         end[0]=now+90000;
                         guest.pace=150;
                         phase.stopping();

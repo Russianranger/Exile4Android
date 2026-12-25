@@ -17,7 +17,7 @@ You need:
 2. **Local server.** Open **Setup** and download it, 335 MB. If you still have `exile-server-arm64.zip`, choose **Import ZIP** instead.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
 
-   Reading the game data is the longest part. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so give it an hour. The screen may go dark. Leave the memory card in until it is done. This happens only once: a copy of the data stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
+   Reading the game data is the longest part. It takes a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect much longer here, perhaps an hour. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. This happens only once: a copy of the data stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
 4. **Winlator.** Install the newest [Winlator Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi/releases), 5.0 or later. Open it and answer its first questions. Keep **Proton 11**, and allow access to all files. That makes container 1, and its other settings fit. Two changes can be worth it, both under **Containers → Edit**:
 
    | Change | When |

@@ -22,8 +22,8 @@ final class SessionWatch {
         void warn(String text);
     }
     private static final long LOOK=5000,CLOSING=1000;
-    /** How long the game gets to close itself. */
-    private static final long PATIENCE=25000;
+    /** How long the game gets to close itself. Without a sign from it for a while, it gets less. */
+    private static final long PATIENCE=25000,BRIEF=8000;
     /** The helper counts on every ten seconds. After this long without a sign the game is frozen or gone. */
     private static final long SILENCE=25000;
     /** Between the end of the game and that of the servers. Enough to see what has happened. */
@@ -42,6 +42,7 @@ final class SessionWatch {
     private int memory;
     /** Why the session ends, if not because the player wanted it. */
     private String reason="";
+    private boolean failed;
 
     /** @param guard whether heat ends a session */
     SessionWatch(Host host,boolean guard){this.host=host;this.guard=guard;game=host.game();}
@@ -65,23 +66,25 @@ final class SessionWatch {
         if(host.players()>0||!silent||active<0)active=now;
         if(reason.isEmpty())judge(now);
         if(!asked&&reason.isEmpty())return false;
-        // Nothing to close, or it has closed.
-        if(!game.runs())return true;
+        // It has closed, or it did not start.
+        if(game.over()&&!game.runs())return true;
         if(closing<0){closing=now;host.close();}
-        // A frozen game reads the wish as soon as it is in front again. Its progress is safe on the server.
-        return host.covered()||silent||now-closing>=PATIENCE;
+        // Without a word from the game nobody knows whether there is one. It reads the wish as soon as it can, also when it
+        // is frozen now. Its progress is safe on the server.
+        return !game.runs()||host.covered()||now-closing>=(silent?BRIEF:PATIENCE);
     }
     private void judge(long now){
         if(guard&&vitals.tooHot()){
-            reason="The device got too hot, "+(vitals.last().processor>=Vitals.CRITICAL_CORE?"processor "+vitals.core()+" °C":"battery "+Vitals.degrees(vitals.hottest()))+". Let it cool down";
-            host.warn("Too hot. The game is being closed, and your progress saved.");
+            reason="The device got too hot, "+Vitals.cause(vitals.last())+". Let it cool down";
+            host.warn(game.runs()?"Too hot. The game is being closed, and your progress saved."
+                :"Too hot. Your progress is being saved. If the game is still open, close it now.");
         }else if(guard&&vitals.warm()&&(warned<0||now-warned>=REPEAT)){
             warned=now;
             host.warn("It is getting hot: "+vitals.live()+". Time for a break. With a battery at "+Vitals.STOP+" °C or a processor at "+Vitals.CRITICAL_CORE+" °C the game is closed and saved.");
         }
         if(game.over()){
             if(over<0)over=now;
-            if(now-over>=GRACE&&reason.isEmpty()&&closing<0)reason=game.end();
+            if(now-over>=GRACE&&reason.isEmpty()&&closing<0){reason=game.end();failed=game.failed();}
         }else over=-1;
         if(now-active>=IDLE&&reason.isEmpty())reason="Nobody played for "+IDLE/60000+" min";
     }
@@ -90,7 +93,7 @@ final class SessionWatch {
     /** For the player, after the servers have stopped, or empty if it was his own wish. */
     String reason(){return reason;}
     /** Whether the game itself went wrong. */
-    boolean failed(){return game.failed()&&closing<0||game.kind.equals("crash");}
+    boolean failed(){return failed;}
     /** What the game cost, or empty. */
     String game(){return game.cost().isEmpty()?"":String.format(Locale.US,"game %.1f cores, %.1f GB",game.cores(),memory/1024d);}
     GameState state(){return game;}

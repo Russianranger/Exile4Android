@@ -6,10 +6,11 @@
  *
  *   game.status   one line, replaced every ten seconds:
  *                 wait                        looking for the game
+ *                 none                        it did not start
  *                 run <s> <cpu ms> <MB>       it runs
  *                 crash <s> <cpu ms> <MB>     it has crashed, and Wine still shows that
  *                 end <s> <cpu ms> <MB> <exit code, hexadecimal>
- *   game.close    from the app: close the game
+ *   game.close    from the app: close the game, also one that is only just starting. The app deletes it before a start.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -81,6 +82,47 @@ static DWORD find(const WCHAR *name, DWORD parent)
     return id;
 }
 
+static void end(DWORD id)
+{
+    HANDLE program = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, id);
+    if (program) TerminateProcess(program, 1), WaitForSingleObject(program, 2000), CloseHandle(program);
+}
+
+/* Waits up to so many looks for the game, and opens it. */
+static HANDLE await(DWORD *id, int looks)
+{
+    HANDLE game = NULL;
+    for (int look = 0; look < looks && !game; look++) {
+        if (look) Sleep(LOOK);
+        if ((*id = find(GAME, 0))) game = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_TERMINATE, FALSE, *id);
+    }
+    return game;
+}
+
+/*
+ * Winlator closes when no program is left that began after its own starter. It counts two of Wine's services as well, and
+ * they stay for good, so the player would be left with an empty desktop. If he has started anything else, it stays open.
+ */
+static void leave(void)
+{
+    static const WCHAR *const services[] = {L"rpcss.exe", L"tabtip.exe"};
+    DWORD starter = find(L"winhandler.exe", 0), found[8];
+    PROCESSENTRY32W e = {.dwSize = sizeof e};
+    int count = 0;
+    HANDLE all = starter ? CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) : INVALID_HANDLE_VALUE;
+    if (all == INVALID_HANDLE_VALUE) return;
+    for (BOOL more = Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) {
+        if (e.th32ProcessID <= starter || e.th32ProcessID == GetCurrentProcessId()) continue;
+        if ((lstrcmpiW(e.szExeFile, services[0]) && lstrcmpiW(e.szExeFile, services[1])) || count == 8) {
+            count = 0;
+            break;
+        }
+        found[count++] = e.th32ProcessID;
+    }
+    CloseHandle(all);
+    while (count) end(found[--count]);
+}
+
 static BOOL CALLBACK close_window(HWND window, LPARAM id)
 {
     DWORD owner = 0;
@@ -93,38 +135,49 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
 {
     ULONGLONG since = 0;
     DWORD id = 0;
-    HANDLE game = NULL;
+    HANDLE game;
     (void)self, (void)none, (void)arguments, (void)show;
-    /* A wish from an earlier game does not count. */
-    DeleteFileW(L"game.close");
     tell("wait", NULL, 0, "");
     /* The game starts right before this. Winlator stays open as long as any program runs, so do not wait for long. */
-    for (int look = 0; look < 30 && !game; look++) {
-        if (look) Sleep(LOOK);
-        if ((id = find(GAME, 0))) game = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_TERMINATE, FALSE, id);
+    if (!(game = await(&id, 30))) {
+        tell("none", NULL, 0, "");
+        leave();
+        return 1;
     }
-    if (!game) return 1;
     since = GetTickCount64();
     tell("run", game, since, "");
-    for (int look = 1, closing = 0;; look++) {
+    for (int look = 1, closing = 0, crashed = 0;; look++) {
         DWORD wait = WaitForSingleObject(game, LOOK), code = 0;
         if (wait == WAIT_OBJECT_0) {
             char more[16];
+            DWORD other = 0;
+            ULONGLONG ended = GetTickCount64();
+            HANDLE next = closing ? NULL : await(&other, 3);
+            if (next) {   /* It has only started itself anew. */
+                CloseHandle(game);
+                game = next, id = other;
+                continue;
+            }
+            since += GetTickCount64() - ended;
             GetExitCodeProcess(game, &code);
             wsprintfA(more, " %08x", code);
             tell("end", game, since, more);
+            /* The debugger shows a crash and waits for the player. The app tells him. */
+            if ((id = find(DEBUGGER, id))) end(id);
             DeleteFileW(L"game.close");
+            leave();
             return 0;
         }
         if (wait == WAIT_FAILED) return 2;
         if (look % TELL == 0) {
             count(id);
             /* A program that crashes under Wine starts the debugger itself. */
-            tell(find(DEBUGGER, id) ? "crash" : "run", game, since, "");
+            crashed = find(DEBUGGER, id) != 0;
+            tell(crashed ? "crash" : "run", game, since, "");
         }
         if (!closing && GetFileAttributesW(L"game.close") == INVALID_FILE_ATTRIBUTES) continue;
         /* First the way the player would do it, and only then by force. */
         if (closing++ == 0) EnumWindows(close_window, (LPARAM)id);
-        else if (closing > 15) TerminateProcess(game, 1);
+        else if (crashed || closing > 15) TerminateProcess(game, 1);
     }
 }

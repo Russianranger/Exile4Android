@@ -174,7 +174,7 @@ public final class GameRehearsal {
         System.out.printf("  %.1f s, last shown: %s%n",(System.nanoTime()-began)/1e9,shown);
         Map<String,String> prepared=state(client);
         Set<String> expected=new TreeSet<>(Arrays.asList("Game.exe","Game.patched.exe","LocalExile/"+kept.getName(),steam?"gateway_list.txt":"Content.ggpk",
-            "LocalExile/data/client-constants.json","LocalExile/data/contents.txt","LocalExile/data/extract-stamps.json","LocalExile/data/game-files.zip"));
+            "LocalExile/extracted/client-constants.json","LocalExile/extracted/contents.txt","LocalExile/extracted/extract-stamps.json","LocalExile/extracted/game-files.zip"));
         check(changed(untouched,prepared).equals(expected),"changed "+changed(untouched,prepared));
         byte[] original=Files.readAllBytes(kept.toPath());
         if(!steam)onlyTheList(list,list(client,false));

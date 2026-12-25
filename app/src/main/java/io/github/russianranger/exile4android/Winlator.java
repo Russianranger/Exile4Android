@@ -2,7 +2,7 @@ package io.github.russianranger.exile4android;
 
 import java.io.*;
 import java.nio.charset.*;
-import java.nio.file.Files;
+import java.nio.file.*;
 import java.util.*;
 
 /** What the user's Winlator needs to start the game: a shortcut file in its own format, and the game's first settings. */
@@ -10,7 +10,7 @@ final class Winlator {
     interface Assets { InputStream open(String name)throws IOException; }
     /** The class keeps this name in every variant of the fork, whatever the package is called. */
     static final String SCREEN="com.winlator.cmod.XServerDisplayActivity";
-    static final String GAME="Game.patched.exe",ARGUMENTS="--patching-server 127.0.0.1:12995",FIRST="start.cmd";
+    static final String FIRST="start.cmd";
     /** Settings to put in place, or none. */
     static final String DIRECTX="dx11",VULKAN="vulkan",KEEP="keep";
     /** What the player has chosen in this app for the next start. */
@@ -63,7 +63,7 @@ final class Winlator {
         return text.toString();
     }
     /** What the app sets with every start. The rest of the file belongs to Winlator, which keeps the player's choices there. */
-    private static final Set<String> OURS=new HashSet<>(Arrays.asList("execArgs","envVars","nativeFpsLimit","nativeFpsLimiterEnabled","graphicsFpsPreset","cpuList","syncCpuTopology","fexcorePreset"));
+    private static final Set<String> OURS=new HashSet<>(Arrays.asList("execArgs","envVars","nativeFpsLimit","nativeFpsLimiterEnabled","graphicsFpsPreset","cpuList","syncCpuTopology","performanceBoost","fexcorePreset"));
     private static Map<String,String> kept(File shortcut){
         Map<String,String> extras=new LinkedHashMap<>();
         if(shortcut.length()<1<<16)try{
@@ -92,6 +92,7 @@ final class Winlator {
             return mark.length()<64?new String(Files.readAllBytes(mark.toPath()),StandardCharsets.US_ASCII).trim():null;
         }catch(IOException none){return null;}
     }
+    static File file(File folder){return new File(ClientFolder.own(folder),"LocalExile.desktop");}
     /** While this is there, the next start with these settings puts the first ones in place again. The script then deletes it. */
     static File again(File folder,String settings){return new File(ClientFolder.own(folder),settings+".again");}
 
@@ -104,7 +105,7 @@ final class Winlator {
      */
     static File prepare(Assets assets,File folder,String windows,Choice choice)throws IOException {
         String settings=choice.settings;
-        File own=ClientFolder.own(folder),shortcut=new File(own,"LocalExile.desktop");
+        File own=ClientFolder.own(folder),shortcut=file(folder);
         ProfileStore.mkdir(own);
         write(new File(own,"settings.id"),settings+"\r\n");
         // Starting over includes what the player has changed in Winlator's menu.
@@ -112,20 +113,32 @@ final class Winlator {
         // Winlator's overlay shows the frame rate and the power. Its own menu switches it off for good.
         extras.putIfAbsent("hudMode","2");
         extras.put("nativeFpsLimit",String.valueOf(choice.limit));
-        if(!choice.cores.isEmpty())extras.put("cpuList",choice.cores);
+        if(!choice.cores.isEmpty()){
+            extras.put("cpuList",choice.cores);
+            // Since version 5.1 Winlator asks Android for higher clocks, as if every game had to reach 60 FPS.
+            extras.put("performanceBoost","0");
+        }
         // Otherwise the container decides, and that is a careful one unless the player has changed it.
         if(choice.fast)extras.put("fexcorePreset","PERFORMANCE");
-        if(settings.equals(KEEP)){
-            extras.put("execArgs",ARGUMENTS);extras.put("envVars","DXVK_LOG_PATH="+ClientFolder.OWN);
-            write(shortcut,shortcut(windows,GAME,choice.container,extras));
-        }else{
-            // With a byte order mark, as the game itself writes this file.
+        // With a byte order mark, as the game itself writes this file.
+        if(!settings.equals(KEEP))
             write(new File(own,"settings.ini"),"\uFEFF"+text(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
-            write(new File(own,FIRST),text(assets,FIRST));
-            Files.write(new File(own,GameState.PROGRAM).toPath(),read(assets,GameState.PROGRAM));
-            write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,choice.container,extras));
+        write(new File(own,FIRST),text(assets,FIRST));
+        // An older game can still be open with its helper. That one keeps its file, and the new one gets another.
+        File helper=new File(own,GameState.PROGRAM),fresh=new File(own,GameState.PROGRAM+".new");
+        byte[] program=read(assets,GameState.PROGRAM);
+        if(!helper.isFile()||!Arrays.equals(program,Files.readAllBytes(helper.toPath()))){
+            Files.write(fresh.toPath(),program);
+            Files.move(fresh.toPath(),helper.toPath(),StandardCopyOption.REPLACE_EXISTING);
         }
+        write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,choice.container,extras));
         return shortcut;
+    }
+    /** Takes out everything that a start has put into the game folder. */
+    static void clean(File folder)throws IOException {
+        File[] files=ClientFolder.own(folder).listFiles(f->f.isFile()&&f.getName().matches(
+            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close)|Game[.]patched_[a-z0-9]+[.]log"));
+        if(files!=null)for(File file:files)Files.deleteIfExists(file.toPath());
     }
     private static byte[] read(Assets assets,String name)throws IOException {
         ByteArrayOutputStream all=new ByteArrayOutputStream();

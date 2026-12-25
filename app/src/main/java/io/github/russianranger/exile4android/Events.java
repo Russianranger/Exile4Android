@@ -9,4 +9,6 @@ interface Events {
     /** Only for the screen. Changes too often for the task history. */
     void progress(String text,boolean frames);
     void check()throws InterruptedIOException;
+    /** Called several times a second during long work with the game folder. Can end it for a reason of its own. */
+    default void look()throws Stop {}
 }

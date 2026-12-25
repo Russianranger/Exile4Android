@@ -48,8 +48,9 @@ public final class VitalsTest {
     }
     private static void states()throws Exception {
         check(GameState.read(client).kind.isEmpty(),"no file");
-        for(String odd:new String[]{"","run","run 1 2","end 1 2 3 4","run 1 2 3 0123456789","jump 1 2 3","wait 1 2 3 x"}){game(odd);check(GameState.read(client).kind.isEmpty(),odd);}
+        for(String odd:new String[]{"","run","run 1 2","end 1 2 3 4","run 1 2 3 0123456789","jump 1 2 3","wait 1 2 3 x","wait 1 2 3","none 1 2 3"}){game(odd);check(GameState.read(client).kind.isEmpty(),odd);}
         game("wait\r\n");check(GameState.read(client).kind.equals("wait")&&!GameState.read(client).runs()&&!GameState.read(client).over(),"wait");
+        game("none\r\n");check(GameState.read(client).over()&&GameState.read(client).failed()&&!GameState.read(client).runs()&&GameState.read(client).end().equals("The game did not start"),"none");
         game("run 600 1200000 3072\r\n");
         GameState run=GameState.read(client);
         check(run.runs()&&!run.over()&&run.end().isEmpty()&&run.cost().equals("game 2.0 cores, 3.0 GB"),run.cost());
@@ -124,20 +125,28 @@ public final class VitalsTest {
         s.counting=true;s.run(60,false);s.covered=true;s.answer=999999;
         begun=s.now/1000;ended=s.run(90,true);
         check(s.closes==1&&ended-begun<=2,"waited "+(ended-begun)+" s for a frozen game");
-        // The same without knowing it: the helper has stopped counting a while ago.
+        // The helper has stopped counting a while ago. Perhaps it was frozen until now, so it gets a moment.
         s=new Stage(true);
         s.line="run 60 60000 2000";s.players=1;s.answer=999999;s.run(60,false);
         begun=s.now/1000;ended=s.run(90,true);
-        check(s.closes==1&&ended-begun<=2,"waited "+(ended-begun)+" s for a silent game");
-        // Nothing is known about the game: stop at once, as before.
-        s=new Stage(true);s.run(20,false);
-        begun=s.now/1000;ended=s.run(60,true);
-        check(s.closes==0&&ended-begun<=5,"without a word from the game");
+        check(s.closes==1&&ended-begun>=7&&ended-begun<=10,"waited "+(ended-begun)+" s for a silent game");
+        // Nothing is known about the game, or it is only starting: stop at once. The wish waits for it in the folder.
+        for(String line:new String[]{"","wait"}){
+            s=new Stage(true);s.line=line;s.run(20,false);s.answer=999999;
+            begun=s.now/1000;ended=s.run(60,true);
+            check(s.closes==1&&ended-begun<=2,"without a word from the game: "+s.closes+", "+(ended-begun)+" s");
+        }
+        // It has closed already: no wish that could hit the next one.
+        s=new Stage(true);s.line="end 60 1 0 00000000";
+        check(s.run(3,true)>=0&&s.closes==0,"a wish to a closed game");
 
         // A crash. Wine keeps the dead game open, so it has to be closed as well.
         s=new Stage(true);
         s.line="crash 40 40000 2000";s.afterClose="end 60 40000 0 00000001";
-        check(s.run(60,false)>0&&s.closes==1&&s.watch.reason().equals("The game crashed after 40 s"),"crash: "+s.watch.reason());
+        check(s.run(60,false)>0&&s.closes==1&&s.watch.reason().equals("The game crashed after 40 s")&&s.watch.failed(),"crash: "+s.watch.reason());
+        // It never came up.
+        s=new Stage(true);
+        s.line="none";check(s.run(60,false)>0&&s.closes==0&&s.watch.reason().equals("The game did not start")&&s.watch.failed(),"no start: "+s.watch.reason());
 
         // Nobody is there any more: the player has ended Winlator, and with it the helper.
         s=new Stage(true);
@@ -152,9 +161,12 @@ public final class VitalsTest {
     private static void world()throws Exception {
         File log=new File(client,"gateway-1.log");
         WorldLog world=new WorldLog(log);
-        world.look();check(world.players()==0&&!world.played(),"no log");
-        String[] parts={"10:00:00.000 [gateway] listening on 127.0.0.1:6112\n10:00:09.100 [gateway] CONN","ECT 127.0.0.1:50000 at 10:00:09.100\n",
-            "10:00:20.000 [frames] slow frame 900: settle 0 ms\n10:01:00.000 [gateway] CONNECT 127.0.0.1:50002 at 10:01:00.000\n",
+        world.look();check(world.players()==0,"no log");
+        String[] parts={"10:00:00.000 [gateway] listening on 127.0.0.1:6112\n10:00:09.100 [gateway] CONNECT 127.0.0.1:50000 at 10:00:09.100\n10:00:09.200 [gateway] 127.0.0.1:500",
+            "00 ticket 0x0000abcd: Someone \u2192 instance 1, 1_1_town\n",
+            // Refused before it got in. The server never mentions its end.
+            "10:00:20.000 [frames] slow frame 900: settle 0 ms\n10:00:30.000 [gateway] CONNECT 127.0.0.1:50001 at 10:00:30.000\n10:00:45.000 [gateway] 127.0.0.1:50001 opening handshake timed out; closing\n"
+                +"10:01:00.000 [gateway] CONNECT 127.0.0.1:50002 at 10:01:00.000\n10:01:00.100 [gateway] 127.0.0.1:50002 ticket 0x0000abce: Someone \u2192 instance 2, 1_1_2\n",
             "10:01:00.500 [gateway] DISCONNECT 127.0.0.1:50000 total=1 after 51.4 s: area change\n"+new String(new char[100000]).replace('\0','x')+"\n",
             "10:05:00.000 [gateway] DISCONNECT 127.0.0.1:50002 total=1 after 240.0 s: ?\n"};
         int[] players={0,1,2,1,0};
@@ -163,7 +175,7 @@ public final class VitalsTest {
             world.look();world.look();
             check(world.players()==players[i],"players after part "+i+": "+world.players());
         }
-        check(world.played()&&world.slow()==1,"slow steps "+world.slow());
+        check(world.slow()==1,"slow steps "+world.slow());
         Files.delete(log.toPath());
     }
     private static void table()throws Exception {
@@ -175,16 +187,30 @@ public final class VitalsTest {
         SessionList.add(client,row);
         row.put("date","2026-12-26 09:00");row.put("settings","vulkan");row.put("cool","no");row.put("translation","fast");row.put("slow_steps","7");row.remove("watts");row.put("end","");
         SessionList.add(client,row);
+        row.put("limit","40");SessionList.add(client,row);
+        check(SessionList.line(SessionList.read(client).get(2)).contains(" · limit 40 · "),SessionList.line(SessionList.read(client).get(2)));
         SessionList.note(client,"30 FPS in town, \"22\"\nin fights");
         List<Map<String,String>> rows=SessionList.read(client);
-        check(rows.size()==2,"rows "+rows);
+        check(rows.size()==3&&rows.get(2).get("note").startsWith("30 FPS in town; '22'"),"rows "+rows);
+        rows.get(1).put("note","30 FPS in town; '22' in fights");
+        // Letters that another program has saved its own way cost no row.
+        File table=new File(ClientFolder.own(client),SessionList.NAME);
+        Files.write(table.toPath(),new byte[]{(byte)0xe4,'\n'},StandardOpenOption.APPEND);
+        SessionList.note(client,"still here");
+        check(SessionList.read(client).size()==4,"rows lost: "+SessionList.read(client).size());
+        // A table that cannot be read is left alone.
+        byte[] all=Files.readAllBytes(table.toPath());
+        Files.delete(table.toPath());ProfileStore.mkdir(table);
+        try{SessionList.add(client,row);throw new AssertionError("written over an unreadable table");}catch(IOException expected){}
+        check(table.isDirectory()&&SessionList.read(client).isEmpty(),"unreadable table");
+        Files.delete(table.toPath());Files.write(table.toPath(),all);
         check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 6.1 W · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · The game closed after 34 min"),SessionList.line(rows.get(0)));
         check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan, fast translation · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
         // The table of another version, with a column less, one more and a broken line.
         File file=new File(ClientFolder.own(client),SessionList.NAME);
         Files.write(file.toPath(),"date,new,watts\n2026-01-01 10:00,1,5.0\n\n,,\n2026-01-02\n".getBytes(StandardCharsets.UTF_8));
         rows=SessionList.read(client);
-        check(rows.size()==2&&rows.get(0).get("watts").equals("5.0")&&!rows.get(0).containsKey("new")&&SessionList.line(rows.get(1)).startsWith("2026-01-02 · own settings"),"other version "+rows);
+        check(rows.size()==2&&rows.get(0).get("watts").equals("5.0")&&!rows.get(0).containsKey("new")&&SessionList.line(rows.get(1)).startsWith("2026-01-02 · game not opened"),"other version "+rows);
         for(int i=0;i<600;i++){row.put("minutes",String.valueOf(i));SessionList.add(client,row);}
         rows=SessionList.read(client);
         check(rows.size()==500&&rows.get(499).get("minutes").equals("599"),"length "+rows.size());
@@ -198,6 +224,9 @@ public final class VitalsTest {
         // One odd value is no reason.
         s.temperature=600;s.run(5,false);s.temperature=432;
         check(s.run(60,false)==-1&&s.closes==0,"one odd value");
+        // Not two either.
+        s.temperature=600;s.run(10,false);s.temperature=432;
+        check(s.run(60,false)==-1&&s.closes==0,"two odd values");
         s.temperature=471;
         check(s.run(60,false)>0&&s.closes==1&&s.watch.reason().startsWith("The device got too hot, battery")&&!s.watch.failed(),"heat: "+s.watch.reason());
         // The processor slows down first, and that is worth a warning. Then it has to end.
@@ -205,11 +234,19 @@ public final class VitalsTest {
         s.counting=true;s.processor=94;check(s.run(300,false)==-1&&s.warnings.isEmpty(),"a warm processor is normal");
         s.processor=96;check(s.run(300,false)==-1&&s.warnings.size()==1&&s.warnings.get(0).contains("processor 96 °C"),"warnings "+s.warnings);
         s.processor=106;check(s.run(60,false)>0&&s.closes==1&&s.watch.reason().equals("The device got too hot, processor 106 °C. Let it cool down"),s.watch.reason());
-        // Android's own verdict counts too, and the guard can be switched off.
+        // While the game is still starting: it has to close as well, and the player has to know.
+        s=new Stage(true);
+        s.line="wait";s.temperature=480;s.answer=999999;
+        check(s.run(60,false)>0&&s.closes==1&&s.warnings.size()==1&&s.warnings.get(0).contains("close it now"),"heat at the start: "+s.closes+" "+s.warnings);
+        // Android's own verdict counts too, first as a warning. The guard can be switched off.
+        s=new Stage(true);
+        s.counting=true;s.heat=2;check(s.run(120,false)==-1&&s.warnings.isEmpty(),"some throttling is normal");
+        s.heat=3;check(s.run(120,false)==-1&&s.warnings.size()==1,"severe: "+s.warnings);
         for(boolean guard:new boolean[]{true,false}){
             s=new Stage(guard);
             s.line="run 60 60000 2000";s.heat=4;
             check(s.run(60,false)>0==guard&&s.warnings.isEmpty()!=guard,"critical, guard "+guard);
+            check(s.watch.reason().equals(guard?"The device got too hot, heat state critical. Let it cool down":""),s.watch.reason());
         }
     }
     private static void sensors()throws Exception {

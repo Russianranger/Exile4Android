@@ -8,14 +8,20 @@ import java.util.*;
 /** One line for each game session, as a table in the game folder. Shows what a change of the settings has brought. */
 final class SessionList {
     static final String NAME="sessions.csv";
-    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","settings","cool","translation","watts","processor_to","battery_from","battery_to","heat",
+    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","settings","limit","cool","translation","watts","processor_to","battery_from","battery_to","heat",
         "servers_percent","servers_mb","game_cores","game_mb","slow_steps","end","note");
     private static final int ROWS=500;
 
-    /** The newest one last. Unknown columns, for example of a later version, are left out. */
+    /** For the screen: the newest one last, or nothing while the table cannot be read. */
     static List<Map<String,String>> read(File client){
+        try{return rows(client);}catch(IOException e){return new ArrayList<>();}
+    }
+    /** Unknown columns, for example of a later version, are left out. */
+    private static List<Map<String,String>> rows(File client)throws IOException {
         List<Map<String,String>> rows=new ArrayList<>();
-        try(BufferedReader in=Files.newBufferedReader(file(client).toPath(),StandardCharsets.UTF_8)){
+        if(!file(client).exists())return rows;
+        // Another program may have saved it with letters of its own kind. That must not cost any row.
+        try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(file(client)),StandardCharsets.UTF_8))){
             String line=in.readLine();
             if(line==null)return rows;
             String[] names=line.split(",",-1);
@@ -25,17 +31,17 @@ final class SessionList {
                 for(int i=0;i<Math.min(cells.length,names.length);i++)if(FIELDS.contains(names[i]))row.put(names[i],cells[i]);
                 if(!row.getOrDefault("date","").isEmpty())rows.add(row);
             }
-        }catch(IOException|UncheckedIOException none){/* No session yet, or no memory card. */}
+        }
         return rows;
     }
     static void add(File client,Map<String,String> row)throws IOException {
-        List<Map<String,String>> rows=read(client);
+        List<Map<String,String>> rows=rows(client);
         rows.add(row);
         write(client,rows.subList(Math.max(0,rows.size()-ROWS),rows.size()));
     }
     /** What the player has seen himself, such as the frame rate, goes to the newest session. */
     static void note(File client,String text)throws IOException {
-        List<Map<String,String>> rows=read(client);
+        List<Map<String,String>> rows=rows(client);
         if(rows.isEmpty())throw new IOException("No session yet");
         rows.get(rows.size()-1).put("note",text);
         write(client,rows);
@@ -60,8 +66,10 @@ final class SessionList {
         parts.add(row.get("date"));
         add(parts,row,"minutes",""," min");
         String settings=row.getOrDefault("settings","");
-        parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":"own settings")+("yes".equals(row.get("cool"))?", cool mode":"")
+        parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":settings.isEmpty()?"game not opened":"own settings")+("yes".equals(row.get("cool"))?", cool mode":"")
             +("fast".equals(row.get("translation"))?", fast translation":""));
+        String limit=row.getOrDefault("limit","");
+        if(!limit.isEmpty()&&!limit.equals("30"))parts.add(limit.equals("0")?"no limit":"limit "+limit);
         add(parts,row,"watts",""," W");
         add(parts,row,"processor_to","processor up to "," °C");
         if(!row.getOrDefault("battery_to","").isEmpty())parts.add("battery "+row.getOrDefault("battery_from","?")+" to "+row.get("battery_to")+" °C");

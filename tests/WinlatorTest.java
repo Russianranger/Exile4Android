@@ -3,7 +3,10 @@ package io.github.russianranger.exile4android;
 import java.io.File;
 import java.util.*;
 
-/** Reads the app's shortcuts the way Winlator does. With arguments it prints the resulting command, for a run under Wine. */
+/**
+ * Reads the app's shortcuts the way Winlator does. With arguments it prints the resulting command, for a run under Wine.
+ * With "prepare", a game folder and the settings it writes what the app writes before a start.
+ */
 public final class WinlatorTest {
     // The next five methods follow Winlator at 81e5321, MIT License, Copyright (c) 2023 BrunoSX: Shortcut, StringUtils,
     // FileUtils, ProcessHelper.splitCommand and XServerDisplayActivity.getWineStartCommand.
@@ -64,6 +67,12 @@ public final class WinlatorTest {
     }
     public static void main(String[] args)throws Exception {
         File downloads=new File("/storage/emulated/0/Download"),storage=new File("/storage/emulated/0");
+        if(args.length>0&&args[0].equals("prepare")){
+            File game=new File(args[1]);
+            Winlator.prepare(name->new java.io.FileInputStream("app/src/main/assets/"+name),game,Winlator.path(game,game.getParentFile(),new File("/none"),'E'),
+                new Winlator.Choice(args[2],1,30,"",false));
+            return;
+        }
         if(args.length>0){
             String path=Winlator.path(new File(args[0]),new File(args[1]),new File("/none"),args[2].charAt(0));
             for(String part:command(Winlator.shortcut(path+args[3],args[4],1,arguments(args.length>5?args[5]:""))))System.out.println(part);
@@ -77,7 +86,7 @@ public final class WinlatorTest {
         for(String[] place:places){
             String path=Winlator.path(new File(place[0]),downloads,storage,place[1].charAt(0));
             check(path.equals(place[2]),path);
-            String shortcut=Winlator.shortcut(path,Winlator.GAME,3,arguments(Winlator.ARGUMENTS));
+            String shortcut=Winlator.shortcut(path,"Game.patched.exe",3,arguments("--patching-server 127.0.0.1:12995"));
             check(container(shortcut)==3,"container");
             check(Arrays.equals(command(shortcut),new String[]{"wine","explorer","/desktop=shell,1280x720","winhandler.exe","/dir",path.replace("\\","\\\\"),
                 "\"Game.patched.exe\"","--patching-server","127.0.0.1:12995"}),Arrays.toString(command(shortcut)));

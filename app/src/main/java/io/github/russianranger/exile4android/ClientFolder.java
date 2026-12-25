@@ -71,7 +71,7 @@ final class ClientFolder {
         boolean whole=LoginList.restore(folder);
         // This is LocalExile's copy only where the game's own program is beside it.
         if(original(folder)>=PROGRAM)Files.deleteIfExists(new File(folder,"Game.exe").toPath());
-        GameData.drop(folder);
+        GameData.drop(folder);Winlator.clean(folder);
         return whole;
     }
 

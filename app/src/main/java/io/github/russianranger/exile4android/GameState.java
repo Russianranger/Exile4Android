@@ -12,8 +12,8 @@ import java.util.regex.*;
  */
 final class GameState {
     static final String PROGRAM="watch.exe",STATUS="game.status",CLOSE="game.close";
-    private static final Pattern LINE=Pattern.compile("(wait|run|crash|end)(?: ([0-9]{1,7}) ([0-9]{1,10}) ([0-9]{1,6})(?: ([0-9a-f]{8}))?)?");
-    /** "wait", "run", "crash", "end", or empty if nothing is known. */
+    private static final Pattern LINE=Pattern.compile("(wait|none|run|crash|end)(?: ([0-9]{1,7}) ([0-9]{1,10}) ([0-9]{1,6})(?: ([0-9a-f]{8}))?)?");
+    /** "wait", "none", "run", "crash", "end", or empty if nothing is known. */
     final String kind;
     /** How long the game has been running, and the memory it has at the moment. */
     final int seconds,megabytes;
@@ -28,25 +28,27 @@ final class GameState {
         try{
             File file=new File(ClientFolder.own(client),STATUS);
             Matcher m=LINE.matcher(file.length()<200?new String(Files.readAllBytes(file.toPath()),StandardCharsets.US_ASCII).trim():"");
-            if(m.matches()&&(m.group(1).equals("wait")||m.group(2)!=null))
-                return m.group(2)==null?new GameState("wait",0,0,0,""):new GameState(m.group(1),Integer.parseInt(m.group(2)),Long.parseLong(m.group(3)),
+            boolean running=m.matches()&&m.group(1).matches("run|crash|end");
+            if(m.matches()&&running==(m.group(2)!=null))
+                return !running?new GameState(m.group(1),0,0,0,""):new GameState(m.group(1),Integer.parseInt(m.group(2)),Long.parseLong(m.group(3)),
                     Integer.parseInt(m.group(4)),m.group(5)==null?"":m.group(5));
         }catch(IOException none){/* Nothing has been written yet. */}
         return new GameState("",0,0,0,"");
     }
-    /** Before a start: what an earlier game has left does not count. */
+    /** Before a start: what an earlier game has left does not count. Neither does a wish to close that it has not seen. */
     static void forget(File client)throws IOException {
         for(String name:new String[]{STATUS,CLOSE})Files.deleteIfExists(new File(ClientFolder.own(client),name).toPath());
     }
-    /** Asks the game to close, the way the button in its corner would. */
+    /** Asks the game to close, the way the button in its corner would. One that is only starting, or frozen, reads it later. */
     static void close(File client)throws IOException {new FileOutputStream(new File(ClientFolder.own(client),CLOSE)).close();}
 
     boolean runs(){return kind.equals("run")||kind.equals("crash");}
-    boolean over(){return kind.equals("end")||kind.equals("crash");}
+    boolean over(){return kind.equals("end")||kind.equals("crash")||kind.equals("none");}
     /** Whether something went wrong: a crash, an error code of Windows, or an end before anybody could have played. */
-    boolean failed(){return kind.equals("crash")||kind.equals("end")&&(seconds<45||code.matches("[c8].*"));}
+    boolean failed(){return kind.equals("crash")||kind.equals("none")||kind.equals("end")&&(seconds<45||code.matches("[c8].*"));}
     /** For the player and the report, or empty while it runs. */
     String end(){
+        if(kind.equals("none"))return "The game did not start";
         if(kind.equals("crash"))return "The game crashed after "+time();
         if(!kind.equals("end"))return "";
         return "The game closed after "+time()+(failed()&&!code.equals("00000000")?", code "+code:"");

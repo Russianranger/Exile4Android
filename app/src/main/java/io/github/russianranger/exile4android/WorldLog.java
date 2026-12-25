@@ -2,13 +2,18 @@ package io.github.russianranger.exile4android;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.*;
 
 /** Follows the game server's log during a session: whether the game is connected, and how often it had to wait for a step of the world. */
 final class WorldLog {
+    /** A connection that has got into the world, and the end of any. One that is refused before has no line for its end. */
+    private static final Pattern IN=Pattern.compile("[\\[]gateway[\\]] ([0-9.:]+) ticket 0x"),OUT=Pattern.compile("[\\[]gateway[\\]] DISCONNECT ([0-9.:]+) ");
     private final File log;
     private long read;
     private final ByteArrayOutputStream line=new ByteArrayOutputStream();
-    private int joined,left,slow;
+    private final Set<String> players=new HashSet<>();
+    private int slow;
     WorldLog(File log){this.log=log;}
 
     /** Reads what is new since the last look. */
@@ -25,13 +30,13 @@ final class WorldLog {
         }catch(IOException later){/* The server has not written anything yet. */}
     }
     private void take(String text){
-        if(text.contains("[gateway] CONNECT "))joined++;
-        else if(text.contains("[gateway] DISCONNECT "))left++;
+        Matcher m;
+        if((m=IN.matcher(text)).find())players.add(m.group(1));
+        else if((m=OUT.matcher(text)).find())players.remove(m.group(1));
         // The server says so itself when one step has taken 100 ms or more. Normal are 33.
         else if(text.contains("[frames] slow frame "))slow++;
     }
     /** How many connections the game has at the moment. None in its menus before a character is in the world. */
-    int players(){return Math.max(0,joined-left);}
-    boolean played(){return joined>0;}
+    int players(){return players.size();}
     int slow(){return slow;}
 }

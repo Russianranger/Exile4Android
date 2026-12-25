@@ -38,6 +38,7 @@ declare -A pid=()
 round=1
 ready=
 serving=
+server=0 tracer=0 measured=0
 
 say() { printf 'E4A:%s\n' "$1"; }
 
@@ -196,7 +197,7 @@ cost() {
 # In cool mode the servers live on the small cores. Those need less power for the same work, and more time. But a game
 # server that is late slows the whole world down. So it gets the middle cores as soon as it keeps one small core busy for
 # 60 % of the time, and gives them back after a minute, then after two, four and so on.
-wide= load=0 looked=0
+wide='' load=0 looked=0
 balance() {
     local was=$load began=$looked percent
     now; looked=$ms; ticks=0; used "${pid[gateway]}"; load=$ticks
@@ -206,7 +207,7 @@ balance() {
         [ $percent -lt 60 ] || { wide=$looked; cores "$more"; }
     # The middle cores are about four times as fast.
     elif [ $((looked - wide)) -ge $((hold * 1000)) ] && [ $percent -lt 15 ]; then
-        wide= hold=$((hold * 2)); cores "$cool"
+        wide='' hold=$((hold * 2)); cores "$cool"
     fi
 }
 

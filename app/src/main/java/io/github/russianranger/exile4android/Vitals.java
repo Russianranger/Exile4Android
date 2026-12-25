@@ -53,10 +53,16 @@ final class Vitals {
         if(clocks.length!=now.clocks.length)clocks=new double[now.clocks.length];
         for(int i=0;i<clocks.length;i++)clocks[i]+=(now.clocks[i]-clocks[i])/readings;
         // One odd value is no reason to end a game.
-        tooHot=now.temperature>=STOP*10||now.heat>=CRITICAL||now.processor>=CRITICAL_CORE?tooHot+1:0;
+        tooHot=critical(now)?tooHot+1:0;
         warm=now.temperature>=WARN*10||now.heat>=SEVERE||now.processor>=SLOW?warm+1:0;
         recent.add(now);
         while(now.at-recent.peek().at>30000)recent.remove();
+    }
+    /** Whether this one reading is beyond the limits. */
+    static boolean critical(Reading now){return now.temperature>=STOP*10||now.heat>=CRITICAL||now.processor>=CRITICAL_CORE;}
+    /** What is too hot, for the player. */
+    static String cause(Reading now){
+        return now.processor>=CRITICAL_CORE?"processor "+now.processor+" °C":now.temperature>=STOP*10?"battery "+degrees(now.temperature):"heat state "+HEAT[Math.max(0,Math.min(now.heat,6))];
     }
     /** The device or its battery is so hot that the session should end now. */
     boolean tooHot(){return tooHot>=3;}
