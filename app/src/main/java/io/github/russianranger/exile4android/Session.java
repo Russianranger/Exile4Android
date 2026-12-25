@@ -259,10 +259,12 @@ public final class Session extends Service {
     }
     private String undo(SharedPreferences p)throws Exception {
         File client=folder();
-        RuntimePack.game(this,reporter,client,game->game.undo(p.getBoolean("fast",true)));
+        boolean[] whole={false};
+        RuntimePack.game(this,reporter,client,game->whole[0]=game.undo(p.getBoolean("fast",true)));
         // Only now: after a failure it has to be possible to try again.
         p.edit().remove("prepared").apply();
-        return "Changes taken out of the game folder";
+        return whole[0]?"Changes taken out of the game folder"
+            :"The copies of the game program are deleted. The login list was changed before this app came, so its original is not known. Only the game's own launcher can bring it back, and that also updates the game.";
     }
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
@@ -315,12 +317,13 @@ public final class Session extends Service {
     /** By hand, or by itself after a session that was cut off. */
     private String copyNow(SharedPreferences p)throws Exception {
         File data=new File(RuntimePack.profile(this),"data");
-        if(!SaveCopies.exist(data))throw new Stop("There are no characters yet.");
-        String trouble=copy(new SaveCopies(folder()),data);
-        if(!trouble.isEmpty())throw new Stop("The game folder could not take a copy. Check its memory card and the free space.");
-        boolean cut=p.getBoolean("cut",false);
+        String before=p.getBoolean("cut",false)?"The last session was cut off. The server saves every 15 seconds, so little can be missing. ":"";
         p.edit().remove("cut").apply();
-        return (cut?"The last session was cut off. The server saves every 15 seconds, so little can be missing. ":"")+"Your characters are copied into the game folder.";
+        try{
+            if(!SaveCopies.exist(data))throw new Stop("There are no characters yet.");
+            if(!copy(new SaveCopies(folder()),data).isEmpty())throw new Stop("The game folder could not take a copy. Check its memory card and the free space.");
+        }catch(Stop reason){throw new Stop(before+reason.getMessage());}
+        return before+"Your characters are copied into the game folder.";
     }
     /** @param which names one copy in the game folder */
     private String restore(SharedPreferences p,Uri which)throws Exception {

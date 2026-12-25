@@ -61,23 +61,27 @@ final class LocalGame {
         return found;
     }
 
-    /** Takes the changes of {@link #setup} out of the folder again. Short, and never cut off, because it edits a file of the game. */
-    void undo(boolean allowFast)throws Exception {
+    /**
+     * Takes the changes of {@link #setup} out of the folder again. Short, and never cut off, because it edits a file of the
+     * game. Returns false if the login list stays changed because nobody has its original.
+     */
+    boolean undo(boolean allowFast)throws Exception {
         run.choose(allowFast,false);
         run.events.progress("Putting the login list back",false);
+        boolean[] done={false},lost={false};
         guarded(()->{
             Guest guest=start("undo.log","undo",client.getPath());
-            boolean[] done={false};
             long end=run.device.now()+180000;
             try{
                 guest.follow(()->{if(run.device.now()>end)throw new Stop("Timed out: Putting the login list back");},
-                    line->{if(line.equals("E4A:UNDONE"))done[0]=true;});
+                    line->{if(line.startsWith("E4A:UNDONE")){done[0]=true;lost[0]=line.endsWith(":LIST_LOST");}});
             }finally{
                 guest.stop(0);
                 discard();
             }
             if(!done[0])throw new Stop("The login list could not be put back. Close the game and try again.");
         });
+        return !lost[0];
     }
 
     private interface Change { void run()throws Exception; }
@@ -86,6 +90,7 @@ final class LocalGame {
         File archive=new File(client,"Content.ggpk"),kept=new File(ClientFolder.own(client),"archive.keep");
         if(ArchiveGuard.settle(archive,kept))run.events.detail("The game's archive was repaired after an interruption");
         if(archive.isFile()){
+            run.events.progress("Looking at the game's archive",false);
             ProfileStore.mkdir(kept.getParentFile());
             ArchiveGuard.keep(archive,kept);
         }

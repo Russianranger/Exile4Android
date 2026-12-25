@@ -67,4 +67,4 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 - the login list inside **Content.ggpk**, or **gateway_list.txt** in a Steam copy, points at the Thor. That is less than 1 KB, and the original list is kept
 - a folder **LocalExile** with the original list, the start files for Winlator and the copies of your characters
 
-**Setup → Game folder → Undo** puts the original list back and deletes the two copies. Your characters stay.
+**Setup → Game folder → Undo** puts the original list back and deletes the two copies. Your characters stay. If this copy of the game was already prepared by LocalExile on another computer, its original list is not known here. Undo then says so and leaves the list as it came.

@@ -273,6 +273,18 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.result(self.start('undo', str(folder)))[0], 0)
         self.assertTrue((folder / 'Game.exe').exists())
 
+    def test_undo_without_the_original_list(self):
+        # The profile still has the list of the first folder. The second was prepared elsewhere and came without its own.
+        self.assertEqual(self.setup_game(self.game())[0], 0)
+        other = self.game('other')
+        changed = 'Amsterdam (EU);Amsterdam (EU);127.0.0.1:20493;Other\n'
+        (other / 'Content.ggpk').write_text(changed)
+        self.assertEqual(self.setup_game(other, '', '')[0], 0)
+        code, lines = self.result(self.start('undo', str(other)))
+        self.assertEqual((code, lines), (0, ['E4A:UNDONE:LIST_LOST']))
+        self.assertEqual((other / 'Content.ggpk').read_text(), changed)
+        self.assertEqual(sorted(p.name for p in other.iterdir() if p.is_file()), ['Content.ggpk', 'PathOfExile.exe'])
+
     def test_an_interrupted_setup_keeps_the_original_list(self):
         # The list was changed, and then everything stopped before the copy in the folder was made.
         folder = self.game()

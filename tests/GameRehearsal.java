@@ -89,6 +89,10 @@ public final class GameRehearsal {
         try{job.call();throw new AssertionError("accepted without: "+reason);}
         catch(Stop e){check(e.getMessage().contains(reason),e.getMessage());System.out.println("  refused: "+e.getMessage());}
     }
+    /** Stands in for an update of the game: its program is another one. */
+    private static void resize(File client,boolean steam,int bytes)throws IOException {
+        try(RandomAccessFile program=new RandomAccessFile(new File(client,steam?"PathOfExileSteam.exe":"PathOfExile.exe"),"rw")){program.setLength(program.length()+bytes);}
+    }
     private interface Callable { void call()throws Exception; }
     private static void play(File client,Callable whenUp)throws Exception {
         boolean[] stopping={false};
@@ -136,8 +140,7 @@ public final class GameRehearsal {
         catch(InterruptedIOException expected){}
         stopBuilding=false;
         check(first.account.equals("exile")&&ClientFolder.changed(client),"account "+first.account);
-        game(client).undo(fast);
-        check(original(client,steam).equals(list(untouched,steam,archive))&&!ClientFolder.changed(client),"undo after a cancel");
+        check(game(client).undo(fast)&&original(client,steam).equals(list(untouched,steam,archive))&&!ClientFolder.changed(client),"undo after a cancel");
         System.out.println("Prepare it");
         long began=System.nanoTime();
         game(client).setup(fast,"exile","some secret");
@@ -172,7 +175,7 @@ public final class GameRehearsal {
         play(client,()->check(greeting().equals(hash[0]),"checksum"));
 
         System.out.println("Undo, and prepare it once more");
-        game(client).undo(fast);
+        check(game(client).undo(fast),"the original list is there");
         Map<String,String> undone=state(client);
         Set<String> left=changed(untouched,undone);
         left.removeIf(name->name.startsWith("LocalExile/saves/"));
@@ -188,11 +191,18 @@ public final class GameRehearsal {
         Files.delete(new File(client,"Game.patched.exe").toPath());
         refused("Prepare the folder again",()->play(client,()->{}));
         System.out.println("A game that has updated itself");
-        try(RandomAccessFile program=new RandomAccessFile(new File(client,steam?"PathOfExileSteam.exe":"PathOfExile.exe"),"rw")){program.setLength(program.length()+4096);}
+        resize(client,steam,4096);
         Map<String,String> updated=state(client);
         refused("updated itself",()->game(client).check(fast));
         refused("updated itself",()->game(client).setup(fast,null,null));
         check(state(client).equals(updated),"changed "+changed(updated,state(client)));
+        System.out.println("A game that was prepared elsewhere and came without its original list");
+        resize(client,steam,-4096);
+        Files.delete(kept.toPath());Files.delete(new File(data,"gateway_list.original.txt").toPath());
+        String local=original(client,steam);
+        game(client).setup(fast,null,null);
+        check(!kept.exists()&&!game(client).undo(fast),"a changed list was taken for the original");
+        check(original(client,steam).equals(local)&&!ClientFolder.changed(client),"undo without the original list");
         System.out.println("Result: passed");
         check(RuntimeRehearsal.left()==0,"programs left running");
     }

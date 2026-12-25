@@ -331,7 +331,11 @@ case ${1-} in
         # repeated.
         claim "$2"
         rm -f Client/Game.patched.exe
-        if ! list=$(login_list) || [[ $list == *127.0.0.1:* ]]; then put_back || exit 1; fi
+        lost=
+        if ! list=$(login_list) || [[ $list == *127.0.0.1:* ]]; then
+            # A game that was prepared on another device can come without its original list. Everything else still goes.
+            if [ -s $kept ] || [ -s $original ]; then put_back || exit 1; else lost=1; fi
+        fi
         # Game.exe is LocalExile's copy wherever the game's own program is beside it, also after that has been updated.
         # A small file of that name is only a launcher.
         for file in Client/PathOfExile.exe Client/PathOfExileSteam.exe; do
@@ -339,7 +343,7 @@ case ${1-} in
         done
         flush
         rm -f $kept $original data/client-folder
-        say UNDONE
+        say "UNDONE${lost:+:LIST_LOST}"
         ;;
     *)
         echo "usage: server_session.sh test | check | setup [account] <folder> | serve | undo <folder>" >&2

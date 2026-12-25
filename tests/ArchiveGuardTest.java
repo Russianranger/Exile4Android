@@ -117,6 +117,10 @@ public final class ArchiveGuardTest {
             write(game,updated);
             check(!ArchiveGuard.settle(game,kept)&&Arrays.equals(read(game),updated),"a different archive was changed");
             write(game,archive);ArchiveGuard.keep(game,kept);
+            updated[(int)root+4]^=1;
+            write(game,updated);
+            check(!ArchiveGuard.settle(game,kept)&&Arrays.equals(read(game),updated),"an updated game that cannot be read was changed");
+            write(game,archive);ArchiveGuard.keep(game,kept);
             byte[] shorter=Arrays.copyOf(archive,(int)root+30);
             write(game,shorter);
             check(!ArchiveGuard.settle(game,kept)&&Arrays.equals(read(game),shorter),"an archive that lost its folder was changed");
