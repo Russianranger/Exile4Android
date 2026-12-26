@@ -5,7 +5,7 @@ test "$(uname -m)" = aarch64
 repo=$PWD
 work=$RUNNER_TEMP/e4-server
 mkdir -p "$work/image" "$work/pwsh" out
-commit=dea1ac23dd3d491a23083b205c54808951382011
+commit=cb65496051c9b65a331479d50f30d3af6b6ff95a
 test "$(git rev-parse HEAD:upstream/localexile)" = "$commit"
 git submodule update --init --depth 1 -- upstream/localexile
 test "$(git -C upstream/localexile rev-parse HEAD)" = "$commit"

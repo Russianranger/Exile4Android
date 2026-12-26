@@ -13,13 +13,15 @@ import java.util.regex.*;
  */
 final class GameState {
     static final String PROGRAM="watch.exe",STATUS="game.status",CLOSE="game.close",LOCK="game.lock";
-    private static final Pattern LINE=Pattern.compile("(wait|none|run|crash|end)(?: ([0-9]{1,7}) ([0-9]{1,10}) ([0-9]{1,6})(?: ([0-9a-f]{8}))?)?");
+    private static final Pattern LINE=Pattern.compile("(wait|none|run|crash|end)(?: ([0-9]{1,7}) ([0-9]{1,10}) ([0-9]{1,6})(?: ([0-9]{1,3}))?(?: ([0-9a-f]{8}))?)?");
     /** "wait", "none", "run", "crash", "end", or empty if nothing is known. */
     final String kind;
     /** How long the game has been running, and the memory it has at the moment. */
     final int seconds,megabytes;
     /** Milliseconds of processor time, all cores together. */
     final long cpu;
+    /** How much of one core the game's busiest thread has used during the last ten seconds, in percent, or -1. */
+    final int thread;
     /** Windows' exit code, hexadecimal, after the end. */
     final String code;
     /** Its last word was that it runs, but the helper is not there any more. So Winlator has ended them both. */
@@ -28,8 +30,8 @@ final class GameState {
     private static volatile boolean locks;
     /** Whether a game that has just started may still leave without a trace, because nobody has seen its lock yet. */
     boolean fresh(){return !locks&&(kind.equals("wait")||kind.equals("run")&&seconds<30);}
-    private GameState(String kind,int seconds,long cpu,int megabytes,String code,boolean gone){
-        this.kind=kind;this.seconds=seconds;this.cpu=cpu;this.megabytes=megabytes;this.code=code;this.gone=gone;
+    private GameState(String kind,int seconds,long cpu,int megabytes,int thread,String code,boolean gone){
+        this.kind=kind;this.seconds=seconds;this.cpu=cpu;this.megabytes=megabytes;this.thread=thread;this.code=code;this.gone=gone;
     }
     /** The helper holds this lock for as long as it lives, also while it is frozen. */
     private static boolean gone(File client){
@@ -45,11 +47,11 @@ final class GameState {
             File file=new File(ClientFolder.own(client),STATUS);
             Matcher m=LINE.matcher(file.length()<200?new String(Files.readAllBytes(file.toPath()),StandardCharsets.US_ASCII).trim():"");
             boolean running=m.matches()&&m.group(1).matches("run|crash|end");
-            if(m.matches()&&running==(m.group(2)!=null))
-                return !running?new GameState(m.group(1),0,0,0,"",gone&&m.group(1).equals("wait")):new GameState(m.group(1),Integer.parseInt(m.group(2)),
-                    Long.parseLong(m.group(3)),Integer.parseInt(m.group(4)),m.group(5)==null?"":m.group(5),gone&&!m.group(1).equals("end"));
+            if(m.matches()&&running==(m.group(2)!=null)&&(m.group(5)==null||m.group(1).equals("run")))
+                return !running?new GameState(m.group(1),0,0,0,-1,"",gone&&m.group(1).equals("wait")):new GameState(m.group(1),Integer.parseInt(m.group(2)),
+                    Long.parseLong(m.group(3)),Integer.parseInt(m.group(4)),m.group(5)==null?-1:Integer.parseInt(m.group(5)),m.group(6)==null?"":m.group(6),gone&&!m.group(1).equals("end"));
         }catch(IOException none){/* Nothing has been written yet. */}
-        return new GameState("",0,0,0,"",false);
+        return new GameState("",0,0,0,-1,"",false);
     }
     /** Before a start: what an earlier game has left does not count. Neither does a wish to close that it has not seen. */
     static void forget(File client)throws IOException {

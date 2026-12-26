@@ -34,6 +34,19 @@ public final class VitalsTest {
         Vitals plugged=new Vitals();
         for(int i=0;i<20;i++){Vitals.Reading r=reading(i*5000L,3000000,310,0);r.charging=true;plugged.add(r);}
         check(plugged.watts()==0&&plugged.live().startsWith("charging · battery 31 °C")&&!plugged.summary().contains("W ·"),plugged.live()+" / "+plugged.summary());
+        // The lid is closed for 40 minutes. After 20 seconds the device sleeps, and something wakes it once for a moment.
+        long[][] looks={{0,0,0},{5,5,0},{10,10,1},{15,15,1},{20,20,1},{30,30,1},{1230,32,1},{1235,37,1},{2410,40,0},{2415,45,0}};
+        for(String how:new String[]{"sleeps","awake","charging"}){
+            Vitals lid=new Vitals();
+            for(long[] look:looks){
+                // What the device draws in the dark says nothing about the game.
+                Vitals.Reading r=reading(look[0]*1000,look[2]==1?-9000000:-1500000,300,0);
+                r.awake=how.equals("awake")?r.at:look[1]*1000;r.dark=look[2]==1;r.charging=how.equals("charging")&&look[0]==20;
+                lid.add(r);
+            }
+            check(lid.dark()==40&&lid.asleep()==(how.equals("sleeps")?40:how.equals("awake")?0:-1),how+": "+lid.dark()+" min, asleep "+lid.asleep());
+            check(Math.abs(lid.watts()-6)<.001,how+": "+lid.watts()+" W");
+        }
         // Without anything to read there is nothing to say, and no alarm.
         Vitals none=new Vitals();
         for(int i=0;i<20;i++){Vitals.Reading r=new Vitals.Reading();r.at=i*5000L;r.clocks=new int[]{0,0};none.add(r);}
@@ -48,12 +61,13 @@ public final class VitalsTest {
     }
     private static void states()throws Exception {
         check(GameState.read(client).kind.isEmpty(),"no file");
-        for(String odd:new String[]{"","run","run 1 2","end 1 2 3 4","run 1 2 3 0123456789","jump 1 2 3","wait 1 2 3 x","wait 1 2 3","none 1 2 3"}){game(odd);check(GameState.read(client).kind.isEmpty(),odd);}
+        for(String odd:new String[]{"","run","run 1 2","end 1 2 3 4","crash 1 2 3 4","run 1 2 3 4000","run 1 2 3 0123456789","jump 1 2 3","wait 1 2 3 x","wait 1 2 3","none 1 2 3"}){game(odd);check(GameState.read(client).kind.isEmpty(),odd);}
         game("wait\r\n");check(GameState.read(client).kind.equals("wait")&&!GameState.read(client).runs()&&!GameState.read(client).over(),"wait");
         game("none\r\n");check(GameState.read(client).over()&&GameState.read(client).failed()&&!GameState.read(client).runs()&&GameState.read(client).end().equals("The game did not start"),"none");
         game("run 600 1200000 3072\r\n");
         GameState run=GameState.read(client);
-        check(run.runs()&&!run.over()&&run.end().isEmpty()&&run.cost().equals("game 2.0 cores, 3.0 GB"),run.cost());
+        check(run.runs()&&!run.over()&&run.end().isEmpty()&&run.cost().equals("game 2.0 cores, 3.0 GB")&&run.thread==-1,run.cost());
+        game("run 610 1200000 3072 97\r\n");check(GameState.read(client).runs()&&GameState.read(client).thread==97&&GameState.read(client).megabytes==3072,"busiest thread");
         game("end 1200 9 0 00000000\r\n");check(GameState.read(client).end().equals("The game closed after 20 min")&&!GameState.read(client).failed(),GameState.read(client).end());
         game("end 14 9 0 c0000005\r\n");check(GameState.read(client).end().equals("The game closed after 14 s, code c0000005")&&GameState.read(client).failed(),GameState.read(client).end());
         game("end 10 9 0 00000000\r\n");check(GameState.read(client).end().equals("The game closed after 10 s")&&GameState.read(client).failed(),"closed at once");
@@ -207,13 +221,82 @@ public final class VitalsTest {
 
         // Nobody is there any more: the player has ended Winlator, and with it the helper.
         s=new Stage(true);
-        s.players=1;s.line="run 600 60000 2000";check(s.run(3600,false)==-1,"a player who only stands around, frozen or not");
-        s.players=0;begun=s.now/1000;ended=s.run(3600,false);
-        check(Math.abs(ended-begun-SessionWatch.IDLE/1000)<=10&&s.watch.reason().equals("Nobody played for 15 min")&&!s.watch.failed(),"idle after "+(ended-begun)+" s: "+s.watch.reason());
+        s.players=1;s.counting=true;check(s.run(7200,false)==-1,"a player who only stands around");
+        s.counting=false;s.players=0;begun=s.now/1000;ended=s.run(3600,false);
+        check(Math.abs(ended-begun-SessionWatch.IDLE/1000)<=30&&s.watch.reason().equals("Nobody played for 15 min")&&!s.watch.failed(),"idle after "+(ended-begun)+" s: "+s.watch.reason());
+        // The lid is closed, or another app is in front. The game waits, but not for hours.
+        s=new Stage(true);
+        s.players=1;s.counting=true;s.run(600,false);s.counting=false;s.answer=999999;
+        begun=s.now/1000;ended=s.run(7200,false);
+        check(ended-begun>=SessionWatch.STILL/1000-20&&ended-begun<=SessionWatch.STILL/1000+30&&s.closes==1&&s.watch.reason().equals("The game stood still for 30 min")&&!s.watch.failed(),"still after "+(ended-begun)+" s: "+s.watch.reason());
+        // Nobody knows what a game does that has no helper, but its player is connected.
+        s=new Stage(true);s.players=1;check(s.run(7200,false)==-1,"thrown out without a word from the game");
         // Without the helper it is the same. In the menus with a helper that counts, nobody is thrown out.
         s=new Stage(true);check(s.run(3600,false)>0,"never opened");
         s=new Stage(true);s.counting=true;check(s.run(7200,false)==-1,"thrown out of the menu");
     }
+    /** The frame rate, as Wine prints it and Winlator keeps it, and what the busiest thread says about it. */
+    private static void frames()throws Exception {
+        File storage=Files.createTempDirectory("e4-frames").toFile(),logs=new File(storage,"Winlator/logs");
+        try{
+            long began=System.currentTimeMillis()-1000;
+            FrameRate rate=new FrameRate(storage,"start",began);
+            rate.look(true);check(rate.live().isEmpty()&&!rate.known()&&!FrameRate.on(storage,"start",began),"no folder");
+            ProfileStore.mkdir(logs);
+            File old=new File(logs,"start_2026-12-25_10-00-00.txt"),log=new File(logs,"start_2026-12-26_04-18-22.txt");
+            line(old,60,20);check(old.setLastModified(began-60000),"date");
+            line(new File(logs,"check_2026-12-26_05-00-00.txt"),60,20);line(new File(logs,"start_winlator_2026-12-26_05-00-00.txt"),60,20);
+            rate.look(true);check(rate.live().isEmpty(),"another file: "+rate.live());
+            // The first line covers the time before the first picture. Menus only count for the screen.
+            write(log,"wine: something\n0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 0.00fps, total 0.00fps\n");line(log,30.02,4);
+            rate.look(false);check(rate.live().equals("30 FPS")&&!rate.known()&&FrameRate.on(storage,"start",began),"menu: "+rate.live());
+            // A line that is only half there is read when it is complete.
+            write(log,"0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 2");rate.look(true);
+            write(log,"5.00fps, total 29.00fps\n");rate.look(true);
+            // The one after a while without any line is left out: the game was frozen.
+            check(rate.live().isEmpty(),"after a gap "+rate.live());
+            for(int i=0;i<30;i++){line(log,29.97,3);if(i%5==0)line(log,14,1);rate.look(true);}
+            check(rate.known()&&Math.round(rate.usual())==30&&Math.round(rate.low())==14&&rate.summary().equals("30 FPS, at worst 14"),rate.summary());
+            // The game is opened once more in the same session.
+            line(new File(logs,"start_2026-12-26_04-40-00.txt"),60,3);rate.look(true);
+            check(rate.live().equals("60 FPS"),"new file "+rate.live());
+            // Megabytes of something else must not cost anything, and what is in between is not missed.
+            byte[] much=new byte[3<<20];Arrays.fill(much,(byte)'x');
+            Files.write(new File(logs,"start_2026-12-26_04-40-00.txt").toPath(),much,StandardOpenOption.APPEND);
+            write(new File(logs,"start_2026-12-26_04-40-00.txt"),"\n");line(new File(logs,"start_2026-12-26_04-40-00.txt"),20,9);rate.look(true);
+            check(rate.live().equals("24 FPS"),"after much text "+rate.live());
+        }finally{ProfileStore.remove(storage);}
+        // Only from the world itself, and every line of the helper once.
+        Stage s=new Stage(true);
+        s.line="run 10 5000 2000";s.run(10,false);s.line="run 20 15000 2000 40";s.run(10,false);
+        check(s.watch.thread()==-1&&!s.watch.playing(),"counted in the menu");
+        s.players=1;s.line="run 30 25000 2000 90";s.run(10,false);s.line="run 40 35000 2000 100";s.run(30,false);
+        check(s.watch.thread()==95&&s.watch.playing(),"busiest thread "+s.watch.thread());
+        s.line="end 50 60000 0 c0000005";s.run(30,false);
+        check(s.watch.thread()==95&&s.watch.failed(),"after the end "+s.watch.thread());
+        String[][] cases={{"30","99","30","yes","careful",""},{"22","97","30","yes","careful","full speed"},{"22","97","30","no","careful","fast translation"},{"22","97","30","no","fast","Vulkan"},
+            {"22","40","30","yes","careful","graphics chip"},{"22","75","30","yes","careful",""},{"22","","30","yes","careful",""},{"","97","30","yes","careful",""},{"45","97","0","yes","careful","full speed"}};
+        for(String[] one:cases){
+            Map<String,String> row=new HashMap<>();
+            String[] names={"fps","game_thread","limit","cool","translation"};
+            for(int i=0;i<names.length;i++)row.put(names[i],one[i]);
+            String advice=SessionList.advice(row);
+            check(one[5].isEmpty()?advice.isEmpty():advice.contains(one[5]),String.join(",",one)+": "+advice);
+            row.put("screen_off","40");row.put("asleep","3");
+            String both=SessionList.advice(row);
+            check(both.startsWith(advice)&&both.endsWith("Quit the game before a longer break.")&&both.contains("\n")==!advice.isEmpty(),both);
+        }
+        for(String[] one:new String[][]{{"40","38"},{"40","charging"},{"9","0"},{"",""}}){
+            Map<String,String> row=new HashMap<>();
+            row.put("screen_off",one[0]);row.put("asleep",one[1]);
+            check(SessionList.advice(row).isEmpty(),String.join(",",one)+": "+SessionList.advice(row));
+        }
+    }
+    private static void line(File log,double rate,int times)throws IOException {
+        for(int i=0;i<times;i++)write(log,String.format(Locale.US,"0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx %.2ffps, total 28.50fps\r\n",rate));
+    }
+    private static void write(File file,String text)throws IOException {Files.write(file.toPath(),text.getBytes(StandardCharsets.UTF_8),StandardOpenOption.CREATE,StandardOpenOption.APPEND);}
+
     /** The game server's own log, which grows while it is read. */
     private static void world()throws Exception {
         File log=new File(client,"gateway-1.log");
@@ -240,9 +323,11 @@ public final class VitalsTest {
         try{SessionList.note(client,"x");throw new AssertionError("noted nothing");}catch(IOException expected){}
         Map<String,String> row=new HashMap<>();
         row.put("date","2026-12-25 20:14");row.put("minutes","34");row.put("settings","dx11");row.put("cool","yes");row.put("watts","6.1");
+        row.put("fps","29");row.put("fps_low","21");row.put("game_thread","88");
         row.put("battery_from","31");row.put("battery_to","39");row.put("game_cores","2.4");row.put("servers_percent","21");row.put("slow_steps","0");row.put("end","The game closed after 34 min");
-        SessionList.add(client,row);
-        row.put("date","2026-12-26 09:00");row.put("settings","vulkan");row.put("cool","no");row.put("translation","fast");row.put("slow_steps","7");row.remove("watts");row.put("end","");
+        row.put("screen_off","35");row.put("asleep","34");
+        SessionList.add(client,row);row.remove("screen_off");
+        row.put("date","2026-12-26 09:00");row.put("settings","vulkan");row.put("cool","no");row.put("translation","fast");row.put("slow_steps","7");row.remove("watts");row.remove("fps");row.remove("game_thread");row.put("end","");
         SessionList.add(client,row);
         row.put("limit","40");SessionList.add(client,row);
         check(SessionList.line(SessionList.read(client).get(2)).contains(" · limit 40 · "),SessionList.line(SessionList.read(client).get(2)));
@@ -261,7 +346,7 @@ public final class VitalsTest {
         try{SessionList.add(client,row);throw new AssertionError("written over an unreadable table");}catch(IOException expected){}
         check(table.isDirectory()&&SessionList.read(client).isEmpty(),"unreadable table");
         Files.delete(table.toPath());Files.write(table.toPath(),all);
-        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 6.1 W · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · The game closed after 34 min"),SessionList.line(rows.get(0)));
+        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 29 FPS, at worst 21 · 6.1 W · battery 31 to 39 °C · game 2.4 cores · busiest thread 88% · servers 21% of a core · screen off for 35 min, asleep for 34 · The game closed after 34 min"),SessionList.line(rows.get(0)));
         check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan, fast translation · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
         // The table of another version, with a column less, one more and a broken line.
         File file=new File(ClientFolder.own(client),SessionList.NAME);
@@ -361,7 +446,7 @@ public final class VitalsTest {
         if(args.length>0){hold(args[0]);return;}
         client=Files.createTempDirectory("e4-vitals").toFile();
         try{
-            measuring();states();lost();endings();world();table();heat();sensors();cores();
+            measuring();states();lost();endings();frames();world();table();heat();sensors();cores();
             System.out.println("Session watch passed: power, heat, every way a game ends, the server's log, the table of sessions, sensors and the kinds of cores");
         }finally{ProfileStore.remove(client);}
     }

@@ -101,6 +101,15 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
                 for log in sorted((work/'run').glob('logs/*/*.log'))[-12:]+sorted((work/'run/session').glob('*.log'))+sorted((work/'run/profile/logs').glob('*.log')):
                     print('==',log.name,'\n'+log.read_text(errors='replace')[-2500:])
                 raise SystemExit(f'The player\'s path failed: {ended}')
+        # The same folder at the size of the real one, for the time and the memory. Its archive is almost all holes.
+        print('--- as large as the real game',flush=True)
+        subprocess.run(['g++','-O2','-o',str(work/'archive'),'tests/make_full_client.cpp'],check=True)
+        subprocess.run([sys.executable,'-I','tests/make_client.py',str(work/'full'),'standalone','--mask',mask,'--archive',str(work/'archive')],check=True)
+        checksum=lambda: subprocess.run([sys.executable,'-I','tests/archive_sum.py',str(work/'full/Content.ggpk')],check=True,stdout=subprocess.PIPE).stdout
+        before=checksum()
+        shutil.rmtree(work/'run')
+        subprocess.run(java+[package+'FullSizeRehearsal',proot,str(root),str(work/'run'),str(work/'full'),'fast','0'],check=True,timeout=900)
+        assert checksum()==before
         print('LocalExile\'s real setup worked in the game folder itself, and the servers played, saved and came back')
         sys.exit(0)
 

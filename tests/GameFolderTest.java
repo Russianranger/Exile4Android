@@ -1,6 +1,7 @@
 package io.github.russianranger.exile4android;
 
 import java.io.*;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -201,7 +202,7 @@ public final class GameFolderTest {
         text(own,WinlatorCheck.RESULT,"stage=done");
         String shortcut=text(own,Winlator.check(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,2,40,"3,4,5,6",true)).getName());
         check(shortcut.contains("LocalExile\\\\\\\\check.cmd\n")&&shortcut.contains("\ncontainer_id:2\n"),shortcut);
-        check(extras(shortcut).equals("cpuList=3,4,5,6 fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
+        check(extras(shortcut).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
         check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
         String[][] results={
             {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1 used=1",
@@ -213,7 +214,10 @@ public final class GameFolderTest {
             {"done device=80070057 vulkan=error_-9","DirectX 11 does not start, error 80070057. Vulkan finds no graphics chip either. Look at the graphics driver of the container."},
             {"graphics vulkan=Turnip,_Vulkan_1.3.1 end=crash","The test stopped while DirectX 11 started, with a crash. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
             {"vulkan cores=4 end=silence","The test stopped while it looked for the graphics chip, without an answer."},{"start","The test stopped at its start."},
-            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1","Turnip draws 30 pictures a second. No button of the controller was pressed."}};
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1 net=0 data=8","The graphics work, but the game could not open its archive Content.ggpk as a whole: error 8. If the game is on a memory card, move it to the internal storage and test again."},
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1 net=0 data=0","Turnip draws 30 pictures a second. No button of the controller was pressed."},
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 used=1 net=10061","The graphics work, but the game could not reach the servers on this device: error 10061. Switch off any VPN or firewall app, close Winlator completely and test again."},
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 used=1 net=silence","The graphics work, but the game could not reach the servers on this device: no answer. Switch off any VPN or firewall app, close Winlator completely and test again."}};
         for(int i=0;i<results.length;i++){
             text(own,WinlatorCheck.RESULT,"stage="+results[i][0].replace(" ","\r\n").replace('_',' ')+"\r\n");
             WinlatorCheck check=WinlatorCheck.read(client);
@@ -222,6 +226,20 @@ public final class GameFolderTest {
         }
         text(own,WinlatorCheck.RESULT,"nonsense");
         check(WinlatorCheck.read(client)==null,"nonsense");
+        // What the test looks for on the network. Someone who says nothing is not in its way.
+        File port=new File(own,WinlatorCheck.PORT);
+        try(WinlatorCheck.Answer answer=new WinlatorCheck.Answer(client)){
+            int number=Integer.parseInt(text(own,WinlatorCheck.PORT));
+            new Socket("127.0.0.1",number).close();
+            for(int i=0;i<2;i++)try(Socket caller=new Socket("127.0.0.1",number)){
+                caller.setSoTimeout(5000);
+                caller.getOutputStream().write(new byte[]{'E','4','A',0});
+                byte[] back=new byte[4];new DataInputStream(caller.getInputStream()).readFully(back);
+                check(Arrays.equals(back,new byte[]{'E','4','A',0}),"answer "+Arrays.toString(back));
+            }
+        }
+        check(!port.exists(),"the port is still there");
+        text(own,WinlatorCheck.PORT,"1");
         text(own,"watch_d3d11.log","x");text(own,"check.txt.new","x");
     }
     private static String[] names(File folder){String[] all=folder.list();Arrays.sort(all);return all;}
@@ -231,21 +249,22 @@ public final class GameFolderTest {
         ProfileStore.mkdir(client);
         Winlator.Assets assets=name->new ByteArrayInputStream("x".getBytes());
         String first=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
-        check(extras(first).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(first));
+        check(extras(first).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(first));
         // As Shortcut.saveData leaves it: the empty lines are gone, the rest stands in any order.
         text(own,"LocalExile.desktop",first.substring(0,first.indexOf("[Extra Data]")).replaceAll("\n+","\n")+"\n[Extra Data]\nlastRunAt=1766690000000\nhudMode=0\nnativeFpsLimit=60\n"
-            +"nativeFpsLimiterEnabled=0\ngraphicsFpsPreset=0\ncpuList=0,1\nsyncCpuTopology=1\nperformanceBoost=1\ncontrolsProfile=3\nexecArgs=--other\nenvVars=WINEDEBUG=+all\ngraphicsSharpness=40\n broken\n=\n");
+            +"nativeFpsLimiterEnabled=0\ngraphicsFpsPreset=0\ncpuList=0,1\nsyncCpuTopology=1\nperformanceBoost=1\ncontrolsProfile=3\nexecArgs=--other\nenvVars=TU_DEBUG=noconform\ngraphicsSharpness=40\n broken\n=\n");
         String next=text(own,Winlator.prepare(assets,client,"F:\\Games\\PoE",new Winlator.Choice(Winlator.DIRECTX,2,40,"",false)).getName());
-        check(extras(next).equals("controlsProfile=3 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
+        check(extras(next).equals("controlsProfile=3 envVars=TU_DEBUG=noconform WINEDEBUG=fixme-all,+fps graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
         check(next.contains("\ncontainer_id:2\n")&&next.contains("Exec=wine F:\\\\\\\\Games"),next);
         String quick=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"",true)).getName());
         check(quick.contains("\nfexcorePreset=PERFORMANCE\n"),quick);
+        text(own,"LocalExile.desktop",quick.replace("WINEDEBUG=fixme-all,+fps","WINEDEBUG=+all"));
         String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.KEEP,1,0,"",false)).getName());
-        check(extras(keep).equals("controlsProfile=3 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=0"),extras(keep));
+        check(extras(keep).equals("controlsProfile=3 envVars=TU_DEBUG=noconform WINEDEBUG=+all graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=0"),extras(keep));
         // Starting over covers the menu too.
         text(own,"dx11.again","");
         String again=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
-        check(extras(again).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(again));
+        check(extras(again).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(again));
     }
     private static String extras(String shortcut){
         String[] lines=shortcut.substring(shortcut.indexOf("[Extra Data]\n")+13).trim().split("\n");

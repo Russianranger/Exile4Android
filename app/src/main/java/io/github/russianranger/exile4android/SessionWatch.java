@@ -30,6 +30,12 @@ final class SessionWatch {
     private static final long GRACE=6000;
     /** So long the servers wait for a player. */
     static final long IDLE=15*60*1000;
+    /**
+     * And so long for a game that stands still, because another app is in front or the lid is closed. Time in which the
+     * device sleeps does not count. Out in the wild the server pauses the world by itself, but in a town it goes on, and
+     * afterwards the game has to catch up with all of that.
+     */
+    static final long STILL=30*60*1000;
     /** Between two warnings of the same kind. */
     private static final long REPEAT=5*60*1000;
 
@@ -39,7 +45,7 @@ final class SessionWatch {
     private GameState game;
     private String sign="";
     private long looked=-1,measured=-1,closing=-1,over=-1,warned=-1,signed=-1,active=-1;
-    private int memory,players;
+    private int memory,players,busy,counted;
     /** Why the session ends, if not because the player wanted it. */
     private String reason="";
     private boolean failed;
@@ -65,6 +71,8 @@ final class SessionWatch {
         if(!last.equals(sign)||signed<0){sign=last;signed=now;}
         boolean silent=now-signed>=SILENCE;
         players=host.players();
+        // Every line once, and only those from the world itself.
+        if(signed==now&&players>0&&game.runs()&&game.thread>=0){busy+=game.thread;counted++;}
         if(players>0||!silent||active<0)active=now;
         if(reason.isEmpty())judge(now);
         if(!asked&&reason.isEmpty())return false;
@@ -91,6 +99,7 @@ final class SessionWatch {
             if(now-over>=GRACE&&reason.isEmpty()&&closing<0){reason=game.end();failed=game.failed();}
         }else over=-1;
         if(now-active>=IDLE&&reason.isEmpty())reason="Nobody played for "+IDLE/60000+" min";
+        if(game.runs()&&now-signed>=STILL&&reason.isEmpty())reason="The game stood still for "+STILL/60000+" min";
     }
     /** Whether the game is being closed at the moment. */
     boolean closing(){return closing>=0;}
@@ -102,4 +111,8 @@ final class SessionWatch {
     String game(){return game.cost().isEmpty()?"":String.format(Locale.US,"game %.1f cores, %.1f GB",game.cores(),memory/1024d);}
     GameState state(){return game;}
     int memory(){return memory;}
+    /** Whether a character is in the world. */
+    boolean playing(){return players>0;}
+    /** How much of one core the game's busiest thread has used during play, in percent, or -1. */
+    int thread(){return counted==0?-1:busy/counted;}
 }

@@ -35,6 +35,17 @@ def shown(text, limit=40):
     raise RuntimeError('The screen does not show ' + text)
 
 
+def scroll_to(text):
+    """Scrolls the page down until a text that contains this one is on the screen."""
+    for _ in range(8):
+        try:
+            return shown(text, 3)
+        except RuntimeError:
+            shell('input swipe 1300 800 1300 400 400')
+            time.sleep(.5)
+    raise RuntimeError('Scrolling did not reveal ' + text)
+
+
 def result(text):
     servers.until(text, lambda: servers.pref('last') == text and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml'))
     assert not servers.guests(), servers.guests()
@@ -321,12 +332,30 @@ def play():
     status('run 1200 3000000 2048')
     time.sleep(6)
     assert len(servers.guests()) >= 4, servers.guests()
+    # His character is in the world. The game is slow, Wine says so in Winlator's log, and one thread fills its core.
+    player = subprocess.Popen(['adb', 'shell', 'sleep 600 | nc 127.0.0.1 6112'])
+    time.sleep(6)
+    status('run 1210 3000000 2048 96')
+    said = False
+    for _ in range(14):   # The notification follows every half minute.
+        shell("for i in 1 2 3 4; do echo '0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 21.97fps, total 22.10fps'; done >> /sdcard/Winlator/logs/start_2026-12-26_12-00-00.txt")
+        time.sleep(3)
+        said = said or '22 FPS' in shell('dumpsys notification --noredact')
+    assert said, 'no word about the frame rate'
+    assert 'ticket' in servers.inside('cat no_backup/game/gateway-1.log'), 'no player'
+    player.kill()
+    shell('pkill -x nc')
     status('end 1230 3000000 2048 00000000')
     result('The game closed after 21 min. Progress saved. Servers stopped')
     assert 'The game closed after 21 min' in shell('dumpsys notification --noredact')
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The game closed after 21 min')
+    ui.reach('Last session   ·   22 FPS, at worst 22')
     ui.save('closed')
+    scroll_to('Try full speed, under Setup.')
+    ui.click('Setup')
+    scroll_to('The app measures the frame rate of the game.')
+    ui.click('Play')
 
     # It gets hot: first a warning over the game, then the end. The game is asked to close before the servers stop.
     press_play()
@@ -361,6 +390,9 @@ def play():
     table = shell("cat '%s/LocalExile/sessions.csv'" % GAME).splitlines()
     print(*table, sep='\n')
     assert len(table) == 6, table
+    head = table[0].split(',')
+    slow = dict(zip(head, table[3].split(',')))
+    assert (slow['fps'], slow['fps_low'], slow['game_thread'], slow['minutes'] != '') == ('22', '22', '96', True), slow
 
     # With a second screen the app can move there. Then it no longer covers the game, so the game can close itself.
     shell('settings put global overlay_display_devices 930x810/315')
@@ -390,8 +422,12 @@ def play():
         tap_below((430, 300 + step % 5 * 60))
         if len(windows_of_app()) > 1:
             break
+        # Above it is the button for the diagnostics. That opens the system's file picker.
+        if 'documentsui' in shell('dumpsys window windows'):
+            shell('input -d %d keyevent KEYCODE_BACK' % panel[0])
+            time.sleep(2)
     ui.save('two-screens-note')
-    assert len(windows_of_app()) == 2, 'no dialog'
+    assert len(windows_of_app()) == 2, 'no dialog, but %s' % re.findall(r'Window #\d+ Window\{(.*?)\}', shell('dumpsys window windows'))
     for _ in range(3):   # The first one may only close the keyboard.
         shell('input -d %d keyevent KEYCODE_BACK' % panel[0])
         time.sleep(1)
