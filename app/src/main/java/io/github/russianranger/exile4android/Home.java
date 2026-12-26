@@ -275,16 +275,16 @@ public final class Home extends Activity {
         if(y>0&&!showProbe())scroll.post(()->scroll.scrollTo(0,y));
     }
     String readiness(RuntimePack r){
-        if(!r.installed(this))return "Setup required";
+        if(!r.installed(this))return r.outdated(this)?"New version to download":"Setup required";
         return r.hash.equals(prefs.getString(r.id+"Passed",""))?"Test passed":"Ready to test";
     }
     /** The first thing that is missing before the game can start, or null. */
     String missing(){
         File client=Session.client(this);
-        if(!RuntimePack.SERVER.installed(this))return "Step 1 of 3: install the local server.";
+        if(!RuntimePack.SERVER.installed(this))return RuntimePack.SERVER.outdated(this)?"Step 1 of 3: this version of the app has newer servers. Download them.":"Step 1 of 3: install the local server.";
         if(client==null)return "Step 2 of 3: choose the folder with your Windows game.";
         if(FolderAccess.granted()&&!client.isDirectory())return "Your game folder is not there. Insert its memory card.";
-        if(!Session.prepared(this))return "Step 2 of 3: prepare your game folder.";
+        if(!Session.prepared(this))return "Step 2 of 3: prepare your game folder"+(ClientFolder.changed(client)?" again.":".");
         if(winlators.isEmpty())return "Step 3 of 3: install Winlator. It runs the Windows game.";
         return null;
     }

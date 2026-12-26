@@ -9,6 +9,7 @@
 *.password
 *.pem
 !signing/release-cert.pem
+!signing/test-cert.pem
 *password*.txt
 *Password*.txt
 *Signing-Recovery*

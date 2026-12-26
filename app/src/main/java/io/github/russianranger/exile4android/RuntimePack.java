@@ -34,6 +34,8 @@ final class RuntimePack {
     boolean installed(Context ctx){
         try{return new File(current(ctx),"opt/probe.sh").isFile();}catch(IOException ignored){return false;}
     }
+    /** Whether an older version of this app has left its package here, and this one needs another. */
+    boolean outdated(Context ctx){return !installed(ctx)&&new File(parent(ctx),"active").isFile();}
     static File safe(File dir,String path)throws IOException{
         if(path.isEmpty()||path.startsWith("/")||path.contains("\\")||path.length()>2048)throw new IOException("Invalid path");
         for(String part:path.split("/",-1))if(part.isEmpty()||part.equals(".")||part.equals(".."))throw new IOException("Invalid path part");

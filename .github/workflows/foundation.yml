@@ -10,6 +10,9 @@ on:
       - '*.gradle'
       - 'native/**'
       - 'tools/build_*.sh'
+      - 'tools/sign_*.py'
+      - 'signing/**'
+      - 'tests/sign_test_app.py'
       - 'tests/android_*.py'
       - 'tests/*emulator*'
       - 'tests/stub_*'
@@ -96,6 +99,7 @@ jobs:
             unzip -p "$apk" "lib/arm64-v8a/$f" | cmp - app/src/main/jniLibs/arm64-v8a/"$f"
           done
           unzip -p "$apk" assets/watch.exe | cmp - app/src/main/assets/watch.exe
+          python3 -B tests/sign_test_app.py "$apk" "$ANDROID_HOME/build-tools/35.0.0"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: foundation-inputs
@@ -203,31 +207,56 @@ jobs:
           path: smoke/
           retention-days: 7
   publish:
-    # Every version of the app becomes one release, with the test APK that the jobs above built and tried.
-    if: github.event_name == 'push' && github.repository == 'Russianranger/Exile4Android'
+    # Every version of the app becomes one release, with the test APK that the jobs above built and tried. It gets the test
+    # app's permanent signature here and nowhere else. Started by hand on any branch, this only tries that signature.
+    if: github.event_name != 'pull_request' && github.repository == 'Russianranger/Exile4Android'
     needs: [helper, android, emulator, winlator]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: test-apk
           path: apk
-      - name: Release this version, unless it is out already
+      - name: Look whether this version is out already
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          cd apk
-          apk=$(echo Exile4Android-test-*.apk)
+          apk=$(basename apk/Exile4Android-test-*.apk)
           version=${apk#Exile4Android-test-}
           version=${version%-*}
-          if gh release view "test-$version" >/dev/null 2>&1; then echo "Version $version is already published."; exit 0; fi
-          sha256sum "$apk" > "$apk.sha256"
-          gh release create "test-$version" --prerelease --latest=false --target "$GITHUB_SHA" --title "Exile4Android test app $version" \
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ] && gh release view "test-$version" >/dev/null 2>&1; then echo "Version $version is already published."
+          else echo "sign=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Give it the permanent signature
+        if: steps.look.outputs.sign
+        env:
+          TEST_SIGNING_KEY: ${{ secrets.TEST_SIGNING_KEY }}
+          APK: ${{ steps.look.outputs.apk }}
+        run: |
+          mkdir signed
+          python3 -B tools/sign_test.py "apk/$APK" "signed/$APK" --build-tools "$(printf '%s\n' "$ANDROID_HOME"/build-tools/3[5-9].* | sort -V | tail -1)"
+      - name: Release it
+        if: steps.look.outputs.sign && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.look.outputs.apk }}
+          VERSION: ${{ steps.look.outputs.version }}
+        run: |
+          set -eu
+          cd signed
+          sha256sum "$APK" > "$APK.sha256"
+          gh release create "test-$VERSION" --prerelease --latest=false --target "$GITHUB_SHA" --title "Exile4Android test app $VERSION" \
             --notes "Steps: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/PLAY.md
 
-          Uninstall an older test app first. Every test build has its own one-time signature, so Android refuses to install one over another. The signed app is separate and stays. Contains no game files." "$apk" "$apk.sha256"
+          Installs over test app 0.6.0 or newer, and everything stays: the servers, your game folder and your characters. Version 0.5.1 and older had one-time signatures. Uninstall such a version first, this one last time. The signed app is separate and stays. Contains no game files." "$APK" "$APK.sha256"
