@@ -57,7 +57,7 @@ static void step(const char *what, long long n) { FILE *f = fopen("steps.txt", "
 #define CALLS(X) X(CreateInstance) X(EnumeratePhysicalDevices) X(CreateWin32SurfaceKHR) X(GetPhysicalDeviceSurfaceSupportKHR) \
     X(GetPhysicalDeviceSurfaceCapabilitiesKHR) X(GetPhysicalDeviceSurfaceFormatsKHR) X(CreateDevice) X(GetDeviceQueue) X(CreateSwapchainKHR) \
     X(GetSwapchainImagesKHR) X(CreateCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(CmdPipelineBarrier) X(CmdClearColorImage) \
-    X(EndCommandBuffer) X(CreateFence) X(ResetFences) X(WaitForFences) X(AcquireNextImageKHR) X(QueueSubmit) X(QueueWaitIdle) X(QueuePresentKHR)
+    X(EndCommandBuffer) X(CreateFence) X(ResetFences) X(WaitForFences) X(AcquireNextImageKHR) X(QueueSubmit) X(QueueWaitIdle) X(CreateSemaphore) X(QueuePresentKHR)
 #define DECLARE(name) static PFN_vk##name vk##name;
 CALLS(DECLARE)
 static VkInstance instance;
@@ -136,18 +136,26 @@ static int begin(HINSTANCE self, HWND window)
 static void frame(void)
 {
     static int count;
+    static VkSemaphore got, drawn;
     uint32_t next = 0;
-    int r = vkAcquireNextImageKHR(gpu, chain, 1000000000, VK_NULL_HANDLE, fence, &next);
+    if (!got) {
+        VkSemaphoreCreateInfo plain = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        step("semaphores", MODE);
+        vkCreateSemaphore(gpu, &plain, NULL, &got), vkCreateSemaphore(gpu, &plain, NULL, &drawn);
+    }
+    if (count < 3) step("acquiring", 0);
+    int r = vkAcquireNextImageKHR(gpu, chain, 1000000000, MODE ? VK_NULL_HANDLE : got, VK_NULL_HANDLE, &next);
     if (count < 3) step("acquire", r);
     if (r < 0) return;
-    r = vkWaitForFences(gpu, 1, &fence, 1, 1000000000), vkResetFences(gpu, 1, &fence);
-    if (count < 3) step("fence", r);
-    r = vkQueueSubmit(queue, 1, &(VkSubmitInfo){.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &fill[next]}, VK_NULL_HANDLE);
+    r = vkQueueSubmit(queue, 1, &(VkSubmitInfo){.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = !MODE, .pWaitSemaphores = &got,
+        .pWaitDstStageMask = &(VkPipelineStageFlags){VK_PIPELINE_STAGE_TRANSFER_BIT}, .commandBufferCount = 1, .pCommandBuffers = &fill[next],
+        .signalSemaphoreCount = MODE < 2, .pSignalSemaphores = &drawn}, VK_NULL_HANDLE);
     if (count < 3) step("submit", r);
+    if (MODE == 2) vkQueueWaitIdle(queue);
+    r = vkQueuePresentKHR(queue, &(VkPresentInfoKHR){.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = MODE < 2, .pWaitSemaphores = &drawn, .swapchainCount = 1, .pSwapchains = &chain, .pImageIndices = &next});
+    if (count < 3) step("present", r);
     r = vkQueueWaitIdle(queue);
-    if (count < 3) step("idle", r);
-    r = vkQueuePresentKHR(queue, &(VkPresentInfoKHR){.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1, .pSwapchains = &chain, .pImageIndices = &next});
-    if (count++ < 3) step("present", r);
+    if (count++ < 3) step("idle", r);
 }
 #endif
 
