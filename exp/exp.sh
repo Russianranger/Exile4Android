@@ -8,7 +8,7 @@ docker run -itd --privileged --name android13 -p 5600:5555 "$image" androidboot.
 curl -fsSL --retry 3 -o /tmp/winlator.apk "https://github.com/StevenMXZ/Winlator-Ludashi/releases/download/5.1/bionic-vanilla.apk"
 test "$(python3 -I tests/apk_signer.py /tmp/winlator.apk)" = e870d1c67cd197d13c52bc187632b9bbeff233d5abe0fb81a2833bf8f74a55ef
 mkdir -p /tmp/include && cp -r /usr/include/vulkan /usr/include/vk_video /tmp/include
-for m in 0 1 2; do x86_64-w64-mingw32-gcc -std=c11 -Os -s -municode -mwindows -I/tmp/include -DFRAMES -DMODE=$m -o /tmp/talk$m.exe exp/talk.c -lgdi32 -lws2_32; done
+x86_64-w64-mingw32-gcc -std=c11 -Os -s -municode -mwindows -I/tmp/include -DFRAMES -o /tmp/frames.exe tests/stand_in_game.c -lgdi32 -lws2_32
 x86_64-w64-mingw32-gcc -std=c11 -Os -s -municode -mwindows -o /tmp/gl.exe exp/gl.c -lgdi32 -lopengl32
 for ((i = 0; ; i++)); do
     adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
