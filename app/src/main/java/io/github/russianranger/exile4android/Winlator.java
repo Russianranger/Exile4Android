@@ -63,7 +63,7 @@ final class Winlator {
         return text.toString();
     }
     /** What the app sets with every start. The rest of the file belongs to Winlator, which keeps the player's choices there. */
-    private static final Set<String> OURS=new HashSet<>(Arrays.asList("execArgs","envVars","nativeFpsLimit","nativeFpsLimiterEnabled","graphicsFpsPreset","cpuList","syncCpuTopology","performanceBoost","fexcorePreset"));
+    private static final Set<String> OURS=new HashSet<>(Arrays.asList("execArgs","nativeFpsLimit","nativeFpsLimiterEnabled","graphicsFpsPreset","cpuList","syncCpuTopology","performanceBoost","fexcorePreset"));
     private static Map<String,String> kept(File shortcut){
         Map<String,String> extras=new LinkedHashMap<>();
         if(shortcut.length()<1<<16)try{
@@ -130,6 +130,9 @@ final class Winlator {
     }
     /** Adds our own settings for Winlator to those that the player has made there. */
     private static Map<String,String> extras(Choice choice,Map<String,String> extras){
+        // Wine says how fast the game draws, see FrameRate. The player can have variables of his own there.
+        String own=extras.getOrDefault("envVars","");
+        if(!own.contains("WINEDEBUG="))extras.put("envVars",(own+" "+FrameRate.CHANNELS).trim());
         // Winlator's overlay shows the frame rate and the power. Its own menu switches it off for good.
         extras.putIfAbsent("hudMode","2");
         extras.put("nativeFpsLimit",String.valueOf(choice.limit));
@@ -153,7 +156,7 @@ final class Winlator {
     /** Takes out everything that a start has put into the game folder. */
     static void clean(File folder)throws IOException {
         File[] files=ClientFolder.own(folder).listFiles(f->f.isFile()&&f.getName().matches(
-            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock)|Check[.]desktop|check[.](?:cmd|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
+            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock|settings)|Check[.]desktop|check[.](?:cmd|port|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
         if(files!=null)for(File file:files)Files.deleteIfExists(file.toPath());
     }
     private static byte[] read(Assets assets,String name)throws IOException {

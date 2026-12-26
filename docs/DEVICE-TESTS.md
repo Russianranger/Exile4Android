@@ -2,19 +2,20 @@
 
 Start with [Play on the Thor](PLAY.md). Whether the real game starts that way is the current open check.
 
-## Next session with 0.4.0
+## Next session with 0.5.0
 
 The Thor's fan does not work at the moment. The first three steps hardly warm it up. Each one ends with something to look at, and **Diagnostics → Export diagnostics** after any of them already helps.
 
 | Step | Do | Look at |
 | --- | --- | --- |
 | 1. No load | Install the app and the server, choose the game folder. Nothing in the folder changes. | The version it found. The report says whether the login list of the real archive was recognized, which cores cool mode would use, and whether the battery's and the processor's gauges can be read. |
-| 2. No load | Install Winlator 5.1, answer its questions and pick the DXVK version, as in [Play on the Thor](PLAY.md#set-it-up-once). Then press **Test** on the app's Winlator card, once with the stick and a button. | A bar that moves without jumps, a tone, the way back to the app. The card should name the Adreno 740 and 30 pictures a second, say that the controller works, and nothing about translation. |
+| 2. No load | Install Winlator 5.1, answer its questions, pick the DXVK version and switch on **Enable Wine debug**, as in [Play on the Thor](PLAY.md#set-it-up-once). Then press **Test** on the app's Winlator card, once with the stick and a button. | A bar that moves without jumps, a tone, the way back to the app. The card should name the Adreno 740 and 30 pictures a second, say that the controller works and that the app measures the frame rate, and nothing about translation. It would also say if the game could not reach the servers or not open its archive. |
 | 3. Little load | **Prepare** in cool mode, with the Thor on a table. It runs on the three small cores. | How long it takes, and how warm it gets. The heat guard ends it at 47 °C battery temperature. |
-| 4. First start | **Play**, two or three minutes at most without a fan. Log in, make a character. | Does the game open, with a picture, sound and controls? Frame rate, watts and temperature in Winlator's overlay. |
-| 5. End | Quit in the game's own menu. | Winlator closes and the app comes back. Its result, and the line under **Diagnostics → Game sessions**. |
-| 6. With a fan | Five minutes for each setting in the order of [Play on the Thor](PLAY.md#find-the-best-settings), always in the same area. | Note the frame rate with **Note about the last one**. The table compares the rest. |
-| 7. Endurance | 30 minutes with the best settings. | No warning, no late server, memory that stops growing. |
+| 4. First start | **Play**, two or three minutes at most without a fan. Log in, make a character. | Does the game open, with a picture, sound and controls? Frame rate, watts and temperature in Winlator's overlay, and the frame rate in this app's notification. |
+| 5. Lid | Close the lid for some minutes while the character stands in town, then open it. | The game goes on where it was, and so does its sound. The line of the session says how long the screen was off and how long the Thor slept, unless it was charging. If the game ends a second or two after the lid has opened, the report says whether the Thor lacks the kind of memory that Winlator needs for this. |
+| 6. End | Quit in the game's own menu. | Winlator closes and the app comes back. Its result, and the line under **Diagnostics → Game sessions**. |
+| 7. With a fan | Five minutes for each setting in the order of [Play on the Thor](PLAY.md#find-the-best-settings), always in the same area. | The table compares frame rate, watts and load. The **Play** page says what held the game back. |
+| 8. Endurance | 30 minutes with the best settings. | No warning, no late server, memory that stops growing. |
 
 Start with the [foundation walkthrough](FOUNDATION.md). The first Thor session on 0.1.1 verified both downloads, passed the local server probe and stopped at Wine initialization. Use 0.1.2 to retest Windows. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
 
