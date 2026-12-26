@@ -1,6 +1,6 @@
 # Exile4Android handoff
 
-**December 26, 2026 · 0.5.1 prepares the owner's own game folder, starts the game through Winlator, measures its frame rate and looks after heat, power, the lid and the end of a session. The first run with a real client is pending, because the fan of his Thor does not work at the moment.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. The server's sits on the original project's newest commit of December 26. His fork has older ones.
+**December 26, 2026 · 0.5.1 prepares the owner's own game folder, starts the game through Winlator, measures its frame rate and looks after heat, power, the lid and the end of a session. The first run with a real client is pending, because the fan of his Thor does not work at the moment.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. The server's sits on what was the original project's newest commit on December 26. His fork has older ones.
 
 ## Current delivery
 
@@ -15,7 +15,7 @@ Start with [Play on the Thor](docs/PLAY.md) and the [roadmap](ROADMAP.md). The t
 
 ### What 0.5.1 changed
 
-- **A newer server.** LocalExile moved from `dea1ac23` of December 23 to `cb654960` of December 26, 418 commits later. Most of them are corrections in fights, skills, leagues and the campaign. What this app relies on is the same: the launcher, the lines in the logs, the accepted versions of the game, and the tables that hold the characters. The list of what gets read from the game is the same as well, and data in `LocalExile/extracted` stays valid. With the project's own benchmark the load is the same as before.
+- **A newer server.** LocalExile moved from `dea1ac23` of December 23 to `cb654960` of December 25, 418 commits later. That includes the project's release 0.10.0 of December 24 and 254 commits after it. Most are corrections in fights, skills, leagues and the campaign. What this app relies on is the same: the launcher, the lines in the logs, the accepted versions of the game, and the tables that hold the characters. The list of what gets read from the game is the same as well, and data in `LocalExile/extracted` stays valid. With the project's own benchmark the load is the same as before.
 
 ### What 0.5.0 changed
 
