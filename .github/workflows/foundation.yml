@@ -17,6 +17,7 @@ on:
       - 'tests/winlator/**'
       - 'tests/helper_in_wine.sh'
       - 'tests/stand_in_game.c'
+      - 'tests/ashmem_shim.c'
       - 'tests/make_client.py'
       - 'tests/build-test-server.sh'
       - 'delivery/server.json'
@@ -191,7 +192,7 @@ jobs:
             echo "E4_PACK=$RUNNER_TEMP/server/exile-server-arm64.zip" >> "$GITHUB_ENV"
           }
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64
+          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64 libvulkan-dev
       - name: Install everything, prepare a game folder, play, and end the session in every way
         # It needs four other servers to answer. On main a second try decides, because a release waits for it.
         run: bash tests/real_winlator.sh apk/*.apk || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_winlator.sh apk/*.apk; }
