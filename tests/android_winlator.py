@@ -320,39 +320,62 @@ def whole():
     ui.reach('Careful translation  ·  Change')
     ui.click('Careful translation  ·  Change')
 
-    # An experiment: only the first time that the lid opens, again and again, and what the kernel says about an end.
+    # An experiment: only the first time that the lid opens, again and again. Who closes what, and what Winlator says.
+    def trace(command):
+        subprocess.run(['sudo', 'sh', '-c', 'cd /sys/kernel/tracing; ' + command], check=True)
+
+    def root(command):
+        return subprocess.run(['docker', 'exec', 'android13', 'sh', '-c', command], capture_output=True, text=True, errors='replace').stdout
+
+    def files():
+        return root('for p in $(pidof %s); do echo "process $p"; ls -l /proc/$p/fd | grep -iE "ashmem|sysvshm|memfd" | cut -c30-; done' % WINLATOR)
+
+    shim = os.environ.get('E4_SHIM') == '1'
+    say('with /dev/ashmem' if shim else 'without /dev/ashmem', '|', shell("ps -A -o ARGS | grep app_process").strip())
     deaths = 0
-    for n in range(10):
+    for n in range(9):
         shell("rm -f '%s/ended.txt'" % GAME)
         play('for 88')
+        servers.until('some time in the game', lambda: seconds() >= 10, 60)
+        if n == 0:
+            print('--- shared memory in Winlator', files(), sep='\n')
+        if os.environ.get('E4_JOB') == '6' and n < 2:
+            print(root('kill -10 $(pidof %s); echo $?' % WINLATOR))
+            time.sleep(4)
+            print('--- after Java has tidied up', files(), sep='\n')
         servers.until('some time in the game', lambda: seconds() >= 20, 60)
         assert started()['ordered'] == '0' and started()['sound'] == '0', started()
+        trace('echo > trace; echo 1 > tracing_on')
         shell('input keyevent KEYCODE_SLEEP')
         time.sleep(42)
-        still = seconds()
         now = shell("date '+%m-%d %H:%M:%S.000'").strip()
         shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
         time.sleep(12)
+        trace('echo 0 > tracing_on')
         line = shell("cat '%s/LocalExile/game.status'" % GAME).strip()
-        tale = shell("cat '%s/ended.txt'" % GAME)
-        dead = not line.startswith('run')
-        say('first wake', n, 'DEAD' if dead else 'alive', '|', still, '|', line, '|', servers.pref('last'))
+        dead = not line.startswith('run') or seconds() <= 21
+        say('first wake', n, 'DEAD' if dead else 'alive', '|', line)
         if dead:
             deaths += 1
-            print('--- what the game wrote', tale, sep='\n')
-            print('--- the kernel')
-            trace = [l for l in open(os.environ['E4_TRACE'], errors='replace') if 'patched' in l or 'exit_group' in l or 'AudioTrack' in l]
-            print(''.join(trace[-120:]))
+            print('--- what the game wrote', shell("cat '%s/ended.txt'" % GAME), sep='\n')
             print('--- the device')
-            print(shell("logcat -d -v threadtime -T '%s' | grep -vE 'CompositionEngine|SurfaceFlinger|hwcomposer|gralloc|uiautomator' | head -300 | cut -c1-260" % now))
+            print(shell("logcat -d -v threadtime -T '%s' | grep -vE 'CompositionEngine|SurfaceFlinger|hwcomposer|gralloc|uiautomator|luetooth' | head -260 | cut -c1-230" % now))
             print('--- Winlator')
-            print(shell('f=$(ls -t /sdcard/Winlator/logs/start_*.txt | head -1); wc $f; tail -n 60 $f | cut -c1-300'))
+            print(shell('f=$(ls -t /sdcard/Winlator/logs/start_*.txt | head -1); wc $f; tail -n 40 $f | cut -c1-300'))
+            print('--- who closed what')
+            lines = subprocess.run(['sudo', 'cat', '/sys/kernel/tracing/trace'], capture_output=True, text=True, errors='replace').stdout.splitlines()
+            mine = {m[1] for m in (re.search(r'inlator.vanilla-\d+ +\( *(\d+)\)', l) for l in lines) if m}
+            print(mine)
+            mine = [l for l in lines if 'exit_group' in l or any(re.search(r'\( *%s\)' % pid, l) for pid in mine)]
+            print(*[l for l in mine if 'Daemon' in l or 'Queue' in l or 'exit_group' in l][:120], sep='\n')
+            print('...')
+            print(*mine[-150:], sep='\n')
+            if deaths > 1:
+                break
         time.sleep(4)
-        if dead and deaths == 1:
-            ui.save('dead')
-        result(r'The game closed after \d+ s[.] Progress saved[.] Servers stopped', 90)
+        result(r'The game (was )?closed after \d+ s[.] Progress saved[.] Servers stopped.*', 90)
         closed()
-    print('DEATHS', deaths, 'of', n + 1)
+    print('DEATHS', deaths, 'of', n + 1, 'with' if shim else 'without')
     raise SystemExit(0)
     assert front() == WINLATOR and re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), front()
 
