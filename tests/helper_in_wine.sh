@@ -79,8 +79,8 @@ echo "The test without the game"
 # Runs $1 until it has written $2 into its result, and expects every fact after that.
 check() {
     rm -f "$own"/check.txt "$own"/game.status
-    (cd "$own" && "${run[@]}" "WINEDLLOVERRIDES=mscoree,mshtml=;d3d11=n,b" "$wine" explorer /desktop=shell,1280x720 cmd /c "$1" >/dev/null 2>&1) &
-    for ((i = 0; i < 300; i++)); do ! grep -q "^$2" "$own/check.txt" 2>/dev/null || break; sleep 0.2; done
+    (cd "$own" && "${run[@]}" "WINEDLLOVERRIDES=mscoree,mshtml=;d3d11=n,b" FEX_TSOENABLED=1 "$wine" explorer /desktop=shell,1280x720 cmd /c "$1" >/dev/null 2>&1) &
+    for ((i = 0; i < 600; i++)); do ! grep -q "^$2" "$own/check.txt" 2>/dev/null || break; sleep 0.2; done
     gone; tr -d '\r' <"$own/check.txt" | paste -sd ' '; [ ! -e "$own/game.status" ] || fail 'taken for a game'
     for fact in "${@:2}"; do grep -q "^$fact" "$own/check.txt" || fail "no $fact"; done
 }
@@ -95,7 +95,9 @@ python3 -I -c 'if True:
     caller = door.accept()[0]
     caller.sendall(caller.recv(4))' "$own/check.port" &
 sleep 1
-check "Z:${own//\//\\}\\check.cmd" stage=done net=0 data=0 device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan= sound=
+number='[1-9][0-9]*'
+check "Z:${own//\//\\}\\check.cmd" stage=done net=0 data=0 device=0 picture=right layer=translated "frames=$number" 'ms=1[01][0-9][0-9][0-9]' vulkan= sound= \
+    "cores=$number" "disk=$number" "flops=$number" "texels=$number" "calls=$number" ordered=1 "one=$number" "swapped=$number" "cool=$number" "four=$number"
 grep -q '^end=' "$own/check.txt" && fail 'trouble without a reason'
 wait $! || fail 'nobody has called'
 # A driver that crashes, and one that never comes back.

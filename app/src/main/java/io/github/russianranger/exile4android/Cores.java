@@ -57,6 +57,22 @@ final class Cores {
         }
         return cores;
     }
+    /**
+     * What the game would have in the other mode, for the test in native/check.c: such as "ff full" in cool mode, and "78 cool"
+     * without it. Each bit is a core. Empty if the mode changes nothing for the game.
+     */
+    static String others(List<Group> groups,boolean cool){
+        if(game(groups).isEmpty())return "";
+        long bits=0;
+        if(cool)for(Group group:groups)bits|=mask(group.cores);
+        else bits=mask(game(groups).replace(',',' '));
+        return Long.toHexString(bits)+(cool?" full":" cool");
+    }
+    private static long mask(String cores){
+        long bits=0;
+        for(String core:cores.split(" "))bits|=1L<<Integer.parseInt(core);
+        return bits;
+    }
     private static String list(List<Integer> cores){
         Collections.sort(cores);
         return cores.toString().replaceAll("[^0-9,]","");

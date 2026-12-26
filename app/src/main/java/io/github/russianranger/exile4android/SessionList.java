@@ -99,7 +99,8 @@ final class SessionList {
         int wanted=limit==0?60:limit;
         if(fps>=wanted*.93)return "";
         if(thread>=85)return "The processor holds the game back: its busiest thread needs a core almost for itself. "
-            +("yes".equals(row.get("cool"))?"Try full speed, under Setup.":!"fast".equals(row.get("translation"))?"Try fast translation, under Setup.":"Vulkan instead of DirectX 11 may leave it more time.");
+            +("yes".equals(row.get("cool"))?"Try full speed, under Setup.":Winlator.DIRECTX.equals(row.get("settings"))?"Vulkan instead of DirectX 11 may leave it more time."
+                :"fast".equals(row.get("translation"))?"All that helps against it is on already.":"Fast translation, under Setup, may help a little.");
         if(thread>=0&&thread<65)return "The graphics chip seems to hold the game back. Try the other renderer on the Play page, or a lower resolution in the game's menu.";
         return "";
     }

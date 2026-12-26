@@ -470,11 +470,13 @@ def play():
     shell('dumpsys battery reset')
     shell("rm '%s/slow'" % GAME)
 
-    # Ready again. Undo gives the folder back, and it can be prepared anew.
+    # Ready again.
     ui.reach('Prepare')
     ui.click('Prepare')
     ui.click('Prepare')
     result('Ready to play')
+
+    # Undo gives the folder back, and it can be prepared anew.
     ui.reach('Undo')
     ui.save('folder-ready')
     ui.reach('Open Winlator')
@@ -493,7 +495,8 @@ def play():
     ui.save('winlator-no-result')
     ui.click('Cancel')
     for facts, answer in (('stage=done device=80070057 vulkan=none', 'DirectX 11 does not start, error 80070057'),
-                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1', 'Adreno draws 30 pictures a second. The controller works.')):
+                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1 flops=1500 texels=40000 ordered=1 one=5950 swapped=6160 full=8800',
+                           'Adreno draws 30 pictures a second. The controller works.')):
         ui.reach('Open Winlator')
         ui.click('Test')
         ui.click('Start')
@@ -502,6 +505,7 @@ def play():
         ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         shown('Last test: ' + answer)
     ui.reach('Open Winlator')
+    shown('First estimate: One core does 66 % of a Steam Deck')
     ui.save('winlator-tested')
     ui.reach('Use full speed')
     ui.save('heat')

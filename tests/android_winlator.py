@@ -264,11 +264,15 @@ def whole():
     ui.click('Test')
     ui.click('Start')
     servers.until('Winlator', lambda: front() == WINLATOR, 20)
-    servers.until('the result', lambda: 'stage=done' in shell("cat '%s/LocalExile/check.txt' 2>/dev/null || true" % GAME), 60)
+    servers.until('the result', lambda: 'stage=done' in shell("cat '%s/LocalExile/check.txt' 2>/dev/null || true" % GAME), 120)
     facts = dict(line.split('=', 1) for line in shell("cat '%s/LocalExile/check.txt'" % GAME).splitlines())
     print(facts)
     closed()
     shown('Last test: ')
+    # How fast this machine is at the work of a game, with the translation that Winlator sets and with the fast one.
+    say('Rounds of the speed test in ten seconds:', {name: facts.get(name) for name in ('ordered', 'one', 'swapped', 'four')})
+    assert facts['ordered'] == '1' and int(facts['one']) > 1000 and int(facts['swapped']) > 1000 and int(facts['four']) > 1.5 * int(facts['one']), facts
+    print(re.search('First estimate: [^"]*', shown('First estimate: One core does'))[0])
     ui.save('tested')
     # The library that the guide recommends, and not the translated one. Without an Adreno it cannot start here.
     assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and 'end' not in facts and facts['cores'] == '4', facts

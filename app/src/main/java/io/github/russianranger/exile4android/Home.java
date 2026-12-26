@@ -144,7 +144,7 @@ public final class Home extends Activity {
             if(live!=null&&Session.ready)live.setText(vitals());
             if(below()&&panel()!=quiet)render(true);
             // Down there this screen stays awake during the test, so it never comes back to it.
-            if(checking>0&&below())checked(SystemClock.elapsedRealtime()-checking>70000);
+            if(checking>0&&below())checked(SystemClock.elapsedRealtime()-checking>130000);
             if(Session.launch&&Session.ready){Session.launch=false;openGame();}
             main.postDelayed(this,Session.ready?1000:200);
         }
@@ -415,12 +415,12 @@ public final class Home extends Activity {
         if(answer!=null)answer.close();
         answer=next;
     }
-    /** What Winlator offers the game on this device, without the game, its servers or their heat. */
+    /** What Winlator offers the game on this device and how fast it is, without the game, its servers or their heat. */
     void testWinlator(){
         File client=Session.client(this);
-        confirm("Test Winlator?","Winlator opens for about 20 seconds. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. Then this app comes back with the result. If it does not come back within a minute, press Back and the red button.\n\nThe game does not run, so the device hardly warms up. The test leaves a few small files in the folder LocalExile in your game folder. Undo deletes them.","Start",()->{
+        confirm("Test Winlator?","Winlator opens for less than a minute. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. After twelve seconds the bar goes on in steps while the test measures how fast this device is. Then this app comes back with the result. If it does not come back within two minutes, press Back and the red button.\n\nThe game does not run, so the device hardly warms up. The test leaves a few small files in the folder LocalExile in your game folder. Undo deletes them.","Start",()->{
             try{
-                Winlator.check(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice());
+                Winlator.check(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice(),Cores.others(Cores.groups(),Session.cool(this)));
                 answer(new WinlatorCheck.Answer(client));
                 startActivity(winlator(winlators.get(0),WinlatorCheck.shortcut(client)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
                 checking=SystemClock.elapsedRealtime();
@@ -553,7 +553,11 @@ public final class Home extends Activity {
             :"Your game is outside Winlator's own drives, so that container needs one more. Under Storage add "+drive()+": with the path "+path);
         LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0))+" "+version(this,winlators.get(0)):"Not found"),detail);
         WinlatorCheck last=client==null?null:WinlatorCheck.read(client);
-        if(found&&last!=null){text(c,"Last test: "+last.text(),13,last.good()?SEA:ERR,false);gap(c,12);}
+        if(found&&last!=null){
+            text(c,"Last test: "+last.text(),13,last.good()?SEA:ERR,false);gap(c,5);
+            if(!last.speed().isEmpty())text(c,"First estimate: "+last.speed(),13,DIM,false);
+            gap(c,12);
+        }
         if(found){text(c,prefs.getBoolean("frames",false)?"The app measures the frame rate of the game.":FRAMES,13,DIM,false);gap(c,12);}
         LinearLayout buttons=row(c);
         button(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
@@ -581,7 +585,7 @@ public final class Home extends Activity {
             +"\n"+(guard?"Warning at "+Vitals.WARN+" °C battery or "+Vitals.SLOW+" °C processor temperature. At "+Vitals.STOP+" or "+Vitals.CRITICAL_CORE+" °C the app closes the game and saves."
                 :"The heat guard is off. The game goes on however hot the device gets.")
             +"\n"+(quick?"Fast translation is on. If the game crashes or stands still, go back to the careful one."
-                :"Fast translation of the Windows program can save more, but the game may crash. Try it when everything else works."));
+                :"Fast translation of the Windows program saves a little, but the game may crash. The Winlator test shows how much."));
         LinearLayout buttons=row(c);
         job(buttons,cool?"Use full speed":"Use cool mode",!cool,()->{prefs.edit().putBoolean("cool",!cool).apply();render(true);});
         gap(buttons,8);job(buttons,guard?"Heat guard on  ·  Change":"Heat guard off  ·  Change",false,()->{prefs.edit().putBoolean("guard",!guard).apply();render(true);});
