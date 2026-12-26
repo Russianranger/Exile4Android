@@ -191,7 +191,7 @@ jobs:
             echo "E4_PACK=$RUNNER_TEMP/server/exile-server-arm64.zip" >> "$GITHUB_ENV"
           }
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64
+          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64 libvulkan-dev
       - name: Install everything, prepare a game folder, play, and end the session in every way
         # It needs four other servers to answer. On main a second try decides, because a release waits for it.
         run: bash tests/real_winlator.sh apk/*.apk || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_winlator.sh apk/*.apk; }

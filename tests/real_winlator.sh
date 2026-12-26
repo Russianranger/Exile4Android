@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs android_winlator.py on an ARM64 machine with Ubuntu and Docker: Android 13 in a container, the Winlator that the guide
-# names, and a LocalExile that knows the stand-in game. Needs adb, mingw, the .NET SDK and upstream/localexile.
+# names, and a LocalExile that knows the stand-in game. Needs adb, mingw, the Vulkan headers, the .NET SDK and
+# upstream/localexile.
 set -euo pipefail
 app=$(realpath "${1:?Pass the test app}")
 cd "$(dirname "$0")/.."
@@ -27,7 +28,11 @@ mask=$(grep -hoE '\b[0-9A-F]{128}\b' upstream/localexile/sql/updates/client/*cli
 { read -r _ exe; read -r _ index; } < <(python3 -I tests/make_client.py "$work/client" standalone --mask "$mask" --files 30000)
 mkdir -p "$work/taught/opt/exile/app"
 bash tests/build-test-server.sh "$work/taught" "$exe" "$index"
-x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$work/stand-in.exe" tests/stand_in_game.c -lgdi32 -lws2_32
+# Twice: a plain window, and one that shows its pictures through Vulkan like the game.
+mkdir "$work/include" && cp -r /usr/include/vulkan /usr/include/vk_video "$work/include"
+for kind in stand-in: frames:-DFRAMES; do
+    x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -I"$work/include" ${kind#*:} -o "$work/${kind%:*}.exe" tests/stand_in_game.c -lgdi32 -lws2_32
+done
 
 for ((i = 0; ; i++)); do
     adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
@@ -35,4 +40,4 @@ for ((i = 0; ; i++)); do
     [ $i -lt 60 ] || { echo 'Android does not start'; docker ps -a; sudo dmesg | tail -40; exit 1; }
     sleep 2
 done
-python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe"
+python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe"

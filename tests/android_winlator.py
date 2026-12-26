@@ -15,7 +15,7 @@ from android_game import GAME, press_play, shell, shown
 
 WINLATOR = 'com.winlator.vanilla'
 LAYER = '2.4.1-arm64ec-gplasync'
-app, winlator, client, taught, stand_in = sys.argv[1:]
+app, winlator, client, taught, stand_in, frames = sys.argv[1:]
 began = time.monotonic()
 
 
@@ -165,6 +165,37 @@ def native_layer():
     assert 'Container settings' not in names() and 'Container-1' in names(), names()
 
 
+def counting():
+    """The switch that the guide recommends. With it Winlator keeps what Wine says, and Wine tells the app the frame rate."""
+    name = 'Enable Wine debug'
+    press('Settings')
+    for _ in range(12):
+        if name in names():
+            break
+        shell('input swipe 1200 800 1200 400 400')
+        time.sleep(1.5)
+
+    def switch():
+        ui.adb('shell', 'uiautomator', 'dump', '/sdcard/e4.xml')
+        nodes = list(ET.fromstring(ui.adb('exec-out', 'cat', '/sdcard/e4.xml')).iter('node'))
+        place = [list(map(int, re.findall(r'\d+', n.get('bounds')))) for n in nodes if n.get('text') == name][0]
+        line = (place[1] + place[3]) // 2
+        for n in nodes:
+            left, top, right, bottom = map(int, re.findall(r'\d+', n.get('bounds')))
+            if n.get('checkable') == 'true' and top <= line <= bottom:
+                return n.get('checked') == 'true', (left + right) // 2, line
+        raise RuntimeError('No switch beside ' + name)
+
+    on, x, y = switch()
+    assert not on, 'on from the start'
+    shell('input tap %d %d' % (x, y))
+    time.sleep(2)
+    assert switch()[0], 'it stays off'
+    ui.save('wine-debug')
+    press('Containers')
+    say('Winlator keeps what Wine says')
+
+
 def whole():
     shell('settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; '
           'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
@@ -174,6 +205,7 @@ def whole():
     say('Installed on Android', shell('getprop ro.build.version.release').strip(), shell('getprop ro.product.cpu.abi').strip())
     first_run()
     native_layer()
+    counting()
 
     # The server from its release, over the network, and the test that the guide asks for.
     shell('am start -n %s/io.github.russianranger.exile4android.Home' % ui.id)
@@ -235,13 +267,21 @@ def whole():
     time.sleep(30)
     ui.save('preparing')
     result('Ready to play', 1800)
-    # From here on something has to run, so the program that setup has made gives way to one that can.
-    ui.adb('push', stand_in, GAME + '/Game.patched.exe')
+    # From here on something has to run, so the program that setup has made gives way to one that can. This one shows its
+    # pictures the way the game does, about thirty in a second.
+    ui.adb('push', frames, GAME + '/Game.patched.exe')
 
     # The player closes the game himself.
-    play('for 60', 'playing')
+    play('for 75', 'playing')
     first = started()
     print(first)
+    assert first['graphics'] == '00000000', 'step %s of Vulkan failed' % first['graphics']
+    servers.until('the frame rate', lambda: re.search(r'\b\d+ FPS', shell('dumpsys notification --noredact')), 60)
+    rate = int(re.search(r'\b(\d+) FPS', shell('dumpsys notification --noredact'))[1])
+    log = shell('ls /sdcard/Winlator/logs; tail -n 4 /sdcard/Winlator/logs/start_*.txt')
+    print(log)
+    say('The app says', rate, 'FPS, and Wine', re.findall(r'approx ([\d.]+)fps', log))
+    assert 10 <= rate <= 35, rate
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
     # It can talk to the real servers, and the patch server answers it as it answers the game.
@@ -253,6 +293,9 @@ def whole():
     result(r'The game closed after \d+ s[.] Progress saved[.] Servers stopped')
     closed()
     ui.save('closed')
+    assert '[DISPLAY]' in shell("cat '%s/LocalExile/game.settings'" % GAME), 'the settings of the game did not come out'
+    # The others have a plain window with words in it.
+    ui.adb('push', stand_in, GAME + '/Game.patched.exe')
     # The graphics layer has written its log where the app looks for it.
     assert 'DXVK: ' in shell("cd '%s/LocalExile' && cat Game.patched_*.log" % GAME), 'no log of the graphics layer'
 
