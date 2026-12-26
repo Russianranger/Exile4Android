@@ -121,6 +121,10 @@ final class ServerProgress {
     /** The game server confirmed its last save. */
     boolean saved(){return saved;}
     void stopping(long now){ready=false;set("Saving and stopping",now);}
+    /** Whether the script has said anything since then. At first that is what the session has cost. */
+    boolean answered(){return load!=null||saved||failure!=null;}
+    /** The game server has saved without the script. That may still have called its end a failure. */
+    void direct(){saved=true;failure=null;summary+=" · Saved directly";}
     String status(long now){
         if(failure!=null)return failure;
         return ready?label:label+" · "+Math.max(0,(now-changed)/1000)+" s";

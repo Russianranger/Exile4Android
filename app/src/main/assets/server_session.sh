@@ -84,13 +84,17 @@ cancel() {
     exit 3
 }
 
-# Waits up to $1 seconds for a line from the app.
+# Waits up to $1 seconds for a line from the app. When the time runs out just as one arrives, "read" has already taken its
+# beginning, or all of it, and says so only by what it leaves in $line. So that has to be kept for the next time.
+said=
 pause() {
-    local line rc
+    local line= rc
     read -r -t "$1" line
     rc=$?
+    said+=$line
     # Above 128 is the timeout. Any other failure means that the app closed its end.
-    if [ $rc -le 128 ] && { [ $rc -ne 0 ] || [ "$line" = stop ]; }; then cancel; fi
+    if [ "$said" = stop ] || { [ $rc -ne 0 ] && [ $rc -le 128 ]; }; then cancel; fi
+    [ $rc -gt 128 ] || said=
 }
 
 launch() {

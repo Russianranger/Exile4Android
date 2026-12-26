@@ -21,7 +21,7 @@ public final class GameRehearsal {
         new RunLogs(new File(work,"logs")).collect("game",session,new File(profile,"logs"));
         ProfileStore.remove(session);ProfileStore.mkdir(session);
         notes.clear();cancel.set(false);
-        Runner runner=new Runner(RuntimeRehearsal.device(new File("app/src/main/assets")),new Events(){
+        Runner runner=new Runner(RuntimeRehearsal.device(assets),new Events(){
             public void status(String text){}
             public void detail(String note){notes.add(note);System.out.println("  "+note);if(note.contains("[2/2] game-pack (")&&stopEarly)cancel.set(true);}
             public void progress(String text,boolean frames){shown=text;}
@@ -31,6 +31,7 @@ public final class GameRehearsal {
         runner.cores="0";runner.moreCores="0,1";
         return new LocalGame(runner,profile,client);
     }
+    private static File assets=new File("app/src/main/assets");
     private static volatile boolean stopEarly,stopBuilding;
     private static long seen;
     /** Two seconds into the first start, when the servers' database has its tables but not all of their rows. */
@@ -136,6 +137,33 @@ public final class GameRehearsal {
         System.out.println("  "+game.summary);
     }
 
+    /** The script does not hear that the session is over. The game server still has to save. */
+    private static void deaf(File client)throws Exception {
+        File own=new File(work,"deaf");
+        ProfileStore.mkdir(own);
+        for(String name:new String[]{"proot_check.sh","server_session.sh"}){
+            String text=new String(Files.readAllBytes(new File(assets,name).toPath()),StandardCharsets.UTF_8);
+            if(name.startsWith("server")){
+                check(text.contains("then cancel; fi"),"the script has changed");
+                text=text.replace("then cancel; fi","then [ -n \"$serving\" ] && sleep \"$1\" || cancel; fi");
+            }
+            Files.write(new File(own,name).toPath(),text.getBytes(StandardCharsets.UTF_8));
+        }
+        File real=assets;
+        assets=own;
+        long began=System.nanoTime();
+        try{
+            LocalGame game=game(client);
+            game.serve(fast,new LocalGame.Phase(){
+                public void ready(){cancel.set(true);}
+                public boolean over(boolean asked){return asked;}
+                public void stopping(){}
+            });
+            check(notes.contains("Progress saved by the game server itself")&&game.summary.endsWith(" · Saved directly"),notes+" "+game.summary);
+        }finally{assets=real;ProfileStore.remove(own);}
+        System.out.println("  Saved without the script after "+(System.nanoTime()-began)/1000000000+" s");
+    }
+
     /** Arguments: proot, runtime folder, work folder, client folder, fast or compatibility. */
     public static void main(String[] args)throws Exception {
         proot=new File(args[0]);root=new File(args[1]).getCanonicalFile();work=new File(args[2]);fast=args[4].equals("fast");
@@ -204,6 +232,8 @@ public final class GameRehearsal {
         check(Arrays.equals(original,Files.readAllBytes(kept.toPath())),"original list lost");
         check(!new File(data,"gateway_list.original.txt").exists(),"LocalExile has changed the list itself");
         play(client,()->check(greeting().equals(hash[0]),"checksum"));
+        System.out.println("A script that does not hear the end");
+        deaf(client);
 
         System.out.println("Undo, and prepare it once more");
         check(ClientFolder.undo(client),"the original list is there");

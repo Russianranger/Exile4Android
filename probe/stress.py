@@ -60,6 +60,7 @@ while time.monotonic() < end:
         if time.monotonic() - asked > 140: break
         time.sleep(.5)
     times.append(time.monotonic() - asked)
+    if 'itself' in servers.pref('history').split('play')[0]: print('saved directly', flush=True)
     if looked or rounds % 10 == 0: w.say('round', rounds, 'bad', bad, 'stop took %.1f s, at most %.1f' % (times[-1], max(times)), servers.pref('last'))
     time.sleep(1)
 print('RESULT rounds', rounds, 'bad', bad, 'slowest %.1f' % max(times))
