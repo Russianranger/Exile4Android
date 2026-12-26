@@ -15,7 +15,7 @@ from android_game import GAME, press_play, shell, shown
 
 WINLATOR = 'com.winlator.vanilla'
 LAYER = '2.4.1-arm64ec-gplasync'
-app, winlator, client, taught, stand_in, frames = sys.argv[1:]
+app, winlator, client, taught, stand_in, frames, archive, logins = sys.argv[1:]
 began = time.monotonic()
 
 
@@ -119,7 +119,8 @@ def press(name, limit=40):
 def first_run():
     """Winlator's own questions, answered as the guide says."""
     shell('am start -W -n %s/com.winlator.cmod.MainActivity' % WINLATOR)
-    for _ in range(100):
+    end = time.monotonic() + 900   # It unpacks its Windows meanwhile. That takes half a minute on most machines, and ten on a few.
+    while time.monotonic() < end:
         shown_now = page()
         if any(name == 'Container-1' for name, _, _ in shown_now):
             say('Winlator has container 1:', *[name for name, _, _ in shown_now if 'Proton' in name])
@@ -232,6 +233,9 @@ def whole():
         servers.inside('cat /data/local/tmp/taught > ' + place + name)
     shell("mkdir -p '%s'" % Path(GAME).parent)
     ui.adb('push', client, GAME)
+    ui.adb('push', archive, '/data/local/tmp/archive')
+    ui.adb('push', logins, '/data/local/tmp/servers')
+    say(shell("chmod 755 /data/local/tmp/archive && /data/local/tmp/archive '%s/Content.ggpk' < /data/local/tmp/servers && df -h /data | tail -1" % GAME).strip())
     ui.reach('Choose folder')
     ui.click('Choose folder')
     game.pick()
@@ -251,6 +255,7 @@ def whole():
     # The library that the guide recommends, and not the translated one. Without an Adreno it cannot start here.
     assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and 'end' not in facts and facts['cores'] == '4', facts
     # A Windows program in Winlator has reached the app, and the app has cleaned up behind itself.
+    assert facts['data'] == '0', 'an archive of this size cannot be opened: %s' % facts
     assert facts['net'] == '0' and 'check.port' not in shell("ls '%s/LocalExile'" % GAME).split(), facts
     said = shell("cd '%s/LocalExile' && cat watch_*.log" % GAME)
     print(*said.splitlines()[:40], sep='\n')

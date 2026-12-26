@@ -16,7 +16,7 @@ if (@ARGV && $ARGV[0] eq 'passwd') {
     exit 0;
 }
 my $how = $ENV{'STUB_' . uc $name} // 'ok';
-my $web;
+my ($web, $door);
 sub say_line { print "12:00:00.000 [$name] $_[0]\n" }
 # Something happens to the characters in every session.
 sub progress {
@@ -50,6 +50,10 @@ if ($name eq 'auth') {
     say_line('patching protocol on tcp/12995, web root=http://127.0.0.1:18080/');
 } else {
     progress('played');
+    if (socket($door, PF_INET, SOCK_STREAM, 0)) {
+        setsockopt($door, SOL_SOCKET, SO_REUSEADDR, 1);
+        bind($door, sockaddr_in(6112, INADDR_LOOPBACK)) && listen($door, 5) or undef $door;
+    }
     print "12:00:00.000 [modules] loaded Game 1.0.0 (feature, 428 hook(s))\n";
     say_line('listening on 127.0.0.1:6112');
     say_line('attached to Auth control channel');
@@ -60,5 +64,12 @@ if ($name eq 'auth') {
     }
     # A fight, and then peace.
     if ($how eq 'busy') { my $end = time + 8; 1 while time < $end }
+}
+# Whoever connects to the game server is a player, for as long as he stays.
+while ($door) {
+    accept(my $player, $door) or next;
+    say_line('127.0.0.1:50000 ticket 0x0000abcd: Someone → instance 1, 1_1_town');
+    1 while sysread($player, my $word, 100);
+    say_line('DISCONNECT 127.0.0.1:50000 total=1 after 9.0 s: quit');
 }
 sleep 1 while 1;

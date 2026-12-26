@@ -322,8 +322,7 @@ def play():
     time.sleep(6)
     assert len(servers.guests()) >= 4, servers.guests()
     # His character is in the world. The game is slow, Wine says so in Winlator's log, and one thread fills its core.
-    world = 'no_backup/game/gateway-1.log'
-    servers.inside('echo "10:00:00.000 [gateway] 127.0.0.1:50000 ticket 0x0000abcd: Someone" >> ' + world)
+    player = subprocess.Popen(['adb', 'shell', 'sleep 600 | nc 127.0.0.1 6112'])
     time.sleep(6)
     status('run 1210 3000000 2048 96')
     said = False
@@ -332,7 +331,9 @@ def play():
         time.sleep(3)
         said = said or '22 FPS' in shell('dumpsys notification --noredact')
     assert said, 'no word about the frame rate'
-    servers.inside('echo "10:20:00.000 [gateway] DISCONNECT 127.0.0.1:50000 total=1 after 1200 s: quit" >> ' + world)
+    assert 'ticket' in servers.inside('cat no_backup/game/gateway-1.log'), 'no player'
+    player.kill()
+    shell('pkill -x nc')
     status('end 1230 3000000 2048 00000000')
     result('The game closed after 21 min. Progress saved. Servers stopped')
     assert 'The game closed after 21 min' in shell('dumpsys notification --noredact')

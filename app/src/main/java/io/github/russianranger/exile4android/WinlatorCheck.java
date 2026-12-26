@@ -63,9 +63,11 @@ final class WinlatorCheck {
     private static String name(String chip){return chip.replaceFirst(", Vulkan .*","").replaceFirst("^Wrapper\\((.*)\\)$","$1");}
     /** Whether there is nothing more to come. */
     boolean over(){return fact("stage").equals("done")||!fact("end").isEmpty();}
-    boolean good(){return draws()&&connects();}
+    boolean good(){return draws()&&connects()&&opens();}
     /** Whether the graphics chip has drawn what it should. */
     boolean draws(){return fact("stage").equals("done")&&fact("picture").equals("right")&&rate()>0;}
+    /** Also true for a game in many files. */
+    private boolean opens(){return fact("data").isEmpty()||fact("data").equals("0");}
     /** Also true when nobody was there to answer. */
     private boolean connects(){return fact("net").isEmpty()||fact("net").equals("0");}
     /** For the player: what he can count on, or what is wrong and what to try. */
@@ -80,6 +82,7 @@ final class WinlatorCheck {
         if(!fact("device").equals("0"))return "DirectX 11 does not start"+(fact("device").isEmpty()?"":", error "+fact("device"))+"."+other;
         if(!draws())return "DirectX 11 starts, but the picture comes out wrong."+other;
         if(!connects())return "The graphics work, but the game could not reach the servers on this device: "+(fact("net").equals("silence")?"no answer":"error "+fact("net"))+". Switch off any VPN or firewall app, close Winlator completely and test again.";
+        if(!opens())return "The graphics work, but the game could not open its archive Content.ggpk as a whole: error "+fact("data")+". If the game is on a memory card, move it to the internal storage and test again.";
         return String.format(Locale.US,"%s draws %.0f pictures a second. ",fact("chip").isEmpty()?"The graphics chip":name(fact("chip")),rate())
             // Winlator can pretend that there is a controller. Only a button says that it works.
             +(fact("used").equals("1")?"The controller works.":fact("pad").equals("1")?"No button of the controller was pressed.":"No controller was seen.")
