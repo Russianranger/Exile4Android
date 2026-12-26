@@ -7,7 +7,11 @@ permissions:
 jobs:
   winlator:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        which: ['aaudio aaudio', 'opensles opensles', 'silent silent', 'aaudio opensles']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -18,4 +22,5 @@ jobs:
       - name: Try
         env:
           GH_TOKEN: ${{ github.token }}
+          WHICH: ${{ matrix.which }}
         run: PATH=/usr/bin:$PATH bash exp/exp.sh

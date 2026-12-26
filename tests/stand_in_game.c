@@ -16,6 +16,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <mmsystem.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -128,6 +129,19 @@ static void frame(void)
 }
 #endif
 
+/* Plays silence without an end, as a game does that has nothing to say. For Android that is sound like any other. */
+static MMRESULT sound(void)
+{
+    static short silence[4410 * 2];
+    static WAVEHDR loop = {.lpData = (char *)silence, .dwBufferLength = sizeof silence, .dwLoops = 0x7fffffff};
+    WAVEFORMATEX plain = {WAVE_FORMAT_PCM, 2, 44100, 176400, 4, 16, 0};
+    HWAVEOUT out;
+    MMRESULT failed = waveOutOpen(&out, WAVE_MAPPER, &plain, 0, 0, CALLBACK_NULL);
+    if (failed || (failed = waveOutPrepareHeader(out, &loop, sizeof loop))) return failed;
+    loop.dwFlags |= WHDR_BEGINLOOP | WHDR_ENDLOOP;
+    return waveOutWrite(out, &loop, sizeof loop);
+}
+
 /* Asks for a DirectX 11 device as the game does. The graphics layer then writes its log, whether it finds a chip or not. */
 static HRESULT device(void)
 {
@@ -168,7 +182,7 @@ static void reach(void)
 }
 
 /* How it was started, and what it would find. */
-static void note(HWND window, HRESULT graphics)
+static void note(HWND window, HRESULT graphics, MMRESULT silent)
 {
     DWORD_PTR mine = 0, all = 0;
     WCHAR folder[600], path[700], line[400];
@@ -179,7 +193,7 @@ static void note(HWND window, HRESULT graphics)
     fwprintf(out, L"command=%ls\nfolder=%ls\nfront=%d\nkeys=%d\ncores=%llx\n", GetCommandLineW(), folder, GetForegroundWindow() == window, keys, (unsigned long long)mine);
     fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\nservers=%hs\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics, reached);
     /* Whether FEX keeps the memory in the order of a PC's processor, which costs time. */
-    fwprintf(out, L"ordered=%hs\n", getenv("FEX_TSOENABLED") ? getenv("FEX_TSOENABLED") : "unknown");
+    fwprintf(out, L"ordered=%hs\nsound=%u\n", getenv("FEX_TSOENABLED") ? getenv("FEX_TSOENABLED") : "unknown", silent);
     ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, 700);
     in = _wfopen(path, L"r, ccs=UTF-8");
     fwprintf(out, L"settings=%ls\n", in ? L"yes" : L"no");
@@ -212,6 +226,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
     RegisterClassW(&kind);
     HWND window = CreateWindowW(L"POEWindowClass", L"Path of Exile", WS_POPUP | WS_VISIBLE, 0, 0, 1280, 720, NULL, NULL, self, NULL);
     HRESULT graphics = device();
+    MMRESULT silent = sound();
     reach();
     UINT pace = 100;
 #ifdef FRAMES
@@ -226,7 +241,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
 #ifdef FRAMES
         if (!graphics) frame();
 #endif
-        if (ticks % 20 == 10) note(window, graphics);
+        if (ticks % 20 == 10) note(window, graphics, silent);
         if (!limit || GetTickCount64() - begun < limit * 1000ull) continue;
         if (!strcmp(how, "crash")) RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, NULL);
         if (!strcmp(how, "again")) {

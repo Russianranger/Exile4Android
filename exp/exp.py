@@ -1,5 +1,5 @@
-"""Does the sound of a frozen program keep the device awake?"""
-import base64, io, re, subprocess, sys, time
+"""Does a program with sound survive being frozen again and again?"""
+import re, subprocess, sys, time
 sys.path.insert(0, 'tests')
 sys.argv = ['x'] + ['x'] * 8
 import android_winlator as w
@@ -10,40 +10,37 @@ HERE = '/sdcard/Download/My Games/T'
 SCREEN = 'com.winlator.cmod.XServerDisplayActivity'
 
 
-def locks(when):
-    power = shell('dumpsys power')
-    held = power[power.index('Wake Locks:'):].split('\n\n')[0]
-    print('---', when)
-    print(held)
-    sound = shell('dumpsys media.audio_flinger')
-    print(*[l for l in sound.splitlines() if re.search(r'Output thread|Mmap|MMAP|Standby|Active tracks|[Tt]racks|FastMixer|Thread name|Flags', l)][:40], sep='\n')
-    print(*[l for l in shell('dumpsys media.aaudio 2>/dev/null || true').splitlines() if l.strip()][:40], sep='\n')
-    print('policy', shell('getprop aaudio.mmap_policy; getprop aaudio.mmap_exclusive_policy').split())
+def running(program):
+    return [r for r in shell('ps -A -o PID,STAT,ARGS').splitlines() if program in r and 'winhandler' not in r and 'explorer' not in r]
 
 
-def attempt(name, extra):
-    program = 'tone.exe'
+def attempt(name, program, extra, cycles=14, dark=12, light=7):
     print('=====', name, extra.strip(), flush=True)
-    shell("rm -rf '%s'; mkdir -p '%s'; rm -f /sdcard/Winlator/logs/*; logcat -c" % (HERE, HERE))
+    shell("rm -rf '%s'; mkdir -p '%s'; rm -f /sdcard/Winlator/logs/*; logcat -c; logcat -b crash -c" % (HERE, HERE))
     ui.adb('push', '/tmp/' + program, HERE + '/' + program)
     text = ('[Desktop Entry]\nName=T\nExec=wine ' + ('D:\\My Games\\T\\' + program).replace('\\', '\\\\\\\\') +
             '\nType=Application\nStartupNotify=True\ncontainer_id:1\n\n[Extra Data]\nenvVars=WINEDEBUG=fixme-all\nhudMode=2\n' + extra)
     open('/tmp/T.desktop', 'w').write(text)
     ui.adb('push', '/tmp/T.desktop', HERE + '/T.desktop')
-    print(shell("am start -n %s/%s --es shortcut_path '%s/T.desktop' --es shortcut_name T --ei container_id 1" % (w.WINLATOR, SCREEN, HERE.replace('/sdcard', '/storage/emulated/0'))))
-    time.sleep(30)
-    locks('it plays')
-    shell('input keyevent KEYCODE_SLEEP')
-    time.sleep(6)
-    locks('dark for 6 s')
-    time.sleep(30)
-    locks('dark for 36 s')
-    print(shell("tail -n 2 '%s/tone.txt'" % HERE))
-    shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
-    time.sleep(12)
-    locks('light again')
-    print('played:', shell("cat '%s/tone.txt' | tail -n 60" % HERE))
-    print(shell("logcat -d | grep -iE 'BUFFER TIMEOUT|aaudio|opensl|oboe|alsa|AudioTrack|AudioStream' | tail -40 | cut -c1-220 || true"))
+    shell("am start -n %s/%s --es shortcut_path '%s/T.desktop' --es shortcut_name T --ei container_id 1" % (w.WINLATOR, SCREEN, HERE.replace('/sdcard', '/storage/emulated/0')))
+    time.sleep(25)
+    print('runs:', running(program))
+    for i in range(cycles):
+        shell('input keyevent KEYCODE_SLEEP')
+        time.sleep(dark)
+        frozen = running(program)
+        shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+        time.sleep(light)
+        now = running(program)
+        print(i, 'frozen:', [r.split()[1] for r in frozen], 'then:', [r.split()[1] for r in now], flush=True)
+        if not now:
+            print('IT IS GONE')
+            break
+    print(shell("logcat -d | grep -E 'Killing|phantom|Phantom|lowmemory|lmkd| died|signal [0-9]+ .SIG|Fatal signal|Abort message|AndroidALSA|OboeAudio|restartIfDisabled|AAudio  ' | grep -v CompositionEngine | tail -45 | cut -c1-240 || true"))
+    print('--- crashes')
+    print(shell("logcat -b crash -d | grep -vE '^-----' | tail -90 | cut -c1-230 || true"))
+    print('--- what Wine said')
+    print(shell('cat /sdcard/Winlator/logs/* 2>/dev/null | tail -30 | cut -c1-300 || true'))
     shell('am force-stop ' + w.WINLATOR)
     time.sleep(3)
 
@@ -52,6 +49,8 @@ shell('settings put secure immersive_mode_confirmations confirmed; settings put 
 ui.adb('install', '-g', '/tmp/winlator.apk')
 shell('appops set %s MANAGE_EXTERNAL_STORAGE allow' % w.WINLATOR)
 w.first_run()
+w.counting()
 shell('am force-stop ' + w.WINLATOR)
-attempt('aaudio', '')
-attempt('opensles', 'alsaAudioApi=opensles\n')
+which = sys.stdin.read().split()
+for name in which:
+    attempt(name, *{'aaudio': ('stand-in.exe', ''), 'opensles': ('stand-in.exe', 'alsaAudioApi=opensles\n'), 'silent': ('silent.exe', '')}[name])
