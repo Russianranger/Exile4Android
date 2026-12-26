@@ -45,6 +45,12 @@ def awake(why='task'):
     return re.search(r"PARTIAL_WAKE_LOCK\s+'Exile4Android:" + why + "'", ui.adb('shell', 'dumpsys', 'power').decode())
 
 
+def kept_awake():
+    """Whatever keeps the device awake, from any app."""
+    power = ui.adb('shell', 'dumpsys', 'power').decode()
+    return re.findall(r'PARTIAL_WAKE_LOCK.*', power[power.index('Wake Locks: size='):].split('\n\n')[0])
+
+
 def stopped(result):
     until(result, lambda: pref('last') == result and 'name="interrupted" value="false"' in inside('cat shared_prefs/foundation.xml'))
     assert not guests(), guests()

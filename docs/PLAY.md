@@ -38,7 +38,7 @@ You need:
 
 - **First login.** The game asks for an email. Type your account name there. Click into the password field, type the password and click **Log In**. Android's **Back** opens Winlator's menu. There the mouse symbol leads to **Show Keyboard**, further down. With **Save Login Details** ticked you do this only once. The game still lists its usual servers, such as Frankfurt or Texas. They all lead to your Thor now, so any of them will do. If you forget the password, press **Prepare again** and type a new one.
 - **Stop.** Quit in the game's own menu. Winlator closes, this app comes back, and a few seconds later the servers have saved and stopped. A notification says so too. You can also pull down the notifications during the game and press **Save and stop**, which closes the game first. The red button in Winlator's menu ends the game at once, and the servers save then as well.
-- **Close the lid** whenever you like. The game pauses, the servers save once more, and then the Thor may sleep. Open the lid and play on. If the game stands still for half an hour while the Thor is awake, for example because another app lies over it, the app saves and ends the session.
+- **Close the lid** whenever you like. The game pauses, the servers save once more, and then the Thor may sleep. Open the lid and play on. Before a long break, better quit the game: nobody has seen yet how well the Thor sleeps with the game open. The app measures it, and says so after the session if the Thor stayed awake. If the game stands still for half an hour while the Thor is awake, the app saves and ends the session.
 - **Your characters** are copied into the game folder after every session, under `LocalExile/saves`. The last five copies stay, even when you uninstall the app. **Backups** can go back to one of them, and a new installation picks up the newest by itself. Before you uninstall the app, look there: the newest copy should be from your last session. If it is not, press **Copy now**.
 
 ## Heat and power
@@ -51,7 +51,7 @@ The app starts the game with low details, 1280 × 720 and at most 30 FPS. The li
 
 The Thor has settings of its own. The button below the lower screen opens them: choose the lowest performance mode that holds 30 FPS, and 60 Hz for the top screen. Holding that button turns the lower screen off.
 
-Winlator's overlay shows frame rate, load, power and temperature during the game. Its menu switches it off. On this app's **Play** page the button **Lower screen** moves the app down there, where it shows power and heat while you play. Watts are only right while the Thor is not charging.
+Winlator's overlay shows frame rate, load, power and temperature during the game. Its menu switches it off. On this app's **Play** page the button **Lower screen** moves the app down there, where it shows frame rate, power and heat while you play. Watts are only right while the Thor is not charging.
 
 ### Find the best settings
 
@@ -89,7 +89,8 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 | A black picture, or the game closes again | **Play → Game settings → Change**, then start again |
 | Neither renderer works | Check that **Enable Wine debug** is on in Winlator's **Settings**, start once more and export the diagnostics, which then include Winlator's log |
 | Winlator stays open after the game, with nothing but a desktop | Press Android's **Back** and the red button. The servers have saved already. The diagnostics name the program that kept it open |
-| No frame rate on the **Play** page after a session | The same switch is off, or your character was in the world for less than half a minute |
+| The app says that the Thor stayed awake with a closed lid | Quit the game before longer breaks. Or try the other way for sound in Winlator: the pencil of **Container-1**, the gear beside **Audio Driver**, then **OpenSL ES** |
+| No frame rate on the **Play** page after a session | **Enable Wine debug** is off in Winlator's **Settings**, or your character was in the world for less than half a minute |
 | The world runs in slow motion or jumps | **Setup → Heat and power → Use full speed** |
 | **This is another version of the game** | The folder does not hold 3.29.3c or 3.29.3d |
 | **Port … is in use** | Close the app that uses it, or restart the Thor |
