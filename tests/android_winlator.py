@@ -338,6 +338,15 @@ def whole():
     shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
     servers.until('the game', lambda: seconds() > still, 40)
     say('The lid is open, and the game goes on:', seconds(), 's')
+    for n in range(14):
+        before = seconds()
+        shell('input keyevent KEYCODE_SLEEP')
+        time.sleep(18 if n % 3 else 45)
+        shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+        servers.until('the game, time %d' % n, lambda: seconds() > before + 5, 45)
+        say('again', n, 'the game goes on:', seconds(), 's')
+        time.sleep(6)
+    raise SystemExit(0)
     assert front() == WINLATOR and re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), front()
 
     # The player looks at this app and stops there. Winlator freezes a covered game, so it has to come to the front first.
@@ -427,5 +436,7 @@ if __name__ == '__main__':
         whole()
     finally:
         print('Open Windows programs:', *windows(), sep='\n')
-        print(shell('logcat -d | grep -E " E AndroidRuntime|XServerDisplay|GuestProgram|winhandler|Exile4" | tail -40'))
+        # Why something has ended, and what the player's side did meanwhile.
+        print(shell('logcat -d | grep -E " E AndroidRuntime|Killing|Phantom|lmkd|Fatal signal|Abort message|restartIfDisabled|GuestProgram|Exile4" | grep -v CompositionEngine | tail -50 | cut -c1-240'))
+        print(shell('logcat -b crash -d | tail -60 | cut -c1-240'))
         ui.evidence()
