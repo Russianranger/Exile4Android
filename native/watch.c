@@ -127,28 +127,42 @@ static HANDLE await(DWORD *id, int looks)
 /*
  * Winlator closes when no program is left that began after its own starter. It counts Wine's services as well, and those
  * stay for good, so the player would be left with an empty desktop. Two of them always begin later, and in a new container
- * others can. If he has started anything else, it stays open.
+ * others can. This ends them if nothing else is open. Otherwise it says so, and watch_left.log names the programs.
  */
-static void leave(void)
+static BOOL others(void)
 {
     static const WCHAR *const services[] = {L"rpcss.exe", L"tabtip.exe", L"services.exe", L"winedevice.exe", L"plugplay.exe", L"svchost.exe", L"conhost.exe"};
-    DWORD starter = find(L"winhandler.exe", 0), found[16];
+    DWORD starter = find(L"winhandler.exe", 0), found[16], written;
     PROCESSENTRY32W e = {.dwSize = sizeof e};
     int count = 0;
-    HANDLE all = starter ? CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) : INVALID_HANDLE_VALUE;
-    if (all == INVALID_HANDLE_VALUE) return;
+    HANDLE log = NULL, all = starter ? CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) : INVALID_HANDLE_VALUE;
+    DeleteFileW(L"watch_left.log");
+    if (all == INVALID_HANDLE_VALUE) return FALSE;
     for (BOOL more = Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) {
         unsigned i = 0;
+        char name[MAX_PATH * 3 + 2];
         if (e.th32ProcessID <= starter || e.th32ProcessID == GetCurrentProcessId()) continue;
         while (i < sizeof services / sizeof *services && lstrcmpiW(e.szExeFile, services[i])) i++;
-        if (i == sizeof services / sizeof *services || count == 16) {
-            count = 0;
-            break;
+        if (i < sizeof services / sizeof *services) {
+            if (count < 16) found[count++] = e.th32ProcessID;
+            continue;
         }
-        found[count++] = e.th32ProcessID;
+        if (!log) log = CreateFileW(L"watch_left.log", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+        if ((i = WideCharToMultiByte(CP_UTF8, 0, e.szExeFile, -1, name, MAX_PATH * 3, NULL, NULL))) {
+            name[i - 1] = '\r', name[i] = '\n';
+            WriteFile(log, name, i + 1, &written, NULL);
+        }
     }
     CloseHandle(all);
-    while (count) end(found[--count]);
+    if (log) CloseHandle(log);   /* Also if the file could not be made. */
+    else while (count) end(found[--count]);
+    return log != NULL;
+}
+
+/* What the game has started may need some seconds more. What the player has started stays open, and so does Winlator. */
+static void leave(void)
+{
+    for (int look = 0; others() && look < 10; look++) Sleep(LOOK);
 }
 
 static void settings(void)

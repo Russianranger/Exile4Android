@@ -391,8 +391,9 @@ def whole():
     say('The game goes on, and gets the keys')
     game.tap_below('Save and stop')
     result('Progress saved[.] Servers stopped')
-    shell('settings delete global overlay_display_devices')
+    # The screen has to stay until then. Without it this app comes to the front and freezes a Winlator that is just closing.
     servers.until('the end of Winlator', lambda: not windows(), 30)
+    shell('settings delete global overlay_display_devices')
     time.sleep(4)
     shell('am start -n %s/io.github.russianranger.exile4android.Home' % ui.id)
 
@@ -410,5 +411,6 @@ if __name__ == '__main__':
     try:
         whole()
     finally:
+        print('Open Windows programs:', *windows(), sep='\n')
         print(shell('logcat -d | grep -E " E AndroidRuntime|XServerDisplay|GuestProgram|winhandler|Exile4" | tail -40'))
         ui.evidence()
