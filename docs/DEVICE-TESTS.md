@@ -2,14 +2,14 @@
 
 Start with [Play on the Thor](PLAY.md). Whether the real game starts that way is the current open check.
 
-## Next session with 0.5.1
+## Next session with 0.6.0
 
 The Thor's fan does not work at the moment. The first three steps hardly warm it up. Each one ends with something to look at, and **Diagnostics → Export diagnostics** after any of them already helps.
 
 | Step | Do | Look at |
 | --- | --- | --- |
-| 1. No load | Install the app and the server, choose the game folder. Nothing in the folder changes. | The version it found. The report says whether the login list of the real archive was recognized, which cores cool mode would use, and whether the battery's and the processor's gauges can be read. |
-| 2. No load | Install Winlator 5.1, answer its questions, pick the DXVK version and switch on **Enable Wine debug**, as in [Play on the Thor](PLAY.md#set-it-up-once). Then press **Test** on the app's Winlator card, once with the stick and a button. | A bar that moves without jumps, a tone, the way back to the app. The card should name the Adreno 740 and 30 pictures a second, say that the controller works and that the app measures the frame rate, and nothing about translation. It would also say if the game could not reach the servers or not open its archive. |
+| 1. No load | Install the app and the server, choose the game folder. Nothing in the folder changes. A test app of version 0.5.1 or older has to be uninstalled first, this one last time. | The version it found. The report says whether the login list of the real archive was recognized, which cores cool mode would use, and whether the battery's and the processor's gauges can be read. |
+| 2. No load | Install Winlator 5.1, answer its questions, pick the DXVK version and switch on **Enable Wine debug**, as in [Play on the Thor](PLAY.md#set-it-up-once). Then press **Test** on the app's Winlator card, once with the stick and a button. | A bar that moves without jumps, a tone, the way back to the app. The card should name the Adreno 740 and 30 pictures a second, say that the controller works and that the app measures the frame rate, and nothing about translation. It would also say if the game could not reach the servers or not open its archive. Below that stands a first estimate: how much of a Steam Deck core's work one core does in cool mode and at full speed. About 60 to 65 % and nearly 100 % are expected. |
 | 3. Little load | **Prepare** in cool mode, with the Thor on a table. It runs on the three small cores. | How long it takes, and how warm it gets. The heat guard ends it at 47 °C battery temperature. |
 | 4. First start | **Play**, two or three minutes at most without a fan. Log in, make a character. | Does the game open, with a picture, sound and controls? Frame rate, watts and temperature in Winlator's overlay, and the frame rate in this app's notification. |
 | 5. Lid | Close the lid for some minutes while the character stands in town, then open it. | The game goes on where it was, and so does its sound. The line of the session says how long the screen was off and how long the Thor slept, unless it was charging. If the game ends a second or two after the lid has opened, the report says whether the Thor lacks the kind of memory that Winlator needs for this. |

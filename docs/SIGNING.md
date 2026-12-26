@@ -1,5 +1,7 @@
 # Android release signing
 
+This project has two identities. The first one belongs to the app itself and stays offline. The second one belongs to [the test app](#the-test-app), which has an application ID of its own, and lives in this repository's secrets.
+
 Use the same identity for every Exile4Android preview and production update intended to install over an earlier release. Keep debug builds on a separate application ID. Preserve the signing identity during runtime upgrades and CI changes.
 
 | Property | Permanent value |
@@ -10,7 +12,7 @@ Use the same identity for every Exile4Android preview and production update inte
 | Certificate expiration | 2076-12-19T11:59:32Z |
 | SHA-256 of DER certificate | `EF:3F:1A:B3:16:ED:FA:F4:2F:59:EC:C9:43:12:B7:02:ED:9D:28:05:9E:55:5B:04:0C:1F:4E:70:70:E2:8D:47` |
 
-The [public certificate](../signing/release-cert.pem) and [machine-readable pin](../signing/release.json) can be shared. Neither can sign an APK. No private key or password is stored in Git or provisioned in GitHub Actions.
+The [public certificate](../signing/release-cert.pem) and [machine-readable pin](../signing/release.json) can be shared. Neither can sign an APK. The private key and its password are neither in Git nor in GitHub Actions.
 
 ## Recovery drill
 
@@ -50,9 +52,32 @@ python3 -B tools/sign_release.py \
 
 Choose a fresh output path on a filesystem supporting hard links. The tool checks package identity and debuggable status, aligns the input, signs a staged copy, checks the signer, version and alignment, then publishes the verified file locally. Verify native ELF alignment separately. Test an in-place update on a device before marking a preview stable.
 
+## The test app
+
+Test releases have the application ID `io.github.russianranger.exile4android.debug`, so they install beside the app and can never replace it. Since version 0.6.0 they all have the same signature, so that a new one installs over the old one.
+
+| Property | Permanent value |
+| --- | --- |
+| Certificate | [signing/test-cert.pem](../signing/test-cert.pem), 256-bit EC, until December 13, 2076 |
+| SHA-256 of DER certificate | `EA:8D:9D:8A:84:ED:00:49:98:9C:91:E9:06:24:AF:14:17:3A:45:C5:9E:CE:00:28:D4:09:15:C8:7F:B9:43:9F` |
+| Private key | the repository secret `TEST_SIGNING_KEY`, one line of 184 characters. The owner has a copy as a file |
+
+Only the job `publish` in the [Android workflow](../.github/workflows/foundation.yml) gets the key. It runs after a push to main, when all other jobs have passed, and takes the very APK that they have tried. [sign_test.py](../tools/sign_test.py) checks that the key belongs to the certificate, signs, and checks the signer and the contents before anything goes out. Without the secret, or with another key, the job stops and publishes nothing. When the workflow is started by hand on a branch, the job only tries the signature.
+
+To add the key, open the repository on GitHub, then **Settings → Secrets and variables → Actions → New repository secret**. The name is `TEST_SIGNING_KEY`, and the secret is the whole line from the key file. GitHub never shows it again, so keep the file in a safe place. Whoever has it can sign something that passes for an update of the test app.
+
+If the key gets lost, make a new one, replace the certificate and tell the owner that he has to uninstall once. Do not put the identity of the app itself in its place.
+
+```sh
+umask 077
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out test-key.pem
+openssl req -x509 -new -key test-key.pem -sha256 -days 18250 -subj "/CN=Exile4Android test app" -out test-cert.pem
+openssl pkcs8 -topk8 -nocrypt -in test-key.pem -outform DER | base64 -w0 > TEST_SIGNING_KEY.txt
+```
+
 ## Foundation delivery
 
-Version codes **1–3** are published. **4** belonged to 0.2.0 and **5** belongs to 0.3.0. Neither is signed. Use **6** or greater after them. The [0.1.2 record](../delivery/wine-startup.json) covers only the new update. The [0.1.2 workflow](../.github/workflows/wine-startup.yml) uses the preceding published APK by checksum to test the signed upgrade. The Gradle `first` variant is a test fixture and must never replace a previously published APK.
+Version codes **1–3** are published with the identity of the app. **4 to 9** belong to 0.2.0 to 0.6.0, which exist only as test releases. Use **10** or greater after them. The [0.1.2 record](../delivery/wine-startup.json) covers only the new update. The [0.1.2 workflow](../.github/workflows/wine-startup.yml) uses the preceding published APK by checksum to test the signed upgrade. The Gradle `first` variant is a test fixture and must never replace a previously published APK.
 
 ### Original release pair
  The [build record](../delivery/foundation.json) contains public APK v2 signature blocks for two exact zipaligned inputs. The private signing operation ran outside GitHub. The [verification workflow](../.github/workflows/publish.yml) checks the build run and commit, reattaches the matching block, verifies the final checksum, then runs the Android SDK's `apksigner`, `zipalign` and `aapt2`. The upgrade job installs both verified releases on an emulator that accepts ARM64, checks recovery and reads the exported diagnostics ZIP. A signature block cannot sign a changed APK. Keep using the original private identity for every update.
