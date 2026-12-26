@@ -27,7 +27,7 @@ jobs:
       - name: The whole path
         run: |
           curl -fsSL -o "$RUNNER_TEMP/pack.zip" "https://github.com/Russianranger/Exile4Android/releases/download/$(jq -r .tag delivery/server.json)/exile-server-arm64.zip"
-          bash tests/real_winlator.sh nothing.apk || { echo "=== second try"; E4_PACK="$RUNNER_TEMP/pack.zip" bash tests/real_winlator.sh apk/*.apk; }
+          E4_PACK="$RUNNER_TEMP/pack.zip" bash tests/real_winlator.sh apk/*.apk
       - name: Pictures
         if: always()
         run: |
