@@ -342,10 +342,11 @@ public final class Home extends Activity {
     /** What the last session was like, and what to change for the next one. */
     void lastSession(){
         List<Map<String,String>> rows=SessionList.read(Session.client(this));
-        if(rows.isEmpty()||rows.get(rows.size()-1).getOrDefault("fps","").isEmpty())return;
+        if(rows.isEmpty())return;
         Map<String,String> last=rows.get(rows.size()-1);
-        String advice=SessionList.advice(last);
-        card("Last session   ·   "+last.get("fps")+" FPS, at worst "+last.getOrDefault("fps_low","?"),SessionList.line(last)+(advice.isEmpty()?"":"\n"+advice));
+        String advice=SessionList.advice(last),fps=last.getOrDefault("fps","");
+        if(fps.isEmpty()&&advice.isEmpty())return;
+        card("Last session"+(fps.isEmpty()?"":"   ·   "+fps+" FPS, at worst "+last.getOrDefault("fps_low","?")),SessionList.line(last)+(advice.isEmpty()?"":"\n"+advice));
     }
     /** Frames per second at most, or 0. Nothing saves more power than a low one. */
     int limit(){return prefs.getInt("limit",30);}

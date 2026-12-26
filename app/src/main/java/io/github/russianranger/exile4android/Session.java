@@ -428,6 +428,7 @@ public final class Session extends Service {
             if(rate.seen()||state.seconds>=60)p.edit().putBoolean("frames",rate.seen()).apply();
             if(state.cores()>0){row.put("game_cores",String.format(Locale.US,"%.1f",state.cores()));row.put("game_mb",String.valueOf(watch.memory()));}
             row.put("slow_steps",String.valueOf(slow));row.put("end",watch.reason());
+            if(vitals.dark()>0){row.put("screen_off",String.valueOf(vitals.dark()));row.put("asleep",vitals.asleep()<0?"charging":String.valueOf(vitals.asleep()));}
             try{SessionList.add(client,row);}catch(IOException e){record("The game folder did not take the session's line");}
         }
     }

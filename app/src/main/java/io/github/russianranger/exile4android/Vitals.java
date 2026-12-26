@@ -16,8 +16,10 @@ final class Vitals {
     private static final int SEVERE=3,CRITICAL=4;
 
     static final class Reading {
-        /** Milliseconds, any origin. */
-        long at;
+        /** Milliseconds, any origin. The second kind stands still while the device sleeps. */
+        long at,awake;
+        /** The screen is off: the lid is closed, or the player has put the device to sleep. */
+        boolean dark;
         /** Microamperes in either direction, or 0 if unknown. Some devices give milliamperes. */
         long current;
         int millivolts,level=-1;
@@ -40,13 +42,20 @@ final class Vitals {
     private Reading first,last;
     private double energy,seconds;
     private int hottest,core,heat=-1,tooHot,warm;
+    /** Milliseconds with the screen off, and how many of them the device has slept. */
+    private long dark,slept;
+    private boolean plugged;
     private double[] clocks={};
     private long readings;
 
     void add(Reading now){
         // What was drawn since the last look. A device that slept in between has drawn next to nothing.
         double passed=last==null?0:(now.at-last.at)/1000d;
-        if(passed>0&&passed<60&&now.watts()>0){energy+=now.watts()*passed;seconds+=passed;}
+        if(passed>0&&passed<60&&now.watts()>0&&!now.dark){energy+=now.watts()*passed;seconds+=passed;}
+        if(last!=null&&last.dark){
+            dark+=now.at-last.at;slept+=Math.max(0,now.at-last.at-(now.awake-last.awake));
+            plugged|=last.charging||now.charging;
+        }
         if(first==null)first=now;
         last=now;readings++;
         hottest=Math.max(hottest,now.temperature);core=Math.max(core,now.processor);heat=Math.max(heat,now.heat);
@@ -68,6 +77,11 @@ final class Vitals {
     boolean tooHot(){return tooHot>=3;}
     /** Time for a break. */
     boolean warm(){return warm>=3;}
+
+    /** Minutes with the screen off. */
+    long dark(){return (dark+30000)/60000;}
+    /** How many of these the device has really slept, or -1 if it was on a charger, because then none does. */
+    long asleep(){return plugged?-1:(slept+30000)/60000;}
 
     /** For the screen during a session: the last half minute. */
     String live(){
