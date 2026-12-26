@@ -27,7 +27,7 @@ begin() {
     printf '%s\n' "$1" >"$game/how.txt"
     rm -f "$own"/game.status "$game/started.txt"
     [ "${2:-}" = early ] && : >"$own/game.close" || rm -f "$own/game.close"
-    (cd "$own" && "${run[@]}" "$wine" explorer /desktop=shell,1280x720 cmd /c "Z:${own//\//\\}\\start.cmd" >/dev/null 2>&1) &
+    (cd "$own" && "${run[@]}" "$wine" explorer /desktop=shell,1280x720 cmd /c "Z:${own//\//\\}\\${script:-start.cmd}" >/dev/null 2>&1) &
 }
 # Nothing of ours may stay behind.
 gone() { sleep 3; ! pgrep -xl 'watch[.]exe|Game[.]patched[.].*|winedbg[.]exe' || fail 'programs left'; }
@@ -60,6 +60,18 @@ begin 'again 4'; await 'run [19]' 40
 for ((i = 0; i < 80; i++)); do [[ $(status) =~ ^run\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]] && break; sleep 0.5; done
 [ $i -lt 80 ] || fail "no word about its threads: $(status)"
 sleep 2; case $(status) in run*) ;; *) fail 'taken for an end' ;; esac; : >"$own/game.close"; await end 6; gone
+echo "Another program is still open"
+# Winlator closes after the last program that began later than its own starter. Here two copies of the stand-in play them.
+mkdir "$home/side"; cp "$game/Game.patched.exe" "$home/side/winhandler.exe"; cp "$game/Game.patched.exe" "$home/side/other.exe"
+for others in other.exe ''; do
+    printf 'cd ..\\..\\..\\side\r\n' >"$own/beside.cmd"
+    for program in winhandler.exe $others; do printf 'start "" %s\r\n' $program; done >>"$own/beside.cmd"
+    printf 'cd /d "%%~dp0"\r\n"%%~dp0start.cmd"\r\n' >>"$own/beside.cmd"
+    script=beside.cmd begin 'for 3'; await end 40; [ -z "$others" ] || sleep 10; gone
+    [ "$(tr -d '\r' 2>/dev/null <"$own/watch_left.log")" = "$others" ] || fail "still open: $(cat "$own/watch_left.log")"
+    exit_all
+done
+rm "$own/beside.cmd"
 echo "The player's own settings"
 prepare keep; rm -rf "$home"/prefix/drive_c/users/*/Documents
 begin 'for 5'; await end 40; gone; grep -q 'settings=no' "$game/started.txt" || fail 'settings of ours'
