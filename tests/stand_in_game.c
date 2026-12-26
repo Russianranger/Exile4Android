@@ -56,14 +56,13 @@ static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM a, LPARAM b)
 #define CALLS(X) X(CreateInstance) X(EnumeratePhysicalDevices) X(CreateWin32SurfaceKHR) X(GetPhysicalDeviceSurfaceSupportKHR) \
     X(GetPhysicalDeviceSurfaceCapabilitiesKHR) X(GetPhysicalDeviceSurfaceFormatsKHR) X(CreateDevice) X(GetDeviceQueue) X(CreateSwapchainKHR) \
     X(GetSwapchainImagesKHR) X(CreateCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(CmdPipelineBarrier) X(CmdClearColorImage) \
-    X(EndCommandBuffer) X(CreateFence) X(ResetFences) X(WaitForFences) X(AcquireNextImageKHR) X(QueueSubmit) X(QueueWaitIdle) X(QueuePresentKHR)
+    X(EndCommandBuffer) X(AcquireNextImageKHR) X(QueueSubmit) X(QueueWaitIdle) X(QueuePresentKHR)
 #define DECLARE(name) static PFN_vk##name vk##name;
 CALLS(DECLARE)
 static VkInstance instance;
 static VkDevice gpu;
 static VkQueue queue;
 static VkSwapchainKHR chain;
-static VkFence fence;
 static VkCommandBuffer fill[8];
 
 /* Everything up to the first picture. Returns the step that failed, or 0. */
@@ -99,9 +98,8 @@ static int begin(HINSTANCE self, HWND window)
             .imageExtent = can.currentExtent, .imageArrayLayers = 1, .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT, .preTransform = can.currentTransform,
             .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, .presentMode = VK_PRESENT_MODE_FIFO_KHR, .clipped = 1}, NULL, &chain)) return 9;
     if (vkGetSwapchainImagesKHR(gpu, chain, &pictures, images) < 0) return 10;
-    if (vkCreateFence(gpu, &(VkFenceCreateInfo){.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}, NULL, &fence)) return 11;
-    if (vkCreateCommandPool(gpu, &(VkCommandPoolCreateInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}, NULL, &pool)) return 12;
-    if (vkAllocateCommandBuffers(gpu, &(VkCommandBufferAllocateInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = pool, .commandBufferCount = pictures}, fill)) return 13;
+    if (vkCreateCommandPool(gpu, &(VkCommandPoolCreateInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}, NULL, &pool)) return 11;
+    if (vkAllocateCommandBuffers(gpu, &(VkCommandBufferAllocateInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = pool, .commandBufferCount = pictures}, fill)) return 12;
     for (uint32_t i = 0; i < pictures; i++) {
         const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         VkImageMemoryBarrier turn = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -112,16 +110,17 @@ static int begin(HINSTANCE self, HWND window)
         turn.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, turn.dstAccessMask = 0;
         turn.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, turn.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
         vkCmdPipelineBarrier(fill[i], VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &turn);
-        if (vkEndCommandBuffer(fill[i])) return 14;
+        if (vkEndCommandBuffer(fill[i])) return 13;
     }
     return 0;
 }
 
+/* Without a semaphore or a fence, although Vulkan asks for one of them: SwiftShader, which draws where there is no graphics
+   chip, cannot share them with Winlator's layer, and that crashes or fails. Both work without. */
 static void frame(void)
 {
     uint32_t next = 0;
-    if (vkAcquireNextImageKHR(gpu, chain, 1000000000, VK_NULL_HANDLE, fence, &next) < 0) return;
-    vkWaitForFences(gpu, 1, &fence, 1, 1000000000), vkResetFences(gpu, 1, &fence);
+    if (vkAcquireNextImageKHR(gpu, chain, 1000000000, VK_NULL_HANDLE, VK_NULL_HANDLE, &next) < 0) return;
     vkQueueSubmit(queue, 1, &(VkSubmitInfo){.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &fill[next]}, VK_NULL_HANDLE);
     vkQueueWaitIdle(queue);
     vkQueuePresentKHR(queue, &(VkPresentInfoKHR){.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1, .pSwapchains = &chain, .pImageIndices = &next});

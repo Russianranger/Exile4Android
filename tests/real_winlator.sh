@@ -25,7 +25,9 @@ if ! echo "$sum  $work/winlator.apk" | sha256sum -c --status; then
 fi
 
 mask=$(grep -hoE '\b[0-9A-F]{128}\b' upstream/localexile/sql/updates/client/*client_constants.sql | sort -u)
-{ read -r _ exe; read -r _ index; } < <(python3 -I tests/make_client.py "$work/client" standalone --mask "$mask" --files 30000)
+{ read -r _ exe; read -r _ index; } < <(python3 -I tests/make_client.py "$work/client" standalone --mask "$mask" --files 10 --servers "$work/servers")
+# This makes the game's archive on the device, as large as the real one. It could not go there over the wire.
+g++ -O2 -static -o "$work/archive" tests/make_full_client.cpp
 mkdir -p "$work/taught/opt/exile/app"
 bash tests/build-test-server.sh "$work/taught" "$exe" "$index"
 # Twice: a plain window, and one that shows its pictures through Vulkan like the game.
@@ -40,4 +42,4 @@ for ((i = 0; ; i++)); do
     [ $i -lt 60 ] || { echo 'Android does not start'; docker ps -a; sudo dmesg | tail -40; exit 1; }
     sleep 2
 done
-python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe"
+python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe" "$work/archive" "$work/servers"
