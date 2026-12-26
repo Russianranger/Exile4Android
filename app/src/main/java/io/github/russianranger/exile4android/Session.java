@@ -487,7 +487,9 @@ public final class Session extends Service {
             .put("dxvkAdapter",p.getString("adapter","untested"))
             .put("packagedRenderer","DXVK 2.7.1 / Turnip 25.2.8")
             .put("game",game(p)).put("power",power())
-            .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported");
+            .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported")
+            // Winlator 5.1 needs this device. What it does without can end a game when the lid opens.
+            .put("ashmem",new File("/dev/ashmem").exists());
         try(ZipOutputStream zip=new ZipOutputStream(output(uri))){
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             zip.putNextEntry(new ZipEntry("stages.txt"));zip.write(p.getString("history","").getBytes(StandardCharsets.UTF_8));zip.closeEntry();

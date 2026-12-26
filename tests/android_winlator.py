@@ -138,6 +138,21 @@ def native_layer():
     """The change that the guide recommends: a graphics layer that needs no translation. Winlator downloads it."""
     press('Edit')
     press('Compatibility')
+    for _ in range(3):
+        choose_layer()
+        now = names()
+        if LAYER in now:
+            break
+        # The list still grows while it loads, so a tap can hit the version beside it.
+    say('DXVK Version:', now[now.index('DXVK Version') + 1])
+    assert now[now.index('DXVK Version') + 1] == LAYER, now
+    ui.save('layer')
+    shell('input keyevent KEYCODE_BACK')
+    time.sleep(2)
+    assert 'Container settings' not in names() and 'Container-1' in names(), names()
+
+
+def choose_layer():
     for _ in range(8):
         for _ in range(4):
             if 'DXVK Version' in names():
@@ -164,16 +179,9 @@ def native_layer():
     time.sleep(12)
     shell('input keyevent KEYCODE_BACK')   # Closes the list.
     for _ in range(20):
-        now = names()
-        if LAYER in now:
+        if LAYER in names():
             break
         time.sleep(2)
-    say('DXVK Version:', now[now.index('DXVK Version') + 1])
-    assert now[now.index('DXVK Version') + 1] == LAYER, now
-    ui.save('layer')
-    shell('input keyevent KEYCODE_BACK')
-    time.sleep(2)
-    assert 'Container settings' not in names() and 'Container-1' in names(), names()
 
 
 def counting():
@@ -326,6 +334,9 @@ def whole():
     servers.until('some time in the game', lambda: seconds() >= 20, 60)
     assert started()['ordered'] == '0' and started()['sound'] == '0', started()
     assert any('Audio' in lock for lock in servers.kept_awake()), 'no sound: %s' % servers.kept_awake()
+    # Without a phone's device for shared memory, Winlator can end the game now, see ashmem_shim.c.
+    held = subprocess.run(['docker', 'exec', 'android13', 'sh', '-c', 'ls -l /proc/$(pidof %s)/fd' % WINLATOR], capture_output=True, text=True).stdout
+    assert 'memfd:ashmem' in held and 'sysvshm' not in held, held
     shell('input keyevent KEYCODE_SLEEP')
     servers.until('the time for a last save', lambda: servers.awake('save'), 10)
     time.sleep(25)

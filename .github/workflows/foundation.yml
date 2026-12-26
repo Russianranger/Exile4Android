@@ -17,6 +17,7 @@ on:
       - 'tests/winlator/**'
       - 'tests/helper_in_wine.sh'
       - 'tests/stand_in_game.c'
+      - 'tests/ashmem_shim.c'
       - 'tests/make_client.py'
       - 'tests/build-test-server.sh'
       - 'delivery/server.json'
