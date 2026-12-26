@@ -51,6 +51,7 @@ shell('appops set %s MANAGE_EXTERNAL_STORAGE allow' % w.WINLATOR)
 w.first_run()
 w.counting()
 shell('am force-stop ' + w.WINLATOR)
-which = sys.stdin.read().split()
+import os
+which = os.environ['WHICH'].split()
 for name in which:
     attempt(name, *{'aaudio': ('stand-in.exe', ''), 'opensles': ('stand-in.exe', 'alsaAudioApi=opensles\n'), 'silent': ('silent.exe', '')}[name])

@@ -16,4 +16,4 @@ for ((i = 0; ; i++)); do
     [ $i -lt 60 ] || { echo 'Android does not start'; docker ps -a; exit 1; }
     sleep 2
 done
-echo "$WHICH" | python3 -Bu exp/exp.py
+python3 -Bu exp/exp.py
