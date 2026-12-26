@@ -20,7 +20,8 @@ final class Gauges {
     }
     Vitals.Reading read(){
         Vitals.Reading now=new Vitals.Reading();
-        now.at=SystemClock.elapsedRealtime();
+        now.at=SystemClock.elapsedRealtime();now.awake=SystemClock.uptimeMillis();
+        now.dark=!power.isInteractive();
         // The last state that Android has sent around. Nothing is registered by this.
         Intent state=context.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if(state!=null){

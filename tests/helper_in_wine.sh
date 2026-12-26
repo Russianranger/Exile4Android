@@ -14,7 +14,7 @@ screen=$!
 exit_all() { "${run[@]}" "$(dirname "$wine")/wineserver" -k 2>/dev/null || "${run[@]}" /usr/lib/wine/wineserver64 -k 2>/dev/null || true; }
 trap 'exit_all; kill $screen; rm -rf "$home"' EXIT
 bash tools/build_helper.sh
-x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$game/Game.patched.exe" tests/stand_in_game.c -lgdi32 -lws2_32
+x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$game/Game.patched.exe" tests/stand_in_game.c -lgdi32 -lws2_32 -lwinmm
 bash tests/compile.sh "$home/classes" 2>/dev/null
 prepare() { java -cp "$home/classes" io.github.russianranger.exile4android.WinlatorTest prepare "$game" "$1"; }
 status() { [ ! -e "$own/game.status" ] || tr -d '\r' <"$own/game.status"; }

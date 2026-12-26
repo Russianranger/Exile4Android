@@ -33,7 +33,7 @@ bash tests/build-test-server.sh "$work/taught" "$exe" "$index"
 # Twice: a plain window, and one that shows its pictures through Vulkan like the game.
 mkdir "$work/include" && cp -r /usr/include/vulkan /usr/include/vk_video "$work/include"
 for kind in stand-in: frames:-DFRAMES; do
-    x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -I"$work/include" ${kind#*:} -o "$work/${kind%:*}.exe" tests/stand_in_game.c -lgdi32 -lws2_32
+    x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -I"$work/include" ${kind#*:} -o "$work/${kind%:*}.exe" tests/stand_in_game.c -lgdi32 -lws2_32 -lwinmm
 done
 
 for ((i = 0; ; i++)); do

@@ -34,6 +34,19 @@ public final class VitalsTest {
         Vitals plugged=new Vitals();
         for(int i=0;i<20;i++){Vitals.Reading r=reading(i*5000L,3000000,310,0);r.charging=true;plugged.add(r);}
         check(plugged.watts()==0&&plugged.live().startsWith("charging · battery 31 °C")&&!plugged.summary().contains("W ·"),plugged.live()+" / "+plugged.summary());
+        // The lid is closed for 40 minutes. After 20 seconds the device sleeps, and something wakes it once for a moment.
+        long[][] looks={{0,0,0},{5,5,0},{10,10,1},{15,15,1},{20,20,1},{30,30,1},{1230,32,1},{1235,37,1},{2410,40,0},{2415,45,0}};
+        for(String how:new String[]{"sleeps","awake","charging"}){
+            Vitals lid=new Vitals();
+            for(long[] look:looks){
+                // What the device draws in the dark says nothing about the game.
+                Vitals.Reading r=reading(look[0]*1000,look[2]==1?-9000000:-1500000,300,0);
+                r.awake=how.equals("awake")?r.at:look[1]*1000;r.dark=look[2]==1;r.charging=how.equals("charging")&&look[0]==20;
+                lid.add(r);
+            }
+            check(lid.dark()==40&&lid.asleep()==(how.equals("sleeps")?40:how.equals("awake")?0:-1),how+": "+lid.dark()+" min, asleep "+lid.asleep());
+            check(Math.abs(lid.watts()-6)<.001,how+": "+lid.watts()+" W");
+        }
         // Without anything to read there is nothing to say, and no alarm.
         Vitals none=new Vitals();
         for(int i=0;i<20;i++){Vitals.Reading r=new Vitals.Reading();r.at=i*5000L;r.clocks=new int[]{0,0};none.add(r);}
@@ -269,6 +282,14 @@ public final class VitalsTest {
             for(int i=0;i<names.length;i++)row.put(names[i],one[i]);
             String advice=SessionList.advice(row);
             check(one[5].isEmpty()?advice.isEmpty():advice.contains(one[5]),String.join(",",one)+": "+advice);
+            row.put("screen_off","40");row.put("asleep","3");
+            String both=SessionList.advice(row);
+            check(both.startsWith(advice)&&both.endsWith("Quit the game before a longer break.")&&both.contains("\n")==!advice.isEmpty(),both);
+        }
+        for(String[] one:new String[][]{{"40","38"},{"40","charging"},{"9","0"},{"",""}}){
+            Map<String,String> row=new HashMap<>();
+            row.put("screen_off",one[0]);row.put("asleep",one[1]);
+            check(SessionList.advice(row).isEmpty(),String.join(",",one)+": "+SessionList.advice(row));
         }
     }
     private static void line(File log,double rate,int times)throws IOException {
@@ -304,7 +325,8 @@ public final class VitalsTest {
         row.put("date","2026-12-25 20:14");row.put("minutes","34");row.put("settings","dx11");row.put("cool","yes");row.put("watts","6.1");
         row.put("fps","29");row.put("fps_low","21");row.put("game_thread","88");
         row.put("battery_from","31");row.put("battery_to","39");row.put("game_cores","2.4");row.put("servers_percent","21");row.put("slow_steps","0");row.put("end","The game closed after 34 min");
-        SessionList.add(client,row);
+        row.put("screen_off","35");row.put("asleep","34");
+        SessionList.add(client,row);row.remove("screen_off");
         row.put("date","2026-12-26 09:00");row.put("settings","vulkan");row.put("cool","no");row.put("translation","fast");row.put("slow_steps","7");row.remove("watts");row.remove("fps");row.remove("game_thread");row.put("end","");
         SessionList.add(client,row);
         row.put("limit","40");SessionList.add(client,row);
@@ -324,7 +346,7 @@ public final class VitalsTest {
         try{SessionList.add(client,row);throw new AssertionError("written over an unreadable table");}catch(IOException expected){}
         check(table.isDirectory()&&SessionList.read(client).isEmpty(),"unreadable table");
         Files.delete(table.toPath());Files.write(table.toPath(),all);
-        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 29 FPS, at worst 21 · 6.1 W · battery 31 to 39 °C · game 2.4 cores · busiest thread 88% · servers 21% of a core · The game closed after 34 min"),SessionList.line(rows.get(0)));
+        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 29 FPS, at worst 21 · 6.1 W · battery 31 to 39 °C · game 2.4 cores · busiest thread 88% · servers 21% of a core · screen off for 35 min, asleep for 34 · The game closed after 34 min"),SessionList.line(rows.get(0)));
         check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan, fast translation · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
         // The table of another version, with a column less, one more and a broken line.
         File file=new File(ClientFolder.own(client),SessionList.NAME);

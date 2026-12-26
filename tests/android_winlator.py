@@ -138,18 +138,28 @@ def native_layer():
     """The change that the guide recommends: a graphics layer that needs no translation. Winlator downloads it."""
     press('Edit')
     press('Compatibility')
-    for _ in range(6):   # Most of the list comes over the network, and not always at the first try.
+    for _ in range(8):
+        for _ in range(4):
+            if 'DXVK Version' in names():
+                break
+            shell('input swipe 1200 450 1200 800 400')
+            time.sleep(1)
         press('DXVK Version')
         time.sleep(3)
-        if any('arm64ec' in name for name in names()):
-            break
-        shell('input keyevent KEYCODE_BACK')
-        time.sleep(5)
-    for _ in range(12):
+        now = names()
+        if '1.10.3' in now and not any('arm64ec' in name for name in now):
+            # Most of the list comes over the network, and not always at the first try.
+            shell('input keyevent KEYCODE_BACK')
+            time.sleep(5)
+            continue
+        # A slow machine can take a swipe for a choice, which closes the list. Then this opens it again.
+        for _ in range(12):
+            if LAYER in names():
+                break
+            shell('input swipe 1200 800 1200 450 400')
+            time.sleep(1.5)
         if LAYER in names():
             break
-        shell('input swipe 1200 800 1200 450 400')
-        time.sleep(1.5)
     press(LAYER)
     time.sleep(12)
     shell('input keyevent KEYCODE_BACK')   # Closes the list.
@@ -314,12 +324,14 @@ def whole():
     # sleep. When the lid opens, the game goes on.
     play('')
     servers.until('some time in the game', lambda: seconds() >= 20, 60)
-    assert started()['ordered'] == '0', started()
+    assert started()['ordered'] == '0' and started()['sound'] == '0', started()
+    assert any('Audio' in lock for lock in servers.kept_awake()), 'no sound: %s' % servers.kept_awake()
     shell('input keyevent KEYCODE_SLEEP')
     servers.until('the time for a last save', lambda: servers.awake('save'), 10)
     time.sleep(25)
     still = seconds()
-    assert not servers.awake('save') and not servers.awake(), 'something keeps the device awake'
+    # The sound of the frozen game does not count either, at least not where Android mixes it in the ordinary way.
+    assert not servers.kept_awake(), servers.kept_awake()
     time.sleep(15)
     say('The lid is closed, and the game stands at', still, 's, and later at', seconds(), 's')
     assert seconds() == still, 'the game runs with a closed lid'
@@ -403,7 +415,10 @@ def whole():
     result('The device got too hot, battery 48 °C[.] Let it cool down[.] Progress saved[.] Servers stopped')
     shell('dumpsys battery reset')
     closed()
-    print(shell("cat '%s/LocalExile/sessions.csv'; ls -la '%s' '%s/LocalExile'" % (GAME, GAME, GAME)))
+    table = shell("cat '%s/LocalExile/sessions.csv'" % GAME)
+    print(table, shell("ls -la '%s' '%s/LocalExile'" % (GAME, GAME)))
+    rows = [line.split(',') for line in table.splitlines()]
+    assert dict(zip(rows[0], rows[2]))['screen_off'] == '1', 'the time with a closed lid: %s' % rows[2]
     print('This app, the real servers and Winlator', shell('dumpsys package %s | grep versionName' % WINLATOR).strip(), 'worked together')
 
 
