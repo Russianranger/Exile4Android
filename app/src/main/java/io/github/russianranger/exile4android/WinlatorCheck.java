@@ -64,7 +64,8 @@ final class WinlatorCheck {
     /** Whether there is nothing more to come. */
     boolean over(){return fact("stage").equals("done")||!fact("end").isEmpty();}
     boolean good(){return draws()&&connects();}
-    private boolean draws(){return fact("stage").equals("done")&&fact("picture").equals("right")&&rate()>0;}
+    /** Whether the graphics chip has drawn what it should. */
+    boolean draws(){return fact("stage").equals("done")&&fact("picture").equals("right")&&rate()>0;}
     /** Also true when nobody was there to answer. */
     private boolean connects(){return fact("net").isEmpty()||fact("net").equals("0");}
     /** For the player: what he can count on, or what is wrong and what to try. */

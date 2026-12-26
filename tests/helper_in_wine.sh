@@ -39,8 +39,12 @@ begin 'for 14'; await run 60; await 'end 1' 40; gone
 grep -q 'front=1' "$game/started.txt" && grep -q 'device_type=DirectX11' "$game/started.txt" && grep -q 'patching-server 127.0.0.1:12995' "$game/started.txt" || fail "started $(cat "$game/started.txt")"
 grep -qx $'dx11\r' "$own/settings.applied" || fail 'settings not in place'
 [[ $(status) =~ ^end\ 1[2-6]\ [0-9]+\ [0-9]+\ 00000000$ ]] || fail 'how long it ran, or how it ended'
+# What the game has made of its settings goes to the app, and the login in the same file does not.
+printf '[LOGIN]\r\naccount=somebody\r\n[SOUND]\r\nmute=true\r\n' >>"$(ls "$home"/prefix/drive_c/users/*/Documents/"My Games/Path of Exile/production_Config.ini" | head -1)"
 echo "It is asked to close"
 begin ''; await 'run 0' 30; sleep 2; locked || fail 'no lock'; : >"$own/game.close"; await end 6; gone; [ ! -e "$own/game.close" ] || fail 'the wish is still there'
+[ "$(tr -d '\r' <"$own/game.settings" | grep -c -x -e device_type=DirectX11 -e renderer_type=DirectX11 -e networking_type=lockstep -e mute=true)" = 4 ] || fail "settings $(cat "$own/game.settings")"
+! grep -q -e LOGIN -e somebody -e GENERAL "$own/game.settings" || fail 'too much of the settings'
 ! locked || fail 'the lock is still there'
 echo "Winlator ends everything"
 begin ''; await 'run 0' 30; locked || fail 'no lock'; exit_all; gone; case $(status) in run*) ;; *) fail 'who has said more?' ;; esac; ! locked || fail 'the lock is still there'
@@ -51,7 +55,7 @@ begin deaf; await 'run 0' 30; : >"$own/game.close"; sleep 8; case $(status) in r
 echo "It crashes"
 begin 'crash 3'; await crash 40; : >"$own/game.close"; await end 6; gone
 echo "It starts itself anew"
-begin 'again 4'; await 'run 1' 30; sleep 2; case $(status) in run*) ;; *) fail 'taken for an end' ;; esac; : >"$own/game.close"; await end 6; gone
+begin 'again 4'; await 'run 1' 30; await 'run 3' 40; [[ $(status) =~ ^run\ 3[0-9]\ [0-9]+\ [0-9]+\ [0-9]+$ ]] || fail "no word about its threads: $(status)"; sleep 2; case $(status) in run*) ;; *) fail 'taken for an end' ;; esac; : >"$own/game.close"; await end 6; gone
 echo "The player's own settings"
 prepare keep; rm -rf "$home"/prefix/drive_c/users/*/Documents
 begin 'for 5'; await end 40; gone; grep -q 'settings=no' "$game/started.txt" || fail 'settings of ours'

@@ -39,7 +39,7 @@ final class SessionWatch {
     private GameState game;
     private String sign="";
     private long looked=-1,measured=-1,closing=-1,over=-1,warned=-1,signed=-1,active=-1;
-    private int memory,players;
+    private int memory,players,busy,counted;
     /** Why the session ends, if not because the player wanted it. */
     private String reason="";
     private boolean failed;
@@ -65,6 +65,8 @@ final class SessionWatch {
         if(!last.equals(sign)||signed<0){sign=last;signed=now;}
         boolean silent=now-signed>=SILENCE;
         players=host.players();
+        // Every line once, and only those from the world itself.
+        if(signed==now&&players>0&&game.runs()&&game.thread>=0){busy+=game.thread;counted++;}
         if(players>0||!silent||active<0)active=now;
         if(reason.isEmpty())judge(now);
         if(!asked&&reason.isEmpty())return false;
@@ -102,4 +104,8 @@ final class SessionWatch {
     String game(){return game.cost().isEmpty()?"":String.format(Locale.US,"game %.1f cores, %.1f GB",game.cores(),memory/1024d);}
     GameState state(){return game;}
     int memory(){return memory;}
+    /** Whether a character is in the world. */
+    boolean playing(){return players>0;}
+    /** How much of one core the game's busiest thread has used during play, in percent, or -1. */
+    int thread(){return counted==0?-1:busy/counted;}
 }

@@ -202,7 +202,7 @@ public final class GameFolderTest {
         text(own,WinlatorCheck.RESULT,"stage=done");
         String shortcut=text(own,Winlator.check(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,2,40,"3,4,5,6",true)).getName());
         check(shortcut.contains("LocalExile\\\\\\\\check.cmd\n")&&shortcut.contains("\ncontainer_id:2\n"),shortcut);
-        check(extras(shortcut).equals("cpuList=3,4,5,6 fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
+        check(extras(shortcut).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
         check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
         String[][] results={
             {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1 used=1",
@@ -248,21 +248,22 @@ public final class GameFolderTest {
         ProfileStore.mkdir(client);
         Winlator.Assets assets=name->new ByteArrayInputStream("x".getBytes());
         String first=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
-        check(extras(first).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(first));
+        check(extras(first).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(first));
         // As Shortcut.saveData leaves it: the empty lines are gone, the rest stands in any order.
         text(own,"LocalExile.desktop",first.substring(0,first.indexOf("[Extra Data]")).replaceAll("\n+","\n")+"\n[Extra Data]\nlastRunAt=1766690000000\nhudMode=0\nnativeFpsLimit=60\n"
-            +"nativeFpsLimiterEnabled=0\ngraphicsFpsPreset=0\ncpuList=0,1\nsyncCpuTopology=1\nperformanceBoost=1\ncontrolsProfile=3\nexecArgs=--other\nenvVars=WINEDEBUG=+all\ngraphicsSharpness=40\n broken\n=\n");
+            +"nativeFpsLimiterEnabled=0\ngraphicsFpsPreset=0\ncpuList=0,1\nsyncCpuTopology=1\nperformanceBoost=1\ncontrolsProfile=3\nexecArgs=--other\nenvVars=TU_DEBUG=noconform\ngraphicsSharpness=40\n broken\n=\n");
         String next=text(own,Winlator.prepare(assets,client,"F:\\Games\\PoE",new Winlator.Choice(Winlator.DIRECTX,2,40,"",false)).getName());
-        check(extras(next).equals("controlsProfile=3 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
+        check(extras(next).equals("controlsProfile=3 envVars=TU_DEBUG=noconform WINEDEBUG=fixme-all,+fps graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
         check(next.contains("\ncontainer_id:2\n")&&next.contains("Exec=wine F:\\\\\\\\Games"),next);
         String quick=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"",true)).getName());
         check(quick.contains("\nfexcorePreset=PERFORMANCE\n"),quick);
+        text(own,"LocalExile.desktop",quick.replace("WINEDEBUG=fixme-all,+fps","WINEDEBUG=+all"));
         String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.KEEP,1,0,"",false)).getName());
-        check(extras(keep).equals("controlsProfile=3 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=0"),extras(keep));
+        check(extras(keep).equals("controlsProfile=3 envVars=TU_DEBUG=noconform WINEDEBUG=+all graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=0"),extras(keep));
         // Starting over covers the menu too.
         text(own,"dx11.again","");
         String again=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
-        check(extras(again).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(again));
+        check(extras(again).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(again));
     }
     private static String extras(String shortcut){
         String[] lines=shortcut.substring(shortcut.indexOf("[Extra Data]\n")+13).trim().split("\n");
