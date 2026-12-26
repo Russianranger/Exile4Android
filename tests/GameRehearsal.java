@@ -137,7 +137,7 @@ public final class GameRehearsal {
         System.out.println("  "+game.summary);
     }
 
-    /** The script does not hear that the session is over. The game server still has to save. */
+    /** The script does not hear that the session is over, and measuring fails as well. The game server still has to save. */
     private static void deaf(File client)throws Exception {
         File own=new File(work,"deaf");
         ProfileStore.mkdir(own);
@@ -156,9 +156,10 @@ public final class GameRehearsal {
             LocalGame game=game(client);
             game.serve(fast,new LocalGame.Phase(){
                 public void ready(){cancel.set(true);}
-                public boolean over(boolean asked){return asked;}
+                public boolean over(boolean asked){throw new IllegalStateException("no gauges");}
                 public void stopping(){}
             });
+            check(notes.stream().filter(note->note.startsWith("Session watch · java.lang.IllegalStateException")).count()==1,"no word about the gauges: "+notes);
             check(notes.contains("Progress saved by the game server itself")&&game.summary.endsWith(" · Saved directly"),notes+" "+game.summary);
         }finally{assets=real;ProfileStore.remove(own);}
         System.out.println("  Saved without the script after "+(System.nanoTime()-began)/1000000000+" s");

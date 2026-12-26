@@ -26,7 +26,7 @@ You need:
 
    If the app's Winlator card asks for a drive, for example for a memory card, you find that behind the same pencil under **Storage → Add drive**. **Copy path** on the card copies the path to paste there.
 
-   Then press **Test** on the app's Winlator card. Winlator opens for about 20 seconds with a golden bar that moves and a short tone. The left stick moves the bar, and any button changes its color. After that the card names your graphics chip, the pictures per second and what else it found, or what to try if something failed. The game does not run, so the Thor hardly warms up.
+   Then press **Test** on the app's Winlator card. Winlator opens for about 20 seconds with a golden bar that moves and a short tone. Use the left stick and press a button: that moves the bar and changes its color. Then the app comes back by itself, and the card names your graphics chip, the pictures per second and what else it found, or what to try if something failed. If it does not come back within a minute, press Android's **Back** and then the red button. The game does not run, so the Thor hardly warms up.
 
 5. **Play.** The servers start, which took about 10 seconds on GitHub's ARM64 machine, and then the game opens on the top screen.
 

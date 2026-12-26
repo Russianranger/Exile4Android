@@ -18,6 +18,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <psapi.h>
+#include <stdlib.h>
 #include <tlhelp32.h>
 #include "check.h"
 
@@ -114,20 +115,23 @@ static HANDLE await(DWORD *id, int looks)
 }
 
 /*
- * Winlator closes when no program is left that began after its own starter. It counts two of Wine's services as well, and
- * they stay for good, so the player would be left with an empty desktop. If he has started anything else, it stays open.
+ * Winlator closes when no program is left that began after its own starter. It counts Wine's services as well, and those
+ * stay for good, so the player would be left with an empty desktop. Two of them always begin later, and in a new container
+ * others can. If he has started anything else, it stays open.
  */
 static void leave(void)
 {
-    static const WCHAR *const services[] = {L"rpcss.exe", L"tabtip.exe"};
-    DWORD starter = find(L"winhandler.exe", 0), found[8];
+    static const WCHAR *const services[] = {L"rpcss.exe", L"tabtip.exe", L"services.exe", L"winedevice.exe", L"plugplay.exe", L"svchost.exe", L"conhost.exe"};
+    DWORD starter = find(L"winhandler.exe", 0), found[16];
     PROCESSENTRY32W e = {.dwSize = sizeof e};
     int count = 0;
     HANDLE all = starter ? CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) : INVALID_HANDLE_VALUE;
     if (all == INVALID_HANDLE_VALUE) return;
     for (BOOL more = Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) {
+        unsigned i = 0;
         if (e.th32ProcessID <= starter || e.th32ProcessID == GetCurrentProcessId()) continue;
-        if ((lstrcmpiW(e.szExeFile, services[0]) && lstrcmpiW(e.szExeFile, services[1])) || count == 8) {
+        while (i < sizeof services / sizeof *services && lstrcmpiW(e.szExeFile, services[i])) i++;
+        if (i == sizeof services / sizeof *services || count == 16) {
             count = 0;
             break;
         }
@@ -145,14 +149,48 @@ static BOOL CALLBACK close_window(HWND window, LPARAM id)
     return TRUE;
 }
 
+/*
+ * The short test without the game. A driver can crash in it, or never come back, so a second process does the work and this
+ * one sees to the end. It adds to the result what the other one cannot say itself.
+ */
+static void supervise(int limit)
+{
+    WCHAR program[MAX_PATH], line[MAX_PATH + 8];
+    STARTUPINFOW start = {.cb = sizeof start};
+    PROCESS_INFORMATION child;
+    const char *trouble = NULL;
+    DWORD code = 0, debugger, written;
+    GetModuleFileNameW(NULL, program, MAX_PATH);
+    wsprintfW(line, L"\"%s\" draw", program);
+    if (!CreateProcessW(program, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &child)) return;
+    for (int look = 0; !trouble && WaitForSingleObject(child.hProcess, LOOK) == WAIT_TIMEOUT; look++)
+        if (find(DEBUGGER, child.dwProcessId)) trouble = "end=crash\r\n";
+        else if (look >= limit) trouble = "end=silence\r\n";
+    if ((debugger = find(DEBUGGER, child.dwProcessId))) end(debugger);
+    if (trouble) end(child.dwProcessId);
+    /* Without a debugger it is gone at once. */
+    else if (GetExitCodeProcess(child.hProcess, &code) && code) trouble = "end=crash\r\n";
+    if (!trouble) return;
+    HANDLE out = CreateFileW(L"check.txt", FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+    if (out == INVALID_HANDLE_VALUE) return;
+    WriteFile(out, trouble, lstrlenA(trouble), &written, NULL);
+    CloseHandle(out);
+}
+
 int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
 {
     ULONGLONG since = 0;
     DWORD id = 0;
     HANDLE game;
     (void)none, (void)show;
-    if (*arguments) {
+    if (!lstrcmpA(arguments, "draw")) {
         check(self);
+        return 0;
+    }
+    if (*arguments) {   /* "check", and perhaps for how many seconds at most */
+        const char *limit = arguments;
+        while (*limit && *limit != ' ') limit++;
+        supervise(*limit ? atoi(limit) : 45);
         leave();
         return 0;
     }

@@ -457,7 +457,7 @@ def play():
     ui.save('winlator-no-result')
     ui.click('Cancel')
     for facts, answer in (('stage=done device=80070057 vulkan=none', 'DirectX 11 does not start, error 80070057'),
-                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1', 'Adreno draws 30 pictures a second. The controller is there.')):
+                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1', 'Adreno draws 30 pictures a second. The controller works.')):
         ui.reach('Open Winlator')
         ui.click('Test')
         ui.click('Start')

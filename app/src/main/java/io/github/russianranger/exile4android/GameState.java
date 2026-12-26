@@ -26,6 +26,8 @@ final class GameState {
     final boolean gone;
     /** The helper's lock has been seen since the last start. Without that a free lock says nothing about the helper. */
     private static volatile boolean locks;
+    /** Whether a game that has just started may still leave without a trace, because nobody has seen its lock yet. */
+    boolean fresh(){return !locks&&(kind.equals("wait")||kind.equals("run")&&seconds<30);}
     private GameState(String kind,int seconds,long cpu,int megabytes,String code,boolean gone){
         this.kind=kind;this.seconds=seconds;this.cpu=cpu;this.megabytes=megabytes;this.code=code;this.gone=gone;
     }
