@@ -119,7 +119,8 @@ def press(name, limit=40):
 def first_run():
     """Winlator's own questions, answered as the guide says."""
     shell('am start -W -n %s/com.winlator.cmod.MainActivity' % WINLATOR)
-    for _ in range(100):
+    end = time.monotonic() + 900   # It unpacks 3 GB meanwhile. That takes half a minute on most machines, and ten on a few.
+    while time.monotonic() < end:
         shown_now = page()
         if any(name == 'Container-1' for name, _, _ in shown_now):
             say('Winlator has container 1:', *[name for name, _, _ in shown_now if 'Proton' in name])
