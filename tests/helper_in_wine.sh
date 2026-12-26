@@ -14,7 +14,7 @@ screen=$!
 exit_all() { "${run[@]}" "$(dirname "$wine")/wineserver" -k 2>/dev/null || "${run[@]}" /usr/lib/wine/wineserver64 -k 2>/dev/null || true; }
 trap 'exit_all; kill $screen; rm -rf "$home"' EXIT
 bash tools/build_helper.sh
-x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$game/Game.patched.exe" tests/stand_in_game.c -lgdi32
+x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$game/Game.patched.exe" tests/stand_in_game.c -lgdi32 -lws2_32
 bash tests/compile.sh "$home/classes" 2>/dev/null
 prepare() { java -cp "$home/classes" io.github.russianranger.exile4android.WinlatorTest prepare "$game" "$1"; }
 status() { [ ! -e "$own/game.status" ] || tr -d '\r' <"$own/game.status"; }
@@ -64,14 +64,23 @@ check() {
     gone; tr -d '\r' <"$own/check.txt" | paste -sd ' '; [ ! -e "$own/game.status" ] || fail 'taken for a game'
     for fact in "${@:2}"; do grep -q "^$fact" "$own/check.txt" || fail "no $fact"; done
 }
-check "Z:${own//\//\\}\\check.cmd" stage=done device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan= sound=
+# The app leaves the number of a port, and answers there with what it gets.
+python3 -I -c 'if True:
+    import socket, sys
+    door = socket.create_server(("127.0.0.1", 0))
+    open(sys.argv[1], "w").write(str(door.getsockname()[1]))
+    caller = door.accept()[0]
+    caller.sendall(caller.recv(4))' "$own/check.port" &
+sleep 1
+check "Z:${own//\//\\}\\check.cmd" stage=done net=0 device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan= sound=
 grep -q '^end=' "$own/check.txt" && fail 'trouble without a reason'
+wait $! || fail 'nobody has called'
 # A driver that crashes, and one that never comes back.
 for trouble in 'crash=*(volatile int *)self = 0' 'silence=Sleep(INFINITE)'; do
     echo "BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void *more) { return self && (why || more); }
         __declspec(dllexport) long WINAPI D3D11CreateDeviceAndSwapChain(void) { HMODULE self = GetModuleHandleW(L\"d3d11.dll\"); (void)self; ${trouble#*=}; return 1; }" |
         x86_64-w64-mingw32-gcc -include windows.h -shared -s -o "$own/d3d11.dll" -x c -
-    check "start watch.exe check 6" "end=${trouble%%=*}" stage=graphics
+    check "start watch.exe check 6" "end=${trouble%%=*}" stage=graphics net=10061   # Nobody is there any more.
 done
 rm "$own/d3d11.dll"
 echo "There is no game"

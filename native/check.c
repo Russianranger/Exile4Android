@@ -5,6 +5,8 @@
  *
  *   stage    the step that has begun last: start, vulkan, graphics, picture, done
  *   cores    how many of them it may use
+ *   net      0 if the app has answered over the device's own network, or Windows' error code, or "silence". Missing if
+ *            the app did not leave a port in check.port
  *   vulkan   the graphics chip and the version of its driver interface, or why there is none
  *   layer    native or translated: the kind of the DirectX library
  *   device   0 or Windows' error code, hexadecimal
@@ -20,6 +22,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #define __USE_MINGW_ANSI_STDIO 0   /* The one of Windows itself is enough. */
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <d3d11.h>
 #include <mmsystem.h>
@@ -56,6 +60,47 @@ static void fact(const char *name, const char *format, ...)
     WriteFile(out, text, length, &written, NULL);
     CloseHandle(out);
     MoveFileExW(L"check.txt.new", L"check.txt", MOVEFILE_REPLACE_EXISTING);
+}
+
+/* The game talks to the servers over the device's own network. This does the same with the app: it looks up the address,
+   connects without waiting, sends a word and expects the same one back. */
+static int talk(const char *port)
+{
+    struct addrinfo wanted = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *found;
+    struct timeval patience = {5, 0};
+    char word[4] = "E4A", answer[4] = "";
+    u_long yes = 1;
+    int error = getaddrinfo("127.0.0.1", port, &wanted, &found), size = sizeof error;
+    if (error) return error;
+    SOCKET line = socket(found->ai_family, found->ai_socktype, found->ai_protocol);
+    if (line == INVALID_SOCKET) return WSAGetLastError();
+    fd_set ready = {1, {line}}, failed = {1, {line}};
+    ioctlsocket(line, FIONBIO, &yes);
+    if (connect(line, found->ai_addr, (int)found->ai_addrlen) && WSAGetLastError() != WSAEWOULDBLOCK) return WSAGetLastError();
+    if (!select(0, NULL, &ready, &failed, &patience)) return -1;
+    if (getsockopt(line, SOL_SOCKET, SO_ERROR, (char *)&error, &size)) return WSAGetLastError();
+    if (error) return error;
+    if (send(line, word, sizeof word, 0) != sizeof word) return WSAGetLastError();
+    ready = (fd_set){1, {line}};
+    if (!select(0, &ready, NULL, NULL, &patience)) return -1;
+    if (recv(line, answer, sizeof answer, 0) < 0) return WSAGetLastError();
+    closesocket(line);
+    return memcmp(word, answer, sizeof word) ? -1 : 0;
+}
+
+static void network(void)
+{
+    char port[8] = "";
+    DWORD size = 0;
+    WSADATA about;
+    HANDLE in = CreateFileW(L"check.port", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (in == INVALID_HANDLE_VALUE) return;
+    ReadFile(in, port, sizeof port - 1, &size, NULL);
+    CloseHandle(in);
+    int error = WSAStartup(MAKEWORD(2, 2), &about);
+    if (!error) error = talk(port);
+    if (error == -1) fact("net", "silence");
+    else fact("net", "%d", error);
 }
 
 /* The game's other renderer uses this interface directly. There are no headers for it here, so these are its fixed layouts. */
@@ -136,7 +181,7 @@ static float pads(void)
     return place;
 }
 
-static LRESULT CALLBACK listen(HWND window, UINT message, WPARAM a, LPARAM b)
+static LRESULT CALLBACK heard(HWND window, UINT message, WPARAM a, LPARAM b)
 {
     if ((message == WM_LBUTTONDOWN || message == WM_KEYDOWN) && !touched++) fact("touch", "1");
     if (message == WM_CLOSE) PostQuitMessage(0);
@@ -261,11 +306,12 @@ void check(HINSTANCE self)
     GetProcessAffinityMask(GetCurrentProcess(), &mine, &all);
     for (; mine; mine >>= 1) cores += mine & 1;
     fact("cores", "%d", cores);
-    WNDCLASSW kind_of = {.lpfnWndProc = listen, .hInstance = self, .lpszClassName = L"Exile4AndroidCheck", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW)};
+    WNDCLASSW kind_of = {.lpfnWndProc = heard, .hInstance = self, .lpszClassName = L"Exile4AndroidCheck", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW)};
     RegisterClassW(&kind_of);
     HWND window = CreateWindowW(kind_of.lpszClassName, L"Exile4Android", WS_POPUP | WS_VISIBLE, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL, NULL, self, NULL);
     SetForegroundWindow(window);
     tone();
+    network();
     fact("stage", "vulkan");
     vulkan();
     fact("stage", "graphics");

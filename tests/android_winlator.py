@@ -218,6 +218,8 @@ def whole():
     ui.save('tested')
     # The library that the guide recommends, and not the translated one. Without an Adreno it cannot start here.
     assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and 'end' not in facts and facts['cores'] == '4', facts
+    # A Windows program in Winlator has reached the app, and the app has cleaned up behind itself.
+    assert facts['net'] == '0' and 'check.port' not in shell("ls '%s/LocalExile'" % GAME).split(), facts
     said = shell("cd '%s/LocalExile' && cat watch_*.log" % GAME)
     print(*said.splitlines()[:40], sep='\n')
     assert re.search(r'DXVK: +v?2[.]4[.]1', said), 'another graphics layer'
@@ -242,6 +244,8 @@ def whole():
     print(first)
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
+    # It can talk to the real servers, and the patch server answers it as it answers the game.
+    assert first['servers'].split() == ['12995:0', '18080:0', '20493:0', '6112:0'], first
     servers.until('the load of the game', lambda: re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), 60)
     programs = children()
     say(len(programs), 'child processes:', programs)

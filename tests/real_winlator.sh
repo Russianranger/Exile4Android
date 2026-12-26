@@ -27,7 +27,7 @@ mask=$(grep -hoE '\b[0-9A-F]{128}\b' upstream/localexile/sql/updates/client/*cli
 { read -r _ exe; read -r _ index; } < <(python3 -I tests/make_client.py "$work/client" standalone --mask "$mask" --files 30000)
 mkdir -p "$work/taught/opt/exile/app"
 bash tests/build-test-server.sh "$work/taught" "$exe" "$index"
-x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$work/stand-in.exe" tests/stand_in_game.c -lgdi32
+x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$work/stand-in.exe" tests/stand_in_game.c -lgdi32 -lws2_32
 
 for ((i = 0; ; i++)); do
     adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true

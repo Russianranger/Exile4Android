@@ -29,6 +29,8 @@ public final class Home extends Activity {
     boolean asking;
     /** Since when Winlator is open for its test, or 0. */
     long checking;
+    /** What the test looks for on the network. It outlives a new start of this screen. */
+    static WinlatorCheck.Answer answer;
     long opened;
     List<String> winlators=new ArrayList<>();
     boolean compact;
@@ -385,6 +387,7 @@ public final class Home extends Activity {
         WinlatorCheck check=WinlatorCheck.read(Session.client(this));
         if(!gone&&(check==null||!check.over()))return;
         checking=0;
+        answer(null);
         if(check==null)
             confirm("The test left no result","Either Winlator closed at once, because it has no container "+prefs.getInt("container",1)+". Or it did not find your game folder, because that container lacks the drive that this card names. Close Winlator completely before you try again.","Open Winlator",this::openWinlator);
         render(true);
@@ -393,17 +396,22 @@ public final class Home extends Activity {
     Winlator.Choice choice(){
         return new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false));
     }
+    private static void answer(WinlatorCheck.Answer next){
+        if(answer!=null)answer.close();
+        answer=next;
+    }
     /** What Winlator offers the game on this device, without the game, its servers or their heat. */
     void testWinlator(){
         File client=Session.client(this);
         confirm("Test Winlator?","Winlator opens for about 20 seconds. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. Then this app comes back with the result. If it does not come back within a minute, press Back and the red button.\n\nThe game does not run, so the device hardly warms up. The test leaves a few small files in the folder LocalExile in your game folder. Undo deletes them.","Start",()->{
             try{
                 Winlator.check(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice());
+                answer(new WinlatorCheck.Answer(client));
                 startActivity(winlator(winlators.get(0),WinlatorCheck.shortcut(client)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
                 checking=SystemClock.elapsedRealtime();
             }catch(Stop reason){say(reason.getMessage());}
             catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
-            catch(ActivityNotFoundException|SecurityException e){say("This Winlator does not let other apps start a game.");}
+            catch(ActivityNotFoundException|SecurityException e){answer(null);say("This Winlator does not let other apps start a game.");}
         });
     }
     void openGame(){

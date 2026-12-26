@@ -153,7 +153,7 @@ final class Winlator {
     /** Takes out everything that a start has put into the game folder. */
     static void clean(File folder)throws IOException {
         File[] files=ClientFolder.own(folder).listFiles(f->f.isFile()&&f.getName().matches(
-            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock)|Check[.]desktop|check[.](?:cmd|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
+            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock)|Check[.]desktop|check[.](?:cmd|port|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
         if(files!=null)for(File file:files)Files.deleteIfExists(file.toPath());
     }
     private static byte[] read(Assets assets,String name)throws IOException {

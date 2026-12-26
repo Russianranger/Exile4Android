@@ -9,6 +9,8 @@
  *   (nothing)          runs until it is asked to close
  */
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +18,7 @@
 #include <tlhelp32.h>
 
 static int ticks, keys, deaf;
+static char reached[200];
 
 static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM a, LPARAM b)
 {
@@ -48,6 +51,35 @@ static HRESULT device(void)
     return make ? make(NULL, 1, NULL, 0, NULL, 0, 7, &made, NULL, NULL) : E_NOTIMPL;
 }
 
+/* Asks each of the servers for a connection, with the calls that the game uses. The patch server also gets the game's first
+   words, and has to answer them. Zero is a success, everything else an error code of Windows. */
+static void reach(void)
+{
+    static const char *const ports[] = {"12995", "18080", "20493", "6112"};
+    struct addrinfo wanted = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM}, *found;
+    WSADATA about;
+    WSAStartup(MAKEWORD(2, 2), &about);
+    for (int i = 0; i < 4; i++) {
+        struct timeval patience = {5, 0};
+        char answer[64];
+        u_long yes = 1;
+        int error = getaddrinfo("127.0.0.1", ports[i], &wanted, &found), size = sizeof error;
+        if (!error) {
+            SOCKET line = socket(found->ai_family, found->ai_socktype, found->ai_protocol);
+            fd_set ready = {1, {line}}, failed = {1, {line}};
+            ioctlsocket(line, FIONBIO, &yes);
+            connect(line, found->ai_addr, (int)found->ai_addrlen);
+            if (!select(0, NULL, &ready, &failed, &patience)) error = WSAETIMEDOUT;
+            else getsockopt(line, SOL_SOCKET, SO_ERROR, (char *)&error, &size);
+            ready = (fd_set){1, {line}};
+            if (!error && !i && (send(line, "\1\7", 2, 0) != 2 || !select(0, &ready, NULL, NULL, &patience) || recv(line, answer, sizeof answer, 0) < 33 || answer[0] != 2))
+                error = -1;
+            closesocket(line);
+        }
+        sprintf(reached + strlen(reached), "%s:%d ", ports[i], error);
+    }
+}
+
 /* How it was started, and what it would find. */
 static void note(HWND window, HRESULT graphics)
 {
@@ -58,7 +90,7 @@ static void note(HWND window, HRESULT graphics)
     FILE *out = _wfopen(L"started.new", L"w, ccs=UTF-8"), *in;
     if (!out) return;
     fwprintf(out, L"command=%ls\nfolder=%ls\nfront=%d\nkeys=%d\ncores=%llx\n", GetCommandLineW(), folder, GetForegroundWindow() == window, keys, (unsigned long long)mine);
-    fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics);
+    fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\nservers=%hs\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics, reached);
     ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, 700);
     in = _wfopen(path, L"r, ccs=UTF-8");
     fwprintf(out, L"settings=%ls\n", in ? L"yes" : L"no");
@@ -91,6 +123,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
     RegisterClassW(&kind);
     HWND window = CreateWindowW(L"POEWindowClass", L"Path of Exile", WS_POPUP | WS_VISIBLE, 0, 0, 1280, 720, NULL, NULL, self, NULL);
     HRESULT graphics = device();
+    reach();
     SetTimer(window, 1, 100, NULL);
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         TranslateMessage(&message);
