@@ -42,4 +42,9 @@ for ((i = 0; ; i++)); do
     [ $i -lt 60 ] || { echo 'Android does not start'; docker ps -a; sudo dmesg | tail -40; exit 1; }
     sleep 2
 done
+# What Android phones have and this container does not, see ashmem_shim.c. Winlator starts with it in place.
+gcc -O2 -shared -fPIC -nostdlib -fno-stack-protector -mno-outline-atomics -Wall -Wextra -Werror -Wl,--hash-style=both \
+    -Wl,-soname,ashmem_shim.so -o "$work/ashmem_shim.so" tests/ashmem_shim.c
+adb push "$work/ashmem_shim.so" /data/local/tmp/ >/dev/null
+docker exec android13 sh -c 'chmod 755 /data/local/tmp/ashmem_shim.so && setprop wrap.com.winlator.vanilla LD_PRELOAD=/data/local/tmp/ashmem_shim.so'
 python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe" "$work/archive" "$work/servers"
