@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import random
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -162,6 +163,7 @@ def main():
     options.add_argument('layout', choices=('standalone', 'steam'))
     options.add_argument('--mask', default='11' * 64, help='the 64 bytes that the game server also has in its tables')
     options.add_argument('--files', type=int, default=400, help='how many files the server would extract')
+    options.add_argument('--archive', type=Path, help='a program made from make_full_client.cpp. It makes the archive at the size of the real one')
     args = options.parse_args()
     folder = args.folder
     folder.mkdir(parents=True)
@@ -178,6 +180,10 @@ def main():
         (folder / 'gateway_list.txt').write_bytes(gateway_list())
     else:
         (folder / 'PathOfExile.exe').write_bytes(exe)
+        if args.archive:
+            servers = gateway_list()
+            subprocess.run([args.archive, folder / 'Content.ggpk'], input=hashlib.sha256(servers).digest() + servers, check=True)
+            return
         g = Ggpk()
         bundles = g.folder('Bundles2', [g.file('_.index.bin', idx), g.file('Tiny_00.bundle.bin', data)])
         root = g.folder('', [bundles, g.file('gateway_list.txt', gateway_list()), g.file('other.txt', b'keep me')])
