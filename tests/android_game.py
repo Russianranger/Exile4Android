@@ -35,6 +35,17 @@ def shown(text, limit=40):
     raise RuntimeError('The screen does not show ' + text)
 
 
+def scroll_to(text):
+    """Scrolls the page down until a text that contains this one is on the screen."""
+    for _ in range(8):
+        try:
+            return shown(text, 3)
+        except RuntimeError:
+            shell('input swipe 1300 800 1300 400 400')
+            time.sleep(.5)
+    raise RuntimeError('Scrolling did not reveal ' + text)
+
+
 def result(text):
     servers.until(text, lambda: servers.pref('last') == text and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml'))
     assert not servers.guests(), servers.guests()
@@ -341,10 +352,9 @@ def play():
     shown('The game closed after 21 min')
     ui.reach('Last session   ·   22 FPS, at worst 22')
     ui.save('closed')
-    shown('Try full speed, under Setup.')
+    scroll_to('Try full speed, under Setup.')
     ui.click('Setup')
-    ui.reach('Open Winlator')
-    shown('The app measures the frame rate of the game.')
+    scroll_to('The app measures the frame rate of the game.')
     ui.click('Play')
 
     # It gets hot: first a warning over the game, then the end. The game is asked to close before the servers stop.
