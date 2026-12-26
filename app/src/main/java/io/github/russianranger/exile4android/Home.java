@@ -553,7 +553,7 @@ public final class Home extends Activity {
         LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0))+" "+version(this,winlators.get(0)):"Not found"),detail);
         WinlatorCheck last=client==null?null:WinlatorCheck.read(client);
         if(found&&last!=null){text(c,"Last test: "+last.text(),13,last.good()?SEA:ERR,false);gap(c,12);}
-        if(found&&prefs.contains("frames")){text(c,prefs.getBoolean("frames",false)?"The app measures the frame rate of the game.":FRAMES,13,DIM,false);gap(c,12);}
+        if(found){text(c,prefs.getBoolean("frames",false)?"The app measures the frame rate of the game.":FRAMES,13,DIM,false);gap(c,12);}
         LinearLayout buttons=row(c);
         button(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
         if(!found)return;

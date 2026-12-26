@@ -88,6 +88,7 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 | Winlator opens, but not the game | The drive is missing or its path is wrong. The app's Winlator card shows both |
 | A black picture, or the game closes again | **Play → Game settings → Change**, then start again |
 | Neither renderer works | Check that **Enable Wine debug** is on in Winlator's **Settings**, start once more and export the diagnostics, which then include Winlator's log |
+| Winlator stays open after the game, with nothing but a desktop | Press Android's **Back** and the red button. The servers have saved already. The diagnostics name the program that kept it open |
 | No frame rate on the **Play** page after a session | The same switch is off, or your character was in the world for less than half a minute |
 | The world runs in slow motion or jumps | **Setup → Heat and power → Use full speed** |
 | **This is another version of the game** | The folder does not hold 3.29.3c or 3.29.3d |
