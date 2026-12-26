@@ -1,6 +1,6 @@
 # Exile4Android handoff
 
-**December 26, 2026 · 0.5.0 prepares the owner's own game folder, starts the game through Winlator, measures its frame rate and looks after heat, power, the lid and the end of a session. The first run with a real client is pending, because the fan of his Thor does not work at the moment.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. He asked for the server's, which now sits on his fork's newest commit.
+**December 26, 2026 · 0.5.1 prepares the owner's own game folder, starts the game through Winlator, measures its frame rate and looks after heat, power, the lid and the end of a session. The first run with a real client is pending, because the fan of his Thor does not work at the moment.** Work on [main](https://github.com/Russianranger/Exile4Android/tree/main) and leave the donor snapshots and submodule revisions intact unless the owner asks for a move. The server's sits on the original project's newest commit of December 26. His fork has older ones.
 
 ## Current delivery
 
@@ -8,10 +8,14 @@ Start with [Play on the Thor](docs/PLAY.md) and the [roadmap](ROADMAP.md). The t
 
 | Component | Evidence | Remaining device checks |
 | --- | --- | --- |
-| App 0.5.0 | Not signed. The [Android workflow](.github/workflows/foundation.yml) builds the unsigned release and a test APK with its own ID, `….debug`, and publishes that one as release `test-<version>` when a new version reaches main and all its jobs have passed. Its job `winlator` takes this test APK, the pinned server package and the real Winlator 5.1 through the whole path on Android 13 with an ARM64 processor, see [below](#the-whole-path-without-a-thor). Only the game is a stand-in there. The job `emulator` has more stand-ins, so it reaches more corners: permission, cancel, undo, a session that Android cuts off, a game that has updated itself. | Everything that needs the real client or the Adreno. Follow [Play on the Thor](docs/PLAY.md). |
-| Server | [Build 51650186871](https://github.com/Russianranger/Exile4Android/actions/runs/51650186871) from LocalExile `dea1ac23`. The [rehearsal](.github/workflows/rehearsal.yml) runs the app's own code against this exact package on ARM64 Linux: the server test, and with `game` the whole path from choosing a folder to undo. The game there is a stand-in with a real archive structure, which a build of the same LocalExile source knows. [Record](delivery/server.json). | Setup and start times, idle cost and memory on the Thor. |
+| App 0.5.1 | Not signed. The [Android workflow](.github/workflows/foundation.yml) builds the unsigned release and a test APK with its own ID, `….debug`, and publishes that one as release `test-<version>` when a new version reaches main and all its jobs have passed. Its job `winlator` takes this test APK, the pinned server package and the real Winlator 5.1 through the whole path on Android 13 with an ARM64 processor, see [below](#the-whole-path-without-a-thor). Only the game is a stand-in there. The job `emulator` has more stand-ins, so it reaches more corners: permission, cancel, undo, a session that Android cuts off, a game that has updated itself. | Everything that needs the real client or the Adreno. Follow [Play on the Thor](docs/PLAY.md). |
+| Server | [Build 51899364910](https://github.com/Russianranger/Exile4Android/actions/runs/51899364910) from LocalExile `cb654960`. The [rehearsal](.github/workflows/rehearsal.yml) runs the app's own code against this exact package on ARM64 Linux: the server test, and with `game` the whole path from choosing a folder to undo. The game there is a stand-in with a real archive structure, which a build of the same LocalExile source knows. [Record](delivery/server.json). | Setup and start times, idle cost and memory on the Thor. |
 | Windows | [Component](https://github.com/Russianranger/Exile4Android/releases/tag/foundation-windows-50625656289-1), unchanged. Play does not use it. It runs in PRoot's fast mode. Command, x64 and reuse stages passed on ARM64 Linux in both modes. | KGSL, Turnip, the moving bar, controller, sound and both display modes. |
 | Restore | Unchanged. Paired, closed SQLite files with a shared ID, role and checkpoint. | External export and import. Never use a real save here. |
+
+### What 0.5.1 changed
+
+- **A newer server.** LocalExile moved from `dea1ac23` of December 23 to `cb654960` of December 26, 418 commits later. Most of them are corrections in fights, skills, leagues and the campaign. What this app relies on is the same: the launcher, the lines in the logs, the accepted versions of the game, and the tables that hold the characters. The list of what gets read from the game is the same as well, and data in `LocalExile/extracted` stays valid. With the project's own benchmark the load is the same as before.
 
 ### What 0.5.0 changed
 
@@ -85,7 +89,8 @@ The original release job stopped when its source run included a failed emulator 
 | File | GitHub release | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
 | Server, 0.1.x | `foundation-server-50624279589-1` | 328,784,187 | `0fb7964b77a079b74488dda7fb3cb7db3b4e4c2b6ac33cac7ab7b1f0f36c5181` |
-| Server, 0.2.0 | `foundation-server-51650186871-1` | 334,726,772 | `1384507f6c410e889435e7099d2147350224ee415d934d8a015eee0bc2d644e6` |
+| Server, 0.2.0 to 0.5.0 | `foundation-server-51650186871-1` | 334,726,772 | `1384507f6c410e889435e7099d2147350224ee415d934d8a015eee0bc2d644e6` |
+| Server, 0.5.1 | `foundation-server-51899364910-1` | 335,279,879 | `a8adf1c22b8839c1169eb414cc15b84c998be7732da97b0c4e9a7fb0aa4e9ee8` |
 | Windows | `foundation-windows-50625656289-1` | 1,029,870,962 | `2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c` |
 | APK 0.1.0 | `v0.1.1-foundation` | 205,689 | `ae2b28e9165b482a85d81b05c0eb8f2d304c1903dfc14c56954f672cf2db5d57` |
 | APK 0.1.1 | `v0.1.1-foundation` | 205,689 | `c51954b400bc25fb26b57191d763759c085885a2338cbf3a3b70f4ba7004ff09` |
@@ -112,7 +117,7 @@ bash tools/build_helper.sh   # needs gcc-mingw-w64-x86-64
 - Use [server](.github/workflows/server.yml) and [Windows](.github/workflows/windows.yml) jobs on native ARM64 runners. Keep the release ZIPs and source archives available. A new build can have different bytes. Verify the new assets and update [RuntimePack](app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java) deliberately. A release tag alone cannot change an app's accepted bytes.
 - The app checks available space and checksum, stages files and relative links, verifies the ELF machine, then activates one directory. Reinstall replaces the private Wine prefix with the runtime. The test profile lives separately. A stopped download starts over. A successful activation discards older runtime directories. Runtime rollback and resume remain open.
 - Only the original x64 fixture understands the custom frame, click and gamepad files. The hardware-buffer option still copies the D3D11 readback to Android. General Windows audio, game input and zero-copy presentation require separate implementation. The app records launch stages, a sample of launcher PSS at report time, adapter tokens and Android draw counts. These are insufficient to determine client FPS, sustained heat or combined process memory.
-- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. 0.5.0 is versionCode 7 and unsigned. Never commit keystores, passphrases, private logs, player files or game assets.
+- [Signing](docs/SIGNING.md) stays offline. Preserve the owner's separate recovery and password archives. 0.5.1 is versionCode 8 and unsigned. Never commit keystores, passphrases, private logs, player files or game assets.
 
 ## Next development decision
 
@@ -127,7 +132,7 @@ bash tools/build_helper.sh   # needs gcc-mingw-w64-x86-64
 
 ### Server
 
-The pinned [LocalExile revision](https://github.com/Russianranger/localexile/tree/dea1ac23dd3d491a23083b205c54808951382011) accepts client builds 327984 and 328126 (3.29.3c) and 328228 (3.29.3d). [Our packaging script](packaging/server/build.sh) adapts a disposable copy of its release script to Linux ARM64 with .NET SDK 10.0.405 and Node 24.19.0. The [Debian base](packaging/server/Dockerfile) is pinned by digest and snapshot date.
+The pinned [LocalExile revision](https://github.com/Russianranger/localexile/tree/cb65496051c9b65a331479d50f30d3af6b6ff95a) accepts client builds 327984 and 328126 (3.29.3c) and 328228 (3.29.3d). [Our packaging script](packaging/server/build.sh) adapts a disposable copy of its release script to Linux ARM64 with .NET SDK 10.0.405 and Node 24.19.0. The [Debian base](packaging/server/Dockerfile) is pinned by digest and snapshot date.
 
 - **Raise the version for every app change that should reach the owner.** The release workflow skips a version that is out already.
 - **Do not use `LocalExile run` on Android.** It reads the system's list of listening ports, which [Android blocks](https://developer.android.com/about/versions/10/privacy/changes), and it kills the game server on every way out. `setup`, `check`, `builds` and `account` are fine.

@@ -1,6 +1,6 @@
 # Exile4Android roadmap
 
-**December 26, 2026 · M0 complete · 0.5.0 sets up the owner's game folder in place, plays through Winlator, measures the frame rate and looks after heat, power, the lid and the end of a session.** The first run with a real client on the Thor is next, see [Play on the Thor](docs/PLAY.md). It waits for a new fan, so the [device tests](docs/DEVICE-TESTS.md) begin with what needs none. The [handoff](HANDOFF.md) has the builds, evidence and open checks.
+**December 26, 2026 · M0 complete · 0.5.1 sets up the owner's game folder in place, plays through Winlator, measures the frame rate and looks after heat, power, the lid and the end of a session.** The first run with a real client on the Thor is next, see [Play on the Thor](docs/PLAY.md). It waits for a new fan, so the [device tests](docs/DEVICE-TESTS.md) begin with what needs none. The [handoff](HANDOFF.md) has the builds, evidence and open checks.
 
 The first decision is whether the Thor Max can run both workloads locally at a stable 30 FPS and low power without losing progress. Prioritize client stability and recovery over extra launcher features. Follow the [handoff](HANDOFF.md) for the starting state and use the [device test plan](docs/DEVICE-TESTS.md) to record results.
 

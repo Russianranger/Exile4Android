@@ -2,7 +2,7 @@
 
 Start with [Play on the Thor](PLAY.md). Whether the real game starts that way is the current open check.
 
-## Next session with 0.5.0
+## Next session with 0.5.1
 
 The Thor's fan does not work at the moment. The first three steps hardly warm it up. Each one ends with something to look at, and **Diagnostics → Export diagnostics** after any of them already helps.
 

@@ -1,4 +1,4 @@
-# Play on the Thor · 0.5.0
+# Play on the Thor · 0.5.1
 
 Choose the folder with your Path of Exile client. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
 
@@ -13,8 +13,8 @@ You need:
 
 ## Set it up once
 
-1. **App.** Uninstall an older **Exile4Android test** app. Every test build has its own one-time signature, so Android refuses to install one over another. Then install the APK from the [0.5.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.5.0). The signed 0.1.2 app can stay.
-2. **Local server.** Open **Setup** and download it, 335 MB. If you still have `exile-server-arm64.zip`, choose **Import ZIP** instead.
+1. **App.** Uninstall an older **Exile4Android test** app. Every test build has its own one-time signature, so Android refuses to install one over another. Then install the APK from the [0.5.1 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.5.1). The signed 0.1.2 app can stay.
+2. **Local server.** Open **Setup** and download it, 335 MB. It is newer than the one of 0.4.0, so an older `exile-server-arm64.zip` does not fit any more.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
 
    Reading the game data is the longest part. LocalExile's own guide says a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect longer here. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. The data has to be read only once: a copy stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
