@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 image=redroid/redroid@sha256:5a42a569ee1d7c71796c0385e906cbaa4c3e0a162a56d9f26b29bdb1befac13b
 version=5.1 sum=055d1d990e3f24fdb87c5ec0a7ad1981fc556fa30e0f24ce67bb678491996cd3
 work=$(mktemp -d)
-trap 'docker rm -f android13 >/dev/null 2>&1 || true; sudo rm -rf "$work"' EXIT
+export ANDROID_SERIAL=localhost:5600
+trap 'adb disconnect "$ANDROID_SERIAL" >/dev/null 2>&1 || true; docker rm -f android13 >/dev/null 2>&1 || true; sudo rm -rf "$work"' EXIT
 
 # Android talks to its parts through this. The kernel of the hosted machines has it, but not switched on.
 sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
@@ -23,7 +24,6 @@ mkdir -p "$work/taught/opt/exile/app"
 bash tests/build-test-server.sh "$work/taught" "$exe" "$index"
 x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$work/stand-in.exe" tests/stand_in_game.c -lgdi32
 
-export ANDROID_SERIAL=localhost:5600
 for ((i = 0; ; i++)); do
     adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
     [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
