@@ -7,6 +7,7 @@
  *   cores    how many of them it may use
  *   net      0 if the app has answered over the device's own network, or Windows' error code, or "silence". Missing if
  *            the app did not leave a port in check.port
+ *   data     0 if the game's archive can be opened as a whole, or Windows' error code. Missing without such an archive
  *   vulkan   the graphics chip and the version of its driver interface, or why there is none
  *   layer    native or translated: the kind of the DirectX library
  *   device   0 or Windows' error code, hexadecimal
@@ -101,6 +102,26 @@ static void network(void)
     if (!error) error = talk(port);
     if (error == -1) fact("net", "silence");
     else fact("net", "%d", error);
+}
+
+/* The game opens its whole archive at once. That has up to 70 GB, and Android gives a program an address space of 512. */
+static void archive(void)
+{
+    HANDLE file = CreateFileW(L"..\\Content.ggpk", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER size = {0};
+    GetFileSizeEx(file, &size);
+    HANDLE all = CreateFileMappingW(file, NULL, PAGE_READONLY, 0, 0, NULL);
+    const volatile BYTE *view = all ? MapViewOfFile(all, FILE_MAP_READ, 0, 0, 0) : NULL;
+    DWORD error = view ? 0 : GetLastError();
+    if (view) {   /* A letter from its beginning, and its last byte. Nothing else gets read. */
+        (void)view[size.QuadPart - 1];
+        if (view[4] != 'G') error = ERROR_BAD_FORMAT;
+    }
+    fact("data", "%lu", error);
+    if (view) UnmapViewOfFile((const void *)view);
+    if (all) CloseHandle(all);
+    CloseHandle(file);
 }
 
 /* The game's other renderer uses this interface directly. There are no headers for it here, so these are its fixed layouts. */
@@ -312,6 +333,7 @@ void check(HINSTANCE self)
     SetForegroundWindow(window);
     tone();
     network();
+    archive();
     fact("stage", "vulkan");
     vulkan();
     fact("stage", "graphics");
