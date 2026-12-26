@@ -6,7 +6,8 @@ app=$(realpath "${1:?Pass the test app}")
 cd "$(dirname "$0")/.."
 # 13.0.0_64only-latest. Some of GitHub's machines cannot run 32-bit programs at all, and the usual image needs a few.
 image=redroid/redroid@sha256:5a42a569ee1d7c71796c0385e906cbaa4c3e0a162a56d9f26b29bdb1befac13b
-version=5.1 sum=055d1d990e3f24fdb87c5ec0a7ad1981fc556fa30e0f24ce67bb678491996cd3
+version=5.1 sum=b7b08613fbf7ff4b07afc04541c8618472c4d9b965404fe71731c1deb17241af
+signer=e870d1c67cd197d13c52bc187632b9bbeff233d5abe0fb81a2833bf8f74a55ef
 work=$(mktemp -d)
 export ANDROID_SERIAL=localhost:5600
 trap 'adb disconnect "$ANDROID_SERIAL" >/dev/null 2>&1 || true; docker rm -f android13 >/dev/null 2>&1 || true; sudo rm -rf "$work"' EXIT
@@ -16,7 +17,11 @@ sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
 docker run -itd --privileged --name android13 -p 5600:5555 "$image" androidboot.redroid_width=1920 androidboot.redroid_height=1080 \
     androidboot.redroid_dpi=390 androidboot.redroid_gpu_mode=guest >/dev/null
 curl -fsSL --retry 3 -o "$work/winlator.apk" "https://github.com/StevenMXZ/Winlator-Ludashi/releases/download/$version/bionic-vanilla.apk"
-echo "$sum  $work/winlator.apk" | sha256sum -c
+# Its author has replaced the file before without a new version. Then this goes on with what players get now, if it is his.
+if ! echo "$sum  $work/winlator.apk" | sha256sum -c --status; then
+    test "$(python3 -I tests/apk_signer.py "$work/winlator.apk")" = "$signer"
+    echo "::warning::Winlator $version is another file than the one tested last: $(sha256sum <"$work/winlator.apk")"
+fi
 
 mask=$(grep -hoE '\b[0-9A-F]{128}\b' upstream/localexile/sql/updates/client/*client_constants.sql | sort -u)
 { read -r _ exe; read -r _ index; } < <(python3 -I tests/make_client.py "$work/client" standalone --mask "$mask" --files 30000)
