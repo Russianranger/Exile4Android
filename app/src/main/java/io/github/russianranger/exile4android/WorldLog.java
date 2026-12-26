@@ -9,11 +9,14 @@ import java.util.regex.*;
 final class WorldLog {
     /** A connection that has got into the world, and the end of any. One that is refused before has no line for its end. */
     private static final Pattern IN=Pattern.compile("[\\[]gateway[\\]] ([0-9.:]+) ticket 0x"),OUT=Pattern.compile("[\\[]gateway[\\]] DISCONNECT ([0-9.:]+) ");
+    /** The same words that the script takes for a failed save. */
+    private static final Pattern TROUBLE=Pattern.compile("not saved|still pending|checkpoint (of .* )?failed");
     private final File log;
     private long read;
     private final ByteArrayOutputStream line=new ByteArrayOutputStream();
     private final Set<String> players=new HashSet<>();
     private int slow;
+    private boolean saved,failed;
     WorldLog(File log){this.log=log;}
 
     /** Reads what is new since the last look. */
@@ -35,8 +38,13 @@ final class WorldLog {
         else if((m=OUT.matcher(text)).find())players.remove(m.group(1));
         // The server says so itself when one step has taken 100 ms or more. Normal are 33.
         else if(text.contains("[frames] slow frame "))slow++;
+        else if(text.contains("unsaved progress saved (the Gateway stopped)"))saved=true;
+        else if(TROUBLE.matcher(text).find())failed=true;
     }
     /** How many connections the game has at the moment. None in its menus before a character is in the world. */
     int players(){return players.size();}
     int slow(){return slow;}
+    /** From here on it counts what the server says about its last save. That one makes good for any that failed before. */
+    void ending(){look();saved=failed=false;}
+    boolean saved(){return saved&&!failed;}
 }

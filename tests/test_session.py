@@ -229,6 +229,31 @@ class SessionTests(unittest.TestCase):
                 self.assertIn('Cpus_allowed_list', (self.logs / 'cores.log').read_text())
                 child.stdin.close()
 
+    def test_the_word_to_stop_arrives_while_a_wait_runs_out(self):
+        """bash has then taken a part of it, or all of it, and calls that a timeout. One session in 350 did not save for this."""
+        self.game()
+        self.assertEqual(self.setup_game()[0], 0)
+        for pieces in ('s', 'top\n'), ('sto', 'p\n'), ('stop', '\n'), ('stop', ''), ('other\nst', 'op\n'):
+            with self.subTest(pieces):
+                child = self.start('serve', cores=('0', '0'))   # Waits two seconds each time.
+                while not child.stdout.readline().startswith('E4A:READY:1:'):
+                    self.assertIsNone(child.poll())
+                child.stdin.write(pieces[0])
+                child.stdin.flush()
+                time.sleep(2.5)
+                try:
+                    child.stdin.write(pieces[1])
+                    child.stdin.flush()
+                except BrokenPipeError:
+                    pass
+                lines = child.stdout.read().splitlines()
+                self.assertEqual(child.wait(20), 0, lines)
+                self.assertRegex(lines[-1], r'^E4A:SAVED:1:\d+$')
+                try:
+                    child.stdin.close()
+                except BrokenPipeError:
+                    pass
+
     def test_cool_mode_uses_more_cores_only_when_it_has_to(self):
         if len(os.sched_getaffinity(0)) < 2:
             self.skipTest('needs two cores')
