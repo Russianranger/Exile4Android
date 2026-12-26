@@ -77,9 +77,9 @@ final class ClientFolder {
     }
 
     /**
-     * The files that can explain a start of the game: its own log and settings, the logs of the graphics layer, the table of sessions, and
-     * the newest that Winlator has written about one of our starts. Winlator writes two kinds, each only while its setting "Enable Wine
-     * debug" or "Enable Winlator logcat" is on.
+     * The files that can explain a start of the game: its own log and settings, the logs of the graphics layer, the table of
+     * sessions, and the newest that Winlator has written about one of our starts. Winlator writes two kinds, each only while
+     * its setting "Enable Wine debug" or "Enable Winlator logcat" is on.
      *
      * @param storage the internal shared storage, where Winlator has its folder
      */

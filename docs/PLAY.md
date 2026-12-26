@@ -1,8 +1,8 @@
-# Play on the Thor · 0.4.0
+# Play on the Thor · 0.5.0
 
 Choose the folder with your Path of Exile client. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
 
-**The real game has not run this way yet.** Everything around it has: this app, the real servers and the real Winlator 5.1 went through the steps of this page on Android 13 with an ARM64 processor. A small program stood in for the game, and there was no Adreno graphics chip. So your first start is the real test. Keep the [diagnostics](#if-something-goes-wrong) of it, whether it works or not.
+**The real game has not run this way yet.** Everything around it has: this app, the real servers and the real Winlator 5.1 went through the steps of this page on Android 13 with an ARM64 processor. A small program stood in for the game, and there was no Adreno graphics chip. So your first start is the real test. Keep the [diagnostics](#if-something-goes-wrong) of it, whether it works or not. Whether the Thor reaches 30 FPS everywhere is open too, see [below](#if-it-stays-below-30-fps).
 
 You need:
 
@@ -13,11 +13,11 @@ You need:
 
 ## Set it up once
 
-1. **App.** Uninstall an older **Exile4Android test** app. Every test build has its own one-time signature, so Android refuses to install one over another. Then install the APK from the [0.4.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.4.0). The signed 0.1.2 app can stay.
+1. **App.** Uninstall an older **Exile4Android test** app. Every test build has its own one-time signature, so Android refuses to install one over another. Then install the APK from the [0.5.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.5.0). The signed 0.1.2 app can stay.
 2. **Local server.** Open **Setup** and download it, 335 MB. If you still have `exile-server-arm64.zip`, choose **Import ZIP** instead.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
 
-   Reading the game data is the longest part. It takes a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect much longer here, perhaps an hour. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. The data has to be read only once: a copy stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
+   Reading the game data is the longest part. LocalExile's own guide says a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect longer here. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. The data has to be read only once: a copy stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
 4. **Winlator.** Install [Winlator Ludashi 5.1](https://github.com/StevenMXZ/Winlator-Ludashi/releases/tag/5.1) from the file **bionic-vanilla.apk**, 603 MB. The file **bionic-ludashi.apk** calls itself a benchmark, for which some devices switch to full power. Other variants from version 4.1 on should work too, but only this one is tested.
 
    If Android refuses to install it because of a conflict, you have an older one with another signature. It has to be uninstalled first, and its containers go with it.
@@ -26,9 +26,11 @@ You need:
 
    One change there saves power: tap the pencil of **Container-1**, then **Compatibility → DXVK Version**, scroll down and tap **2.4.1-arm64ec-gplasync**. Winlator downloads it and uses it from then on. If the list only has 2.3.1 and 1.10.3, close it and open it again, because the rest comes over the network. This is the layer for DirectX 11, which the app uses at first. The versions that come with Winlator have to be translated, like the game itself.
 
+   And one that lets this app measure the frame rate: open Winlator's **Settings**, go to **Logs** and switch on **Enable Wine debug**. The app asks Wine for little else, so its games lose no speed by that. If you ever start another game from Winlator itself, switch it off for that one.
+
    If the app's Winlator card asks for a drive, for example for a memory card, you find that behind the same pencil under **Storage → Add drive**. **Copy path** on the card copies the path to paste there.
 
-   Then press **Test** on the app's Winlator card. Winlator opens for about 20 seconds with a golden bar that moves and a short tone. Use the left stick and press a button: that moves the bar and changes its color. Then the app comes back by itself, and the card names your graphics chip, the pictures per second and what else it found, or what to try if something failed. If it does not come back within a minute, press Android's **Back** and then the red button. The game does not run, so the Thor hardly warms up.
+   Then press **Test** on the app's Winlator card. Winlator opens for about 20 seconds with a golden bar that moves and a short tone. Use the left stick and press a button: that moves the bar and changes its color. Meanwhile it opens the whole archive of the game and calls this app over the network, as the game will do with the servers. Then the app comes back by itself, and the card names your graphics chip, the pictures per second and what else it found, or what to try if something failed. If it does not come back within a minute, press Android's **Back** and then the red button. The game does not run, so the Thor hardly warms up.
 
 5. **Play.** The servers start, which took about 10 seconds on GitHub's ARM64 machine, and then the game opens on the top screen.
 
@@ -36,6 +38,7 @@ You need:
 
 - **First login.** The game asks for an email. Type your account name there. Click into the password field, type the password and click **Log In**. Android's **Back** opens Winlator's menu. There the mouse symbol leads to **Show Keyboard**, further down. With **Save Login Details** ticked you do this only once. The game still lists its usual servers, such as Frankfurt or Texas. They all lead to your Thor now, so any of them will do. If you forget the password, press **Prepare again** and type a new one.
 - **Stop.** Quit in the game's own menu. Winlator closes, this app comes back, and a few seconds later the servers have saved and stopped. A notification says so too. You can also pull down the notifications during the game and press **Save and stop**, which closes the game first. The red button in Winlator's menu ends the game at once, and the servers save then as well.
+- **Close the lid** whenever you like. The game pauses, the servers save once more, and then the Thor may sleep. Open the lid and play on. If the game stands still for half an hour while the Thor is awake, for example because another app lies over it, the app saves and ends the session.
 - **Your characters** are copied into the game folder after every session, under `LocalExile/saves`. The last five copies stay, even when you uninstall the app. **Backups** can go back to one of them, and a new installation picks up the newest by itself. Before you uninstall the app, look there: the newest copy should be from your last session. If it is not, press **Copy now**.
 
 ## Heat and power
@@ -44,7 +47,7 @@ The app starts the game with low details, 1280 × 720 and at most 30 FPS. The li
 
 - **Heat guard.** At 43 °C battery temperature a warning appears over the game. At 47 °C, or when Android itself calls the heat critical, the app closes the game and saves. While the Thor is that hot, **Play** refuses to start. Some devices also let apps read the processor's own sensors. There 95 and 105 °C count as well, and the **Play** page shows the processor. If it shows only the battery, be careful without a working fan: the battery warms up slowly, and the processor gets hot much sooner.
 - **Cool mode** keeps the servers on the three small cores and gives them more only while they need it. The game stays off the single fastest core, which needs the most power of all. If the game stutters, try full speed.
-- **Fast translation** leaves out some of the care with which the game's Windows program is translated. It may need less power, and it may crash. Leave it for later.
+- **Fast translation** leaves out some of the care with which the game's Windows program is translated. It may need less power, and it may crash.
 
 The Thor has settings of its own. The button below the lower screen opens them: choose the lowest performance mode that holds 30 FPS, and 60 Hz for the top screen. Holding that button turns the lower screen off.
 
@@ -52,7 +55,7 @@ Winlator's overlay shows frame rate, load, power and temperature during the game
 
 ### Find the best settings
 
-Change one thing at a time, and play the same area for five minutes each time. **Diagnostics → Game sessions** then compares watts, temperatures and load. Press **Note about the last one** and type the frame rate that you saw. The table is `LocalExile/sessions.csv` in your game folder. It also has the frame limit and how each session ended.
+Change one thing at a time, and play the same area for five minutes each time. **Diagnostics → Game sessions** then compares frame rate, watts, temperatures and load. The frame rate counts only while a character is in the world: the usual one, and the one of the worst moments. With **Note about the last one** you can add what you saw. The table is `LocalExile/sessions.csv` in your game folder. It also has the frame limit and how each session ended.
 
 1. The settings as they come: DirectX 11, cool mode, 30 FPS
 2. **Play → Game settings → Change** switches to Vulkan. That leaves out one translation step, so it may need less power. Each renderer keeps settings, keys and a saved login of its own, so you log in once more
@@ -61,6 +64,18 @@ Change one thing at a time, and play the same area for five minutes each time. *
 5. If 30 FPS holds with room to spare: more details in the game's menu, `1920x1080` in the container, or a higher frame limit
 
 What you change in the game's own menu stays. **Play → Game settings → Apply again** brings the first settings back.
+
+### If it stays below 30 FPS
+
+After such a session the **Play** page says what held the game back, as far as the numbers show it. Most likely that is the processor, because every step of the game has to be translated for it:
+
+1. **Setup → Heat and power → Use full speed**
+2. **Fast translation**, on the same card
+3. Vulkan instead of DirectX 11. That takes some work off the processor as well
+
+If it is the graphics chip, try the other renderer or a lower resolution in the game's menu.
+
+Do not expect too much of dense maps. The only [report](https://www.emuready.com/listings/01c7d223-8b01-4689-a2aa-b758fe43a366) of this game on Android that we know is from a phone with a Snapdragon 8 Elite, which is clearly faster than the Thor: 15 to 45 FPS at 800 × 600, called playable, with other software around it.
 
 ## If something goes wrong
 
@@ -72,7 +87,8 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 | Winlator closes at once | The container has another number. Change it under **Setup → Winlator**. If Winlator says that the container is busy, close Winlator completely and start again |
 | Winlator opens, but not the game | The drive is missing or its path is wrong. The app's Winlator card shows both |
 | A black picture, or the game closes again | **Play → Game settings → Change**, then start again |
-| Neither renderer works | In Winlator's own **Settings** tick **Enable Wine debug**, start once more and export the diagnostics, which then include Winlator's log. Switch it off again afterwards, because it costs speed |
+| Neither renderer works | Check that **Enable Wine debug** is on in Winlator's **Settings**, start once more and export the diagnostics, which then include Winlator's log |
+| No frame rate on the **Play** page after a session | The same switch is off, or your character was in the world for less than half a minute |
 | The world runs in slow motion or jumps | **Setup → Heat and power → Use full speed** |
 | **This is another version of the game** | The folder does not hold 3.29.3c or 3.29.3d |
 | **Port … is in use** | Close the app that uses it, or restart the Thor |
