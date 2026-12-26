@@ -30,6 +30,12 @@ final class SessionWatch {
     private static final long GRACE=6000;
     /** So long the servers wait for a player. */
     static final long IDLE=15*60*1000;
+    /**
+     * And so long for a game that stands still, because another app is in front or the lid is closed. Time in which the
+     * device sleeps does not count. Out in the wild the server pauses the world by itself, but in a town it goes on, and
+     * afterwards the game has to catch up with all of that.
+     */
+    static final long STILL=30*60*1000;
     /** Between two warnings of the same kind. */
     private static final long REPEAT=5*60*1000;
 
@@ -93,6 +99,7 @@ final class SessionWatch {
             if(now-over>=GRACE&&reason.isEmpty()&&closing<0){reason=game.end();failed=game.failed();}
         }else over=-1;
         if(now-active>=IDLE&&reason.isEmpty())reason="Nobody played for "+IDLE/60000+" min";
+        if(game.runs()&&now-signed>=STILL&&reason.isEmpty())reason="The game stood still for "+STILL/60000+" min";
     }
     /** Whether the game is being closed at the moment. */
     boolean closing(){return closing>=0;}

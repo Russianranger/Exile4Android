@@ -346,6 +346,14 @@ public final class Session extends Service {
         private final String began=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
         private final boolean cool=cool(Session.this);
         private long since,noticed,framed;
+        /**
+         * The lid is closed. Winlator has frozen the game, and nothing keeps the device awake any more. The server saves
+         * every 15 seconds, so it gets the time for one more. After that everything may sleep.
+         */
+        private final PowerManager.WakeLock last=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Exile4Android:save");
+        private final BroadcastReceiver dark=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){last.acquire(20000);}
+        };
         private FrameRate rate;
         /** Null until the servers are up. */
         SessionWatch watch;
@@ -360,6 +368,8 @@ public final class Session extends Service {
             ready=true;change++;
             // The game keeps the device awake now. With the screen off, everything may sleep.
             if(awake.isHeld())awake.release();
+            last.setReferenceCounted(false);
+            registerReceiver(dark,new IntentFilter(Intent.ACTION_SCREEN_OFF));
             notices.notify(44,notification(""));
         }
         public boolean over(boolean asked){
@@ -389,6 +399,8 @@ public final class Session extends Service {
         /** Keeps what was measured, for the Diagnostics page and as a line in the game folder. */
         void keep(SharedPreferences p){
             if(watch==null){p.edit().putString("sessionResult",game.summary).apply();return;}
+            unregisterReceiver(dark);
+            if(last.isHeld())last.release();
             Vitals vitals=watch.vitals;
             game.world.look();
             String cost=watch.game(),heat=vitals.summary(),frames=rate.summary();

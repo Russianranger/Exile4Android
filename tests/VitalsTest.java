@@ -208,9 +208,16 @@ public final class VitalsTest {
 
         // Nobody is there any more: the player has ended Winlator, and with it the helper.
         s=new Stage(true);
-        s.players=1;s.line="run 600 60000 2000";check(s.run(3600,false)==-1,"a player who only stands around, frozen or not");
-        s.players=0;begun=s.now/1000;ended=s.run(3600,false);
-        check(Math.abs(ended-begun-SessionWatch.IDLE/1000)<=10&&s.watch.reason().equals("Nobody played for 15 min")&&!s.watch.failed(),"idle after "+(ended-begun)+" s: "+s.watch.reason());
+        s.players=1;s.counting=true;check(s.run(7200,false)==-1,"a player who only stands around");
+        s.counting=false;s.players=0;begun=s.now/1000;ended=s.run(3600,false);
+        check(Math.abs(ended-begun-SessionWatch.IDLE/1000)<=30&&s.watch.reason().equals("Nobody played for 15 min")&&!s.watch.failed(),"idle after "+(ended-begun)+" s: "+s.watch.reason());
+        // The lid is closed, or another app is in front. The game waits, but not for hours.
+        s=new Stage(true);
+        s.players=1;s.counting=true;s.run(600,false);s.counting=false;s.answer=999999;
+        begun=s.now/1000;ended=s.run(7200,false);
+        check(ended-begun>=SessionWatch.STILL/1000-20&&ended-begun<=SessionWatch.STILL/1000+30&&s.closes==1&&s.watch.reason().equals("The game stood still for 30 min")&&!s.watch.failed(),"still after "+(ended-begun)+" s: "+s.watch.reason());
+        // Nobody knows what a game does that has no helper, but its player is connected.
+        s=new Stage(true);s.players=1;check(s.run(7200,false)==-1,"thrown out without a word from the game");
         // Without the helper it is the same. In the menus with a helper that counts, nobody is thrown out.
         s=new Stage(true);check(s.run(3600,false)>0,"never opened");
         s=new Stage(true);s.counting=true;check(s.run(7200,false)==-1,"thrown out of the menu");

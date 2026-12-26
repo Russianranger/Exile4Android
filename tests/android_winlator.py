@@ -299,9 +299,24 @@ def whole():
     # The graphics layer has written its log where the app looks for it.
     assert 'DXVK: ' in shell("cd '%s/LocalExile' && cat Game.patched_*.log" % GAME), 'no log of the graphics layer'
 
-    # The player looks at this app and stops there. Winlator freezes a covered game, so it has to come to the front first.
+    # The lid closes. Winlator freezes the game, the app gives the server time for one more save, and then everything may
+    # sleep. When the lid opens, the game goes on.
     play('')
     servers.until('some time in the game', lambda: seconds() >= 20, 60)
+    shell('input keyevent KEYCODE_SLEEP')
+    servers.until('the time for a last save', lambda: servers.awake('save'), 10)
+    time.sleep(25)
+    still = seconds()
+    assert not servers.awake('save') and not servers.awake(), 'something keeps the device awake'
+    time.sleep(15)
+    say('The lid is closed, and the game stands at', still, 's, and later at', seconds(), 's')
+    assert seconds() == still, 'the game runs with a closed lid'
+    shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+    servers.until('the game', lambda: seconds() > still, 40)
+    say('The lid is open, and the game goes on:', seconds(), 's')
+    assert front() == WINLATOR and re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), front()
+
+    # The player looks at this app and stops there. Winlator freezes a covered game, so it has to come to the front first.
     back()
     time.sleep(12)
     still = seconds()
