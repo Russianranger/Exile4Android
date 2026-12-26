@@ -42,4 +42,29 @@ for ((i = 0; ; i++)); do
     [ $i -lt 60 ] || { echo 'Android does not start'; docker ps -a; sudo dmesg | tail -40; exit 1; }
     sleep 2
 done
-python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe" "$work/archive" "$work/servers"
+# An experiment: the kernel tells which signal ends a program, and keeps what is left of one that crashed.
+T=/sys/kernel/tracing
+sudo mount -t tracefs nodev $T 2>/dev/null || true
+sudo tee /usr/local/bin/keepcore >/dev/null <<'END'
+#!/bin/sh
+# program, signal, pid
+mkdir -p /var/tmp/cores
+echo "$(date) $1 signal $2 pid $3" >> /var/tmp/cores/list.txt
+case "$1" in *patched*|*AudioTrack*|*exe*) head -c 3000000000 > "/var/tmp/cores/$3.core";; *) cat > /dev/null;; esac
+chmod -R a+rX /var/tmp/cores
+END
+sudo chmod 755 /usr/local/bin/keepcore
+sudo sh -c "echo '|/usr/local/bin/keepcore %e %s %P' > /proc/sys/kernel/core_pattern; echo 0 > $T/tracing_on; echo 8000 > $T/buffer_size_kb; echo 1 > $T/options/record-tgid
+echo 1 > $T/events/signal/signal_generate/enable; echo 1 > $T/events/signal/signal_deliver/enable
+echo 1 > $T/events/syscalls/sys_enter_exit_group/enable; echo 1 > $T/events/sched/sched_process_exit/enable; echo 1 > $T/tracing_on"
+sudo sysctl -w debug.exception-trace=1 || true
+export E4_TRACE=$work/trace.txt
+sudo cat $T/trace_pipe > "$E4_TRACE" &
+status=0
+python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe" "$work/archive" "$work/servers" || status=$?
+echo "=== cores"; ls -la /var/tmp/cores 2>/dev/null || true; cat /var/tmp/cores/list.txt 2>/dev/null || true
+for core in /var/tmp/cores/*.core; do [ -f "$core" ] && python3 -I tests/read_core.py "$core" || true; done
+echo "=== kernel"; sudo dmesg | tail -30 || true
+wc "$E4_TRACE" || true; { grep patched "$E4_TRACE" | grep -E "exit_group|sig=(4|5|6|7|8|9|13|15|31) " | tail -80; } || true
+sudo pkill -f trace_pipe || true
+exit $status

@@ -25,10 +25,30 @@
 static int ticks, keys, deaf;
 static char reached[200];
 
+/* An experiment: what happens to this program, step by step. */
+static void tale(const char *what, unsigned long long a, unsigned long long b)
+{
+    FILE *out = fopen("ended.txt", "a");
+    if (!out) return;
+    fprintf(out, "%llu s %s %llx %llx\n", GetTickCount64() / 1000, what, a, b);
+    fclose(out);
+}
+
+static LONG WINAPI last(EXCEPTION_POINTERS *e)
+{
+    tale("exception", e->ExceptionRecord->ExceptionCode, (ULONG_PTR)e->ExceptionRecord->ExceptionAddress);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void bye(void) { tale("exit", 0, 0); }
+
 static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM a, LPARAM b)
 {
     PAINTSTRUCT paint;
     char text[160];
+    if (message == WM_CLOSE || message == WM_DESTROY || message == WM_QUERYENDSESSION || message == WM_ENDSESSION || message == WM_SYSCOMMAND
+        || message == WM_ACTIVATEAPP || message == WM_DISPLAYCHANGE || message == WM_KEYDOWN || message == WM_SHOWWINDOW || message == WM_NCDESTROY)
+        tale("message", message, a);
     switch (message) {
     case WM_TIMER:
         ticks++;
@@ -216,6 +236,9 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
     WNDCLASSW kind = {.lpfnWndProc = proc, .hInstance = self, .lpszClassName = L"POEWindowClass"};
     MSG message;
     (void)none, (void)show;
+    SetUnhandledExceptionFilter(last);
+    atexit(bye);
+    tale("begun", GetCurrentProcessId(), 0);
     FILE *in = _wfopen(L"how.txt", L"r");
     if (in) {
         if (fscanf(in, "%39s %d", how, &limit) < 1) how[0] = 0;
@@ -234,7 +257,8 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
     pace = strcmp(how, "rush") ? 33 : 1;
 #endif
     SetTimer(window, 1, pace, NULL);
-    while (GetMessageW(&message, NULL, 0, 0) > 0) {
+    int got;
+    while ((got = GetMessageW(&message, NULL, 0, 0)) > 0) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
         if (message.message != WM_TIMER) continue;
@@ -255,7 +279,9 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
             CreateProcessW(program, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &next);
         }
         (void)arguments;
+        tale("time is up", 0, 0);
         return 0;
     }
+    tale("no more messages", got, GetLastError());
     return 0;
 }

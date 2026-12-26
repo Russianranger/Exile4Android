@@ -320,32 +320,39 @@ def whole():
     ui.reach('Careful translation  ·  Change')
     ui.click('Careful translation  ·  Change')
 
-    # The lid closes. Winlator freezes the game, the app gives the server time for one more save, and then everything may
-    # sleep. When the lid opens, the game goes on.
-    play('')
-    servers.until('some time in the game', lambda: seconds() >= 20, 60)
-    assert started()['ordered'] == '0' and started()['sound'] == '0', started()
-    assert any('Audio' in lock for lock in servers.kept_awake()), 'no sound: %s' % servers.kept_awake()
-    shell('input keyevent KEYCODE_SLEEP')
-    servers.until('the time for a last save', lambda: servers.awake('save'), 10)
-    time.sleep(25)
-    still = seconds()
-    # The sound of the frozen game does not count either, at least not where Android mixes it in the ordinary way.
-    assert not servers.kept_awake(), servers.kept_awake()
-    time.sleep(15)
-    say('The lid is closed, and the game stands at', still, 's, and later at', seconds(), 's')
-    assert seconds() == still, 'the game runs with a closed lid'
-    shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
-    servers.until('the game', lambda: seconds() > still, 40)
-    say('The lid is open, and the game goes on:', seconds(), 's')
-    for n in range(14):
-        before = seconds()
+    # An experiment: only the first time that the lid opens, again and again, and what the kernel says about an end.
+    deaths = 0
+    for n in range(10):
+        shell("rm -f '%s/ended.txt'" % GAME)
+        play('for 88')
+        servers.until('some time in the game', lambda: seconds() >= 20, 60)
+        assert started()['ordered'] == '0' and started()['sound'] == '0', started()
         shell('input keyevent KEYCODE_SLEEP')
-        time.sleep(18 if n % 3 else 45)
+        time.sleep(42)
+        still = seconds()
+        now = shell("date '+%m-%d %H:%M:%S.000'").strip()
         shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
-        servers.until('the game, time %d' % n, lambda: seconds() > before + 5, 45)
-        say('again', n, 'the game goes on:', seconds(), 's')
-        time.sleep(6)
+        time.sleep(12)
+        line = shell("cat '%s/LocalExile/game.status'" % GAME).strip()
+        tale = shell("cat '%s/ended.txt'" % GAME)
+        dead = not line.startswith('run')
+        say('first wake', n, 'DEAD' if dead else 'alive', '|', still, '|', line, '|', servers.pref('last'))
+        if dead:
+            deaths += 1
+            print('--- what the game wrote', tale, sep='\n')
+            print('--- the kernel')
+            trace = [l for l in open(os.environ['E4_TRACE'], errors='replace') if 'patched' in l or 'exit_group' in l or 'AudioTrack' in l]
+            print(''.join(trace[-120:]))
+            print('--- the device')
+            print(shell("logcat -d -v threadtime -T '%s' | grep -vE 'CompositionEngine|SurfaceFlinger|hwcomposer|gralloc|uiautomator' | head -300 | cut -c1-260" % now))
+            print('--- Winlator')
+            print(shell('f=$(ls -t /sdcard/Winlator/logs/start_*.txt | head -1); wc $f; tail -n 60 $f | cut -c1-300'))
+        time.sleep(4)
+        if dead and deaths == 1:
+            ui.save('dead')
+        result(r'The game closed after \d+ s[.] Progress saved[.] Servers stopped', 90)
+        closed()
+    print('DEATHS', deaths, 'of', n + 1)
     raise SystemExit(0)
     assert front() == WINLATOR and re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), front()
 
