@@ -13,8 +13,8 @@ import java.util.zip.*;
 import javax.net.ssl.HttpsURLConnection;
 
 final class RuntimePack {
-    static final RuntimePack SERVER=new RuntimePack("server","foundation-server-51650186871-1",
-            "1384507f6c410e889435e7099d2147350224ee415d934d8a015eee0bc2d644e6",334726772L,1134951717L);
+    static final RuntimePack SERVER=new RuntimePack("server","foundation-server-51899364910-1",
+            "a8adf1c22b8839c1169eb414cc15b84c998be7732da97b0c4e9a7fb0aa4e9ee8",335279879L,1136291091L);
     static final RuntimePack WINDOWS=new RuntimePack("windows","foundation-windows-50625656289-1",
             "2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c",1029870962L,3672619923L);
     final String id,tag,hash;
