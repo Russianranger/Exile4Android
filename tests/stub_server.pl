@@ -58,5 +58,7 @@ if ($name eq 'auth') {
         say_line('Someone: bind skill 41 to slot 3 (unknown, not saved)');
         say_line('checkpoint of Someone failed: database is locked');
     }
+    # A fight, and then peace.
+    if ($how eq 'busy') { my $end = time + 8; 1 while time < $end }
 }
 sleep 1 while 1;

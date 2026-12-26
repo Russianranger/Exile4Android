@@ -74,6 +74,39 @@ def servers_in(data):
             return [row.split(';')[2] for row in data[at + 44 + 2 * name:at + length].decode('utf-16-le').splitlines()]
 
 
+def status(line):
+    """What the helper writes in the game folder. It runs inside Winlator, beside the real game."""
+    shell("cd '%s/LocalExile' && echo '%s' > game.status.new && mv game.status.new game.status" % (GAME, line))
+
+
+# The app on a second screen of 930 x 810 with 315 dpi. Android's test tools do not see its texts, so these are places.
+SECOND = {'Play': (150, 152), 'Setup': (150, 239), 'Backups': (150, 326), 'Diagnostics': (150, 413), 'Save and stop': (645, 393)}
+
+
+def windows_of_app():
+    """The app's windows on each screen. A dialog is a window of its own."""
+    found = [part for part in shell('dumpsys window windows').split('  Window #') if 'exile4android.Home' in part.split('\n')[0]]
+    return [(int(re.search(r'mDisplayId=(\d+)', part)[1]), 'NOT_FOCUSABLE' in part) for part in found]
+
+
+def tap_below(name):
+    """Touches a button of the app on the second screen, or a place there."""
+    x, y = SECOND.get(name, name)
+    shell('input -d %d tap %d %d' % (windows_of_app()[0][0], x, y))
+    time.sleep(1)
+
+
+def reaches_game(key):
+    """A key without a named screen goes where the sticks and buttons go."""
+    shell('input keyevent %d' % key)
+    servers.until('key %d in the game' % key, lambda: 'key %d\n' % key in shell('logcat -d -s StandIn:I').replace('\r', '') + '\n', 10)
+    assert 'ANR in' not in shell('logcat -d -b system -s ActivityManager:E'), 'an app does not respond'
+
+
+def in_own(name):
+    return name in shell("ls '%s/LocalExile'" % GAME).split()
+
+
 def saves():
     return len(shell("ls '%s/LocalExile/saves'" % GAME).split())
 
@@ -81,9 +114,30 @@ def saves():
 def kill_app():
     """What Android's low memory killer does: it ends the app's own process, without a word to anyone."""
     pid = shell('pidof ' + ui.id).strip()
-    for command in (['root'], ['wait-for-device'], ['shell', 'kill -9 ' + pid], ['unroot'], ['wait-for-device']):
-        ui.adb(*command)
+
+    def user(mode, number):
+        # The device's side of adb restarts for this, and an answer can get lost on the way.
+        for _ in range(8):
+            subprocess.run(['adb', mode], capture_output=True, timeout=80)
+            ui.adb('wait-for-device')
+            if subprocess.run(['adb', 'shell', 'id', '-u'], capture_output=True, text=True, timeout=80).stdout.strip() == number:
+                return
+            time.sleep(1)
+        raise RuntimeError('adb ' + mode + ' had no effect')
+
+    user('root', '0')
+    shell('kill -9 ' + pid)
+    user('unroot', '2000')
     assert shell('pidof %s || true' % ui.id).strip() != pid, 'the app still runs'
+
+
+def pick():
+    """In the system's folder picker, which begins in Download."""
+    shown('My Games')
+    ui.click('My Games')
+    ui.click('PoE')
+    ui.click('Use this folder')
+    ui.click('Allow')
 
 
 def press_play():
@@ -118,11 +172,7 @@ def play():
     ui.click('Continue')
     ui.click('Allow access to manage all files')
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    shown('My Games')
-    ui.click('My Games')
-    ui.click('PoE')
-    ui.click('Use this folder')
-    ui.click('Allow')
+    pick()
     result('Found Path of Exile 3.29.3c (stand-in for tests, build 0)')
     assert shell("ls '%s'" % GAME).split() == ['Content.ggpk', 'PathOfExile.exe'], 'the check changed the folder'
     shown('Download / My Games / PoE')
@@ -144,8 +194,9 @@ def play():
     result('Ready to play')
     files = shell("cd '%s' && find . -type f | sort" % GAME).splitlines()
     print(files)
-    assert files[:4] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', './LocalExile/login-list.original'], files
-    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[4]) and files[5:] == ['./PathOfExile.exe'], files
+    kept = ['./LocalExile/extracted/' + name for name in ('client-constants.json', 'contents.txt', 'extract-stamps.json', 'game-files.zip')]
+    assert files[:8] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', *kept, './LocalExile/login-list.original'], files
+    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[8]) and files[9:] == ['./PathOfExile.exe'], files
     changed = in_folder()
     different = [i for i, (a, b) in enumerate(zip(original, changed)) if a != b]
     assert len(changed) == len(original) and servers_in(changed) == ['127.0.0.1:20493'] * 14, servers_in(changed)
@@ -161,8 +212,10 @@ def play():
     log = handed_over()
     print(log)
     path = '/storage/emulated/0/Download/My Games/PoE/LocalExile/LocalExile.desktop'
-    assert 'container 1, name LocalExile, path ' + path in log, log
+    assert 'container 1, name Path of Exile, path ' + path in log, log
     assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in log and '| container_id:1' in log, log
+    assert '| nativeFpsLimit=30' in log and '| hudMode=2' in log, log
+    assert shell("head -c 2 '%s/LocalExile/watch.exe'" % GAME) == 'MZ', 'no helper beside the game'
     assert not servers.awake(), 'the app keeps the processor awake during the game'
     assert len(servers.guests()) >= 4, servers.guests()
     assert 'device_type=DirectX11' in shell("cat '%s/LocalExile/settings.ini'" % GAME)
@@ -172,6 +225,9 @@ def play():
     time.sleep(6)   # Coming back at once would mean that the game did not start.
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The servers run on this device')
+    # What the helper beside the game writes. The app shows it together with power and heat.
+    status('run 600 1200000 2048')
+    shown('game 2.0 cores, 2.0 GB', 20)
     ui.save('playing')
     ui.reach('Game settings   ·   DirectX 11, in place')
     ui.save('settings')
@@ -180,6 +236,8 @@ def play():
     ui.reach('Game settings   ·   DirectX 11, with the next start')
     shell("rm '%s/LocalExile/dx11.again'" % GAME)   # What the script does inside Winlator.
     ui.click('Play')   # The tab, which goes back to the top.
+    # Winlator closes at once, and nothing says that the game runs.
+    shell("rm '%s/LocalExile/game.status'" % GAME)
     ui.click('Open the game')
     assert r'| Exec=wine D:\\\\My Games\\\\PoE\\\\LocalExile\\\\start.cmd' in handed_over()
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
@@ -187,22 +245,42 @@ def play():
     ui.save('hint')
     ui.click('Cancel')
     shown('The servers run on this device')
+    # Winlator has frozen the game, because this app lies over it. It has to come to the front, or it could not close.
+    status('run 640 1280000 2048')
     ui.click('Save and stop')
+    servers.until('the wish to close the game', lambda: in_own('game.close'), 20)
+    assert 'container 1' in shell('logcat -d -s StandIn:I'), 'the game stays covered'
+    assert len(servers.guests()) >= 4, 'the servers did not wait for the game'
+    ui.adb('logcat', '-c')
+    status('end 650 1300000 2048 00000000')
     result('Progress saved. Servers stopped')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     newest = servers.inside('ls files/logs | tail -1').strip()
     assert 'unsaved progress saved' in servers.inside('cat files/logs/' + newest + '/gateway-1.log')
     assert saves() == 2, saves()
     print(servers.pref('sessionResult'))
+    assert 'game 2.0 cores, 2.0 GB' in servers.pref('sessionResult'), servers.pref('sessionResult')
 
     # The report gathers what can explain a start: the game's own log, the graphics layer's and Winlator's newest of ours.
     shell("mkdir -p '%s/logs' && echo own > '%s/logs/Client.txt' && echo layer > '%s/LocalExile/Game.patched_dxgi.log'" % (GAME, GAME, GAME))
     shell('mkdir -p /sdcard/Winlator/logs && cd /sdcard/Winlator/logs && for name in start_2026-12-24_10-00-00 start_2026-12-25_10-00-00 other_2026-12-25_11-00-00; do echo $name > $name.txt; sleep 1; done')
     ui.click('Diagnostics')
-    ui.find('Last game session')
+    ui.find('Game sessions')
+    ui.click('Note about the last one')
+    shown('What did you see?')
+    ui.adb('shell', 'input', 'text', '30FPS')
+    if 'mInputShown=true' in shell('dumpsys input_method'):
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    ui.save('note')
+    ui.click('Save')
+    shown('30FPS')
     ui.save('report')
+    table = shell("cat '%s/LocalExile/sessions.csv'" % GAME).splitlines()
+    print(*table, sep='\n')
+    assert len(table) == 2 and table[1].endswith(',30FPS') and ',dx11,' in table[1] and ',2.0,2048,' in table[1], table
     with ui.exported() as report:
         names = report.namelist()
-        assert [n for n in names if n.startswith('logs/game/')] == ['logs/game/Client.txt', 'logs/game/Game.patched_dxgi.log', 'logs/game/start_2026-12-25_10-00-00.txt'], names
+        assert [n for n in names if n.startswith('logs/game/')] == ['logs/game/Client.txt', 'logs/game/Game.patched_dxgi.log', 'logs/game/sessions.csv', 'logs/game/start_2026-12-25_10-00-00.txt'], names
         game = json.loads(report.read('device.json'))['game']
         print(game)
         assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
@@ -236,6 +314,102 @@ def play():
     result('Your characters are copied into the game folder.')
     assert saves() == 4, 'a second copy of the same'
 
+    # The player closes the game in its own menu. The servers save and stop by themselves.
+    press_play()
+    handed_over()
+    assert not in_own('game.close') and not in_own('game.status'), 'leftovers of the last game'
+    status('run 1200 3000000 2048')
+    time.sleep(6)
+    assert len(servers.guests()) >= 4, servers.guests()
+    status('end 1230 3000000 2048 00000000')
+    result('The game closed after 21 min. Progress saved. Servers stopped')
+    assert 'The game closed after 21 min' in shell('dumpsys notification --noredact')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('The game closed after 21 min')
+    ui.save('closed')
+
+    # It gets hot: first a warning over the game, then the end. The game is asked to close before the servers stop.
+    press_play()
+    handed_over()
+    shell('dumpsys battery unplug; dumpsys battery set temp 440')
+    for second in range(10, 60, 10):
+        status('run %d 60000 2048' % second)
+        if 'It is getting hot' in shell('dumpsys notification --noredact'):
+            break
+        time.sleep(5)
+    ui.save('hot')
+    assert 'It is getting hot' in shell('dumpsys notification --noredact') and not in_own('game.close')
+    shell('dumpsys battery set temp 480')
+    servers.until('the wish to close the game', lambda: in_own('game.close'), 40)
+    ui.save('too-hot')
+    status('end 90 60000 2048 00000000')
+    result('The device got too hot, battery 48 °C. Let it cool down. Progress saved. Servers stopped')
+    # As hot as that it does not start again.
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    press_play()
+    result('The device is too hot to play, battery 48 °C. Let it cool down first.')
+    shell('dumpsys battery reset')
+
+    # The game crashes at once. The player has to see that as a failure.
+    press_play()
+    handed_over()
+    status('end 9 4000 300 c0000005')
+    result('The game closed after 9 s, code c0000005. Progress saved. Servers stopped. Try the other renderer on the Play page.')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('code c0000005')
+    ui.save('crashed')
+    table = shell("cat '%s/LocalExile/sessions.csv'" % GAME).splitlines()
+    print(*table, sep='\n')
+    assert len(table) == 6, table
+
+    # With a second screen the app can move there. Then it no longer covers the game, so the game can close itself.
+    shell('settings put global overlay_display_devices 930x810/315')
+    time.sleep(4)
+    # It is a window on the first screen, in the upper left corner. There it would catch what is meant for our buttons.
+    ui.adb('shell', 'input', 'swipe', '200', '200', '1800', '1000', '700')
+    ui.click('Setup')
+    ui.click('Play')
+    press_play()
+    handed_over()
+    status('run 600 1200000 2048')
+    time.sleep(6)
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    ui.click('Lower screen')
+    time.sleep(3)
+    ui.save('two-screens')
+    panel, = windows_of_app()
+    assert panel[0] != 0 and panel[1], 'the panel is not on the other screen, or it takes the buttons away from the game'
+    # The sticks and buttons belong to the game: after the move, after a touch down there, and after a dialog there.
+    reaches_game(51)
+    tap_below('Diagnostics')
+    reaches_game(52)
+    # The note about a session is a dialog. Its button comes after the lines of the last sessions, so this feels its way down.
+    for step in range(40):
+        if step % 5 == 0:
+            shell('input -d %d swipe 700 650 700 400 900' % panel[0])
+        tap_below((430, 300 + step % 5 * 60))
+        if len(windows_of_app()) > 1:
+            break
+    ui.save('two-screens-note')
+    assert len(windows_of_app()) == 2, 'no dialog'
+    for _ in range(3):   # The first one may only close the keyboard.
+        shell('input -d %d keyevent KEYCODE_BACK' % panel[0])
+        time.sleep(1)
+        if len(windows_of_app()) == 1:
+            break
+    reaches_game(53)
+    tap_below('Play')
+    reaches_game(54)
+    ui.save('two-screens-play')
+    tap_below('Save and stop')
+    servers.until('the wish to close the game', lambda: in_own('game.close'), 20)
+    status('end 640 1200000 2048 00000000')
+    result('Progress saved. Servers stopped')
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')   # The real Winlator closes with its last program.
+    shell('settings delete global overlay_display_devices')
+    time.sleep(4)
+    ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
+
     # Cancel while the game data is read. Nothing may be left running.
     servers.inside('rm no_backup/localexile/data/game-files.zip')
     shell("touch '%s/slow'" % GAME)
@@ -249,6 +423,15 @@ def play():
     ui.save('preparing')
     ui.click('Cancel')
     result('Cancelled')
+
+    # The same work is the longest of all, and nobody may be near it. So the heat ends it too.
+    ui.reach('Prepare')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    servers.until('the slow setup', lambda: any('sleep 7777' in row for row in servers.guests()))
+    shell('dumpsys battery unplug; dumpsys battery set temp 480')
+    result('The device got too hot, battery 48 °C. Let it cool down, then prepare the folder again.')
+    shell('dumpsys battery reset')
     shell("rm '%s/slow'" % GAME)
 
     # Ready again. Undo gives the folder back, and it can be prepared anew.
@@ -258,11 +441,42 @@ def play():
     result('Ready to play')
     ui.reach('Undo')
     ui.save('folder-ready')
+    ui.reach('Open Winlator')
+    ui.save('winlator')
+
+    # The short test of Winlator without the game. First it leaves no result, then one that is wrong, and then a good one.
+    ui.adb('logcat', '-c')
+    ui.click('Test')
+    ui.save('winlator-test')
+    ui.click('Start')
+    log = handed_over()
+    assert '/LocalExile/Check.desktop' in log and r'\\\\check.cmd' in log and '| nativeFpsLimit=30' in log, log
+    assert 'watch.exe check' in shell("cat '%s/LocalExile/check.cmd'" % GAME) and not servers.guests(), servers.guests()
+    ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    shown('The test left no result')
+    ui.save('winlator-no-result')
+    ui.click('Cancel')
+    for facts, answer in (('stage=done device=80070057 vulkan=none', 'DirectX 11 does not start, error 80070057'),
+                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1', 'Adreno draws 30 pictures a second. The controller works.')):
+        ui.reach('Open Winlator')
+        ui.click('Test')
+        ui.click('Start')
+        handed_over()
+        shell("cd '%s/LocalExile' && for fact in %s; do echo $fact; done > check.txt" % (GAME, facts))
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        shown('Last test: ' + answer)
+    ui.reach('Open Winlator')
+    ui.save('winlator-tested')
+    ui.reach('Use full speed')
+    ui.save('heat')
+    ui.click('Setup')
+    ui.reach('Undo')
     ui.click('Undo')
     shown('Take the changes out again?')
     ui.save('undo')
     ui.click('Undo')
     result('Changes taken out of the game folder')
+    assert sorted(shell("ls '%s/LocalExile'" % GAME).split()) == ['saves', 'sessions.csv'], shell("ls '%s/LocalExile'" % GAME)
     assert in_folder() == original, 'not the original archive'
     left = shell("cd '%s' && find . -type f -not -path './LocalExile/*' | sort" % GAME).split()
     assert left == ['./Content.ggpk', './PathOfExile.exe'], left
@@ -287,26 +501,26 @@ def play():
     # Chosen again it is refused as well, and then there is nothing to prepare.
     ui.reach('Change folder')
     ui.click('Change folder')
-    shown('My Games')
-    ui.click('My Games')
-    ui.click('PoE')
-    ui.click('Use this folder')
-    ui.click('Allow')
+    pick()
     servers.until('the second look', lambda: servers.pref('version') == '')
     result(refusal)
     ui.reach('Check version')
     assert 'text="Prepare"' not in shown('Not checked yet')
 
-    # A folder outside Download needs a drive in Winlator. The card names its path, and copies it.
+    # A folder outside Download is on Winlator's drive F:. Any other letter needs a drive. The card names its path, and copies it.
     ui.adb('shell', 'am', 'force-stop', ui.id)
     shell('mkdir -p /sdcard/Games/PoE')
     servers.inside('sed -i "s#/Download/My Games/PoE#/Games/PoE#" shared_prefs/foundation.xml')
     ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
     ui.click('Setup')
     ui.reach('Copy path')
-    shown('Under Drives add E: with the path /storage/emulated/0/Games')
-    ui.click('Copy path')
+    # Two lines of one text, so ask for what both hold.
+    shown("Your game is on Winlator's drive F:")
+    shown('with the path /storage/emulated/0"')
     ui.save('drive')
+    ui.click('Drive F:  ·  Change')
+    shown('Under Storage add G: with the path /storage/emulated/0/Games')
+    ui.click('Copy path')
     print('Setup and Play worked in the chosen folder on Android', shell('getprop ro.build.version.release').strip())
 
 

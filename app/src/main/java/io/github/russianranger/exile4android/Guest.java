@@ -64,6 +64,8 @@ final class Guest {
         OutputStream in=process.getOutputStream();
         in.write((line+"\n").getBytes(StandardCharsets.UTF_8));in.flush();
     }
+    /** Tells such a script to end. The end of its input says the same once more. */
+    void end(){try{send("stop");process.getOutputStream().close();}catch(IOException closed){/* It is ending by itself. */}}
 
     /**
      * Ends the guest and everything in it. A script that reads its input gets "stop" and {@code patience} ms to finish.
@@ -72,7 +74,7 @@ final class Guest {
      */
     void stop(long patience)throws Exception {
         if(patience>0&&process.isAlive()){
-            try{send("stop");process.getOutputStream().close();}catch(IOException closed){/* It is ending by itself. */}
+            end();
             process.waitFor(patience,TimeUnit.MILLISECONDS);
         }
         List<long[]> guests=pid>0?guestsOf(pid):Collections.emptyList();
@@ -86,6 +88,16 @@ final class Guest {
             if(!guests.isEmpty())Thread.sleep(50);
         }
         if(!guests.isEmpty())throw new IOException("Test programs still running");
+    }
+
+    /** Sends a signal straight to the guests that run this program, past any script that has started them. */
+    void signal(String program,int signal)throws Exception {
+        for(long[] guest:guestsOf(pid)){
+            String name;
+            try{name=new String(Files.readAllBytes(Paths.get("/proc/"+guest[0]+"/cmdline")),StandardCharsets.ISO_8859_1).split("\0",2)[0];}
+            catch(IOException gone){continue;}
+            if(name.endsWith(program))signals.send((int)guest[0],signal);
+        }
     }
 
     /** Process ID and start time of all processes that PRoot is tracing. A daemon leaves the process tree, but not this list. */

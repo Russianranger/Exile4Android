@@ -9,19 +9,33 @@ import java.util.*;
  */
 final class LocalGame {
     interface Phase {
-        /** The servers are up. Nothing more happens until the player stops them. */
+        /** The servers are up. */
         void ready();
+        /**
+         * Called about every second from then on.
+         *
+         * @param asked whether the player wants to stop
+         * @return whether the servers should save and stop now
+         */
+        boolean over(boolean asked);
         /** The game server saves now. */
         void stopping();
     }
     private final Runner run;
     private final File profile,client;
+    /** What the game server says while it runs. */
+    final WorldLog world;
     /** For the report and the Diagnostics page. */
     String summary="";
+    /** What the servers have cost during the last session, as {@link ServerProgress#load}, or null. */
+    double[] load;
     /** The account in the profile, as soon as setup has named it. Also right when setup fails later. */
     String account="";
 
-    LocalGame(Runner run,File profile,File client){this.run=run;this.profile=profile;this.client=client;}
+    LocalGame(Runner run,File profile,File client){
+        this.run=run;this.profile=profile;this.client=client;
+        world=new WorldLog(new File(run.work,"gateway-1.log"));
+    }
 
     private Guest start(String log,String... arguments)throws IOException {
         run.asset("server_session.sh");
@@ -56,9 +70,16 @@ final class LocalGame {
         catch(Stop reason){throw reason;}
         catch(IOException e){throw new Stop("The login list of the game could not be changed. Check the memory card, then try again.");}
         finally{run.events.detail("Login list · "+LoginList.describe(client));}
+        File data=new File(profile,"data");
+        run.events.status("Looking for game data from an earlier installation");
+        try{if(GameData.fit(data,client,found.version))run.events.detail("Game data brought back from the game folder");}
+        catch(IOException e){run.events.detail("The game folder's copy of the game data cannot be read");}
         Guest guest=start("setup.log","setup",account==null?"":account);
         guest.send(password==null?"":password);
-        prepare(guest,3*60*60*1000L);
+        prepare(guest,6*60*60*1000L);
+        run.events.status("Keeping a copy of the game data in the game folder");
+        try{GameData.keep(data,client,found.version);}
+        catch(IOException e){run.events.detail("No copy of the game data · "+e.getClass().getSimpleName());}
         return found;
     }
 
@@ -69,7 +90,7 @@ final class LocalGame {
         int exit;
         try{
             exit=guest.follow(()->{
-                run.events.check();
+                run.events.check();run.events.look();
                 long now=run.device.now();
                 if(now>end)throw progress.timeout();
                 File[] pack=new File(profile,"data").listFiles(f->f.getName().matches("game-files[.]zip[.].*[.]tmp"));
@@ -89,27 +110,54 @@ final class LocalGame {
         return progress;
     }
 
-    /** Runs the servers until the player cancels, which here means: save and stop. */
+    private static final String GATEWAY="GameServer.Gateway";
+    private static final int SIGINT=2;
+    /**
+     * Milliseconds for the whole end of a session. The script answers at once, and then waits a minute for the game server
+     * at most. If it says nothing for so long, or does not come to an end, the game server has to save without it.
+     */
+    private static final long ENDING=90000,SILENT=20000,ANSWERED=70000;
+    /** The game server has saved, and nothing else is worth waiting for. */
+    private static final class Saved extends IOException {}
+
+    /** Runs the servers until the session is over. To cancel means here: save and stop. */
     void serve(boolean allowFast,Phase phase)throws Exception {
         run.choose(allowFast,false);
         ServerProgress progress=new ServerProgress(run.device.now(),false);
-        long[] end={0};
-        boolean[] up={false};
+        long[] end={0},direct={0,0};
+        boolean[] up={false},lost={false};
         String[] shown={""};
         Guest guest=start("session.log","serve");
         int exit;
         try{
             exit=guest.follow(()->{
                 long now=run.device.now();
-                if(end[0]==0)try{run.events.check();}
-                catch(InterruptedIOException asked){
-                    end[0]=now+90000;
-                    guest.pace=150;
-                    phase.stopping();
-                    progress.stopping(now);
-                    try{guest.send("stop");}catch(IOException closed){/* It is ending by itself. */}
+                if(end[0]==0){
+                    boolean asked=false;
+                    try{run.events.check();}catch(InterruptedIOException stop){asked=true;}
+                    // Whatever goes wrong with the measuring, the servers must get to save.
+                    boolean over=asked;
+                    if(up[0])try{over=phase.over(asked);}
+                    catch(RuntimeException broken){if(!lost[0])run.events.detail("Session watch · "+broken);lost[0]=true;}
+                    if(over){
+                        end[0]=now+ENDING;
+                        guest.pace=150;
+                        phase.stopping();
+                        progress.stopping(now);
+                        guest.end();
+                    }
+                }else if(now>end[0])throw progress.timeout();
+                else if(direct[0]>0){
+                    world.look();
+                    if(world.saved()&&direct[1]==0)direct[1]=now;
+                    // It says so after the last write, and then it ends.
+                    if(direct[1]>0&&now-direct[1]>2000)throw new Saved();
+                }else if(up[0]&&now>end[0]-ENDING+(progress.answered()?ANSWERED:SILENT)){
+                    direct[0]=now;
+                    run.events.detail("No answer from the servers. Telling the game server itself to save");
+                    world.ending();
+                    try{guest.signal(GATEWAY,SIGINT);}catch(Exception refused){run.events.detail("Not possible · "+refused.getClass().getSimpleName());}
                 }
-                else if(now>end[0])throw progress.timeout();
                 String next=progress.status(now);
                 if(!next.equals(shown[0]))run.events.progress(shown[0]=next,false);
             },line->{
@@ -121,12 +169,18 @@ final class LocalGame {
                     phase.ready();
                 }
             });
-        }finally{
+        }catch(Saved itself){exit=0;}
+        finally{
             guest.stop(0);
+            if(direct[0]>0){
+                world.look();
+                if(world.saved()){progress.direct();run.events.detail("Progress saved by the game server itself");}
+            }
             discard();
             summary=run.mode+progress.summary;
+            load=progress.load;
         }
-        progress.finish(exit);
+        progress.finish(direct[0]>0&&progress.saved()?0:exit);
     }
     /** A leftover that cannot be deleted now goes at the next start, and must not hide how this one ended. */
     private void discard(){try{run.clear();}catch(IOException later){}}

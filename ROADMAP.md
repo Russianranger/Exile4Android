@@ -1,6 +1,6 @@
 # Exile4Android roadmap
 
-**December 25, 2026 · M0 complete · 0.3.0 sets up the owner's game folder in place and plays through Winlator.** The first run with a real client on the Thor is next, see [Play on the Thor](docs/PLAY.md). The [handoff](HANDOFF.md) has the builds, evidence and open checks.
+**December 25, 2026 · M0 complete · 0.4.0 sets up the owner's game folder in place, plays through Winlator and looks after heat, power and the end of a session.** The first run with a real client on the Thor is next, see [Play on the Thor](docs/PLAY.md). It waits for a new fan, so the [device tests](docs/DEVICE-TESTS.md) begin with what needs none. The [handoff](HANDOFF.md) has the builds, evidence and open checks.
 
 The first decision is whether the Thor Max can run both workloads locally at a stable 30 FPS and low power without losing progress. Prioritize client stability and recovery over extra launcher features. Follow the [handoff](HANDOFF.md) for the starting state and use the [device test plan](docs/DEVICE-TESTS.md) to record results.
 
@@ -21,7 +21,9 @@ The first decision is whether the Thor Max can run both workloads locally at a s
 - **M3** · An x64 diagnostic ran through Wine and FEX. DXVK produced 24 frames with software Vulkan on the ARM64 runner. The 0.1.1 Thor run reached `DISPLAY` and exited 124 during Wine setup. In 0.1.2, the [fresh and reused Wine environments](https://github.com/Russianranger/Exile4Android/actions/runs/50730403147) passed both the command and x64 stages on Linux ARM64. The Thor must still prove Turnip rendering, Android presentation, controller input and audible output. A failed graphics probe takes priority over a full client import.
 - **M4** · The disposable database pair survived host fault tests including a killed restore process. The game server's own save line is now required after every stop. Real saves, migration and encrypted exports belong to M6 and M10.
 - **M5 and M6** · With the pinned server package on ARM64 Linux, the app's own code checked a game folder, prepared it in place, played, saved, undid its changes and refused a game that had updated itself. The game was a stand-in with a real archive structure, in the standalone and the Steam layout, in both PRoot modes. The same path passed through the screens of an Android 13 emulator with stand-in servers. A real client and the Thor are still missing.
-- **M7** · The shortcut and the start script ran the stand-in game under Wine 9 on x86-64 with Winlator's own starter program. Winlator itself has not been part of any test.
+- **M7** · The real Winlator Ludashi 5.1 ran a stand-in game on Android 13 with an ARM64 processor. The app started it there beside the real servers, put the settings in place, saw it run, closed it and got the screen back after every kind of end. The stand-in is a small x64 program without graphics of its own. DXVK, Turnip, sound and the real client still need the Thor.
+- **M8** · Every session leaves a line with watts, temperatures, the load of the game and of the servers, and room for the frame rate that the player saw. Heat, crashes and the end of a game were tried on the Android 13 emulator with simulated values. Nothing has been measured on the Thor.
+- **M9** · Closing the game ends the session, and so do a crash and Winlator's own Exit. The app can sit on the lower screen while the keys go on reaching the game, tried with the real Winlator and a simulated second display.
 
 The foundation release is a device test. Keep gameplay claims and full-resolution performance targets open until M7 and M8.
 

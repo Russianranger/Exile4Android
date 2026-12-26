@@ -9,18 +9,37 @@ on:
       - 'gradle*'
       - '*.gradle'
       - 'native/**'
-      - 'tools/build_native.sh'
+      - 'tools/build_*.sh'
       - 'tests/android_*.py'
       - 'tests/*emulator*'
       - 'tests/stub_*'
       - 'tests/*winlator*'
       - 'tests/winlator/**'
+      - 'tests/helper_in_wine.sh'
+      - 'tests/stand_in_game.c'
+      - 'tests/make_client.py'
+      - 'tests/build-test-server.sh'
+      - 'delivery/server.json'
       - '.github/workflows/foundation.yml'
   pull_request:
     paths: *paths
 permissions:
+  actions: read
   contents: read
 jobs:
+  helper:
+    # The start script and the Windows helper beside a stand-in game, in a Wine that draws with the processor.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Let the game end in every way
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64 wine64 xvfb libgl1 libgl1-mesa-dri
+          bash tests/helper_in_wine.sh
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 38
@@ -43,6 +62,11 @@ jobs:
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
       - name: Build PRoot and Android frame bridge
         run: bash tools/build_native.sh
+      - name: Build the Windows helper that runs beside the game
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64
+          bash tools/build_helper.sh
       - name: Build consecutive ARM64 upgrade candidates
         run: |
           ./gradlew --no-daemon :app:assembleFirstRelease :app:assembleUpdateRelease
@@ -70,6 +94,7 @@ jobs:
           for f in libproot.so libproot-loader.so libframes.so; do
             unzip -p "$apk" "lib/arm64-v8a/$f" | cmp - app/src/main/jniLibs/arm64-v8a/"$f"
           done
+          unzip -p "$apk" assets/watch.exe | cmp - app/src/main/assets/watch.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: foundation-inputs
@@ -84,7 +109,7 @@ jobs:
           retention-days: 30
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -101,6 +126,9 @@ jobs:
           bash tests/build-emulator-proot.sh
           bash tests/emulator-guest.sh guest.tar
           bash tests/build-winlator.sh winlator.apk
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64
+          bash tools/build_helper.sh
       - name: Build isolated debug variants without ARM libraries
         run: |
           # Limit this overlay to the hosted x86 SQLite and UI check. Real APKs
@@ -135,10 +163,48 @@ jobs:
           name: emulator-evidence
           path: smoke/
           retention-days: 7
+  winlator:
+    # The test app, the pinned servers and the real Winlator on Android 13. The game is a stand-in, and there is no Adreno.
+    needs: android
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: test-apk
+          path: apk
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.405'
+      - name: Get the server's source, and its package if that still waits for its pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git submodule update --init --depth 1 -- upstream/localexile
+          tag=$(jq -r .tag delivery/server.json)
+          curl -fLsSIo /dev/null --retry 3 "https://github.com/Russianranger/Exile4Android/releases/download/$tag/exile-server-arm64.zip" || {
+            gh run download "$(jq -r .buildRun delivery/server.json)" --repo "$GITHUB_REPOSITORY" --name server-distribution --dir "$RUNNER_TEMP/server"
+            echo "E4_PACK=$RUNNER_TEMP/server/exile-server-arm64.zip" >> "$GITHUB_ENV"
+          }
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64
+      - name: Install everything, prepare a game folder, play, and end the session in every way
+        # It needs four other servers to answer. On main a second try decides, because a release waits for it.
+        run: bash tests/real_winlator.sh apk/*.apk || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_winlator.sh apk/*.apk; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: winlator-evidence
+          path: smoke/
+          retention-days: 7
   publish:
-    # Every version of the app becomes one release, with the test APK that the two jobs above built and tried.
+    # Every version of the app becomes one release, with the test APK that the jobs above built and tried.
     if: github.event_name == 'push' && github.repository == 'Russianranger/Exile4Android'
-    needs: [android, emulator]
+    needs: [helper, android, emulator, winlator]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

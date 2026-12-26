@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.*;
 
 public final class Session extends Service {
-    static final String CHANNEL="e4-events", PREFS="foundation", STOP="cancel";
+    static final String CHANNEL="e4-events", HEAT="e4-heat", PREFS="foundation", STOP="cancel";
     static volatile String action="", progress="";
     static volatile int change;
     static volatile boolean frames;
@@ -21,6 +21,12 @@ public final class Session extends Service {
     static volatile boolean ready;
     /** Play was pressed: the screen opens the game as soon as the servers are up. */
     static volatile boolean launch;
+    /** This app lies over the game at the moment. Winlator then keeps the game frozen. */
+    static volatile boolean covered;
+    /** Power, heat and the game's own load during a session. */
+    static volatile String live="";
+    /** What the last start of the game in this session was started with, or null. */
+    static volatile Winlator.Choice choice;
     /** Name and password of an account to create. Only in memory, and only until setup has taken them. */
     static volatile String[] login;
     static final AtomicBoolean busy=new AtomicBoolean();
@@ -43,7 +49,9 @@ public final class Session extends Service {
     @Override public void onCreate(){
         super.onCreate();
         notices=getSystemService(NotificationManager.class);
-        notices.createNotificationChannel(new NotificationChannel(CHANNEL,"Foundation checks",NotificationManager.IMPORTANCE_LOW));
+        notices.createNotificationChannel(new NotificationChannel(CHANNEL,"Tasks and game sessions",NotificationManager.IMPORTANCE_LOW));
+        // This one has to show up over the game.
+        notices.createNotificationChannel(new NotificationChannel(HEAT,"Heat warnings",NotificationManager.IMPORTANCE_HIGH));
         awake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Exile4Android:task");
         awake.setReferenceCounted(false);
     }
@@ -51,8 +59,8 @@ public final class Session extends Service {
         int flags=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
         PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,Home.class),flags);
         PendingIntent cancel=PendingIntent.getService(this,2,new Intent(this,Session.class).setAction(STOP),flags);
-        Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mark).setContentTitle("Exile4Android")
-            .setContentText(ready?"Servers ready. Tap to open the game.":text).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true);
+        Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.notice).setContentTitle("Exile4Android")
+            .setContentText(ready?live.isEmpty()?"Servers ready. Tap to open the game.":live:text).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true);
         if(cancellable())b.addAction(new Notification.Action.Builder(null,ready?"Save and stop":"Cancel",cancel).build());
         return b.build();
     }
@@ -68,7 +76,7 @@ public final class Session extends Service {
         }
         if(op==null||op.isEmpty()){stopSelf(startId);return START_NOT_STICKY;}
         if(!busy.compareAndSet(false,true))return START_NOT_STICKY;
-        frames=ready=false;action=op;progress="Starting";cancelled=false;change++;
+        frames=ready=false;action=op;progress="Starting";live="";cancelled=false;change++;
         startForeground(44,notification(progress));
         Uri uri=i.getData();worker.execute(()->execute(op,uri));
         return START_NOT_STICKY;
@@ -87,12 +95,26 @@ public final class Session extends Service {
         }
         return "Operation failed. Check storage and the selected package.";
     }
+    /** Of the preparation. A game session has its own. */
+    private Vitals heat=new Vitals();
+    private Gauges gauges;
+    private long measured;
     private void record(String text){
         if(events.size()>=48)events.removeFirst();
         events.add((SystemClock.elapsedRealtime()-began)+" ms · "+text);
     }
     private final Events reporter=new Events(){
         public void check()throws InterruptedIOException {if(cancelled)throw new InterruptedIOException();}
+        /** Preparing is the longest work of all, and it can go on without anybody near. */
+        public void look()throws Stop {
+            long now=SystemClock.uptimeMillis();
+            if(now-measured<5000)return;
+            measured=now;
+            if(gauges==null)gauges=new Gauges(Session.this);
+            heat.add(gauges.read());
+            if(heat.tooHot()&&prefs(Session.this).getBoolean("guard",true))
+                throw new Stop("The device got too hot, "+Vitals.cause(heat.last())+". Let it cool down, then prepare the folder again.");
+        }
         public void status(String text){
             if(!text.contains("%"))record(text);
             update(text);
@@ -103,7 +125,8 @@ public final class Session extends Service {
         }
         public void progress(String text,boolean rendering){
             frames=rendering;
-            update(text);
+            String warm=action.equals("client-setup")?heat.live():"";
+            update(warm.isEmpty()?text:text+"\n"+warm);
         }
         private void update(String text){
             // A game session keeps talking after "stop", because saving takes a moment.
@@ -114,14 +137,14 @@ public final class Session extends Service {
         }
     };
     private void execute(String op,Uri uri){
-        began=SystemClock.elapsedRealtime();events.clear();
+        began=SystemClock.elapsedRealtime();events.clear();heat=new Vitals();
         SharedPreferences p=prefs(this);
         p.edit().putBoolean("interrupted",true).putString("lastOp",op).commit();
         String result;
         boolean ok=false;
         RuntimePack rt=op.endsWith("server")?RuntimePack.SERVER:RuntimePack.WINDOWS;
         // The screen may go dark during a download, a test or setup, but the processor must not. The time is a backstop.
-        if(cancellable())awake.acquire(4*60*60*1000L);
+        if(cancellable())awake.acquire(7*60*60*1000L);
         try{
             switch(op){
                 case "client-check":result=check(p,uri);break;
@@ -186,7 +209,7 @@ public final class Session extends Service {
         edit.commit();
         new Handler(Looper.getMainLooper()).post(()->{
             stopForeground(STOP_FOREGROUND_REMOVE);
-            frames=ready=launch=false;action="";progress="";login=null;busy.set(false);change++;stopSelf(latest);
+            frames=ready=launch=false;action="";progress="";live="";login=null;busy.set(false);change++;stopSelf(latest);
         });
     }
     /** The folder that the player chose, or null. */
@@ -194,6 +217,8 @@ public final class Session extends Service {
         String path=prefs(ctx).getString("client","");
         return path.isEmpty()?null:new File(path);
     }
+    /** Whether the servers and the preparation stay on the small cores, and the game off the fastest one. */
+    static boolean cool(Context ctx){return prefs(ctx).getBoolean("cool",true);}
     /** What a prepared folder was prepared with. Another folder, server or game program needs setup again. */
     private static String stamp(File client){return RuntimePack.SERVER.hash+"|"+ClientFolder.original(client)+"|"+client;}
     static boolean prepared(Context ctx){
@@ -272,38 +297,120 @@ public final class Session extends Service {
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
         if(!prepared(this))throw new Stop("Prepare the game folder first.");
+        Vitals.Reading now=new Gauges(this).read();
+        if(p.getBoolean("guard",true)&&Vitals.critical(now))throw new Stop("The device is too hot to play, "+Vitals.cause(now)+". Let it cool down first.");
         SaveCopies copies=new SaveCopies(client);
         // The last session was cut off, and nothing has copied what it left.
         if(p.getBoolean("uncopied",false))copy(copies,data);
         p.edit().putBoolean("uncopied",true).commit();
-        String[] measured={""};
-        boolean[] played={false};
+        notices.cancel(45);
+        choice=null;
+        Play[] play={null};
         try{
             RuntimePack.game(this,reporter,client,game->{
-                try{
-                    game.serve(p.getBoolean("fast",true),new LocalGame.Phase(){
-                        public void ready(){
-                            ready=played[0]=true;change++;
-                            // The game keeps the device awake now. With the screen off, everything may sleep.
-                            if(awake.isHeld())awake.release();
-                            notices.notify(44,notification(""));
-                        }
-                        public void stopping(){ready=false;awake.acquire(5*60*1000L);change++;}
-                    });
-                }finally{measured[0]=game.summary;}
+                play[0]=new Play(client,game);
+                try{game.serve(p.getBoolean("fast",true),play[0]);}
+                finally{play[0].keep(p);}
             });
         }catch(Stop reason){
             // The servers are stopped here too. What they have saved up to now is worth a copy.
             String trouble=copy(copies,data);
-            throw played[0]?new Stop(reason.getMessage()+(trouble.isEmpty()?" · Characters copied":trouble)):reason;
+            if(play[0]==null||play[0].watch==null)throw reason;
+            // He is in the game, which has just lost its server.
+            notice(HEAT,"The servers have stopped: "+reason.getMessage()+". Close the game.");
+            throw new Stop(reason.getMessage()+(trouble.isEmpty()?" · Characters copied":trouble));
         }catch(Exception e){
             copy(copies,data);
+            if(play[0]!=null&&play[0].watch!=null)notice(HEAT,"The servers have stopped unexpectedly. Close the game.");
             throw e;
-        }finally{
-            ready=false;
-            p.edit().putString("sessionResult",measured[0]).apply();
+        }finally{ready=false;}
+        SessionWatch watch=play[0].watch;
+        String trouble=copy(copies,data),reason=watch==null?"":watch.reason();
+        String result=(reason.isEmpty()?"":reason+". ")+"Progress saved. Servers stopped"+trouble;
+        // Winlator is in front now. This tells why the servers are gone.
+        if(!reason.isEmpty())notice(CHANNEL,result);
+        if(watch!=null&&watch.failed())
+            throw new Stop(result+(trouble.isEmpty()?". ":" ")+(p.getBoolean("quick",false)?"Go back to careful translation under Setup.":"Try the other renderer on the Play page."));
+        return result;
+    }
+    private void notice(String channel,String text){
+        PendingIntent open=PendingIntent.getActivity(this,3,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        notices.notify(45,new Notification.Builder(this,channel).setSmallIcon(R.drawable.notice).setContentTitle("Exile4Android").setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build());
+    }
+    /** One game session, from the moment the servers are up: what it costs, and when it ends. */
+    private final class Play implements LocalGame.Phase,SessionWatch.Host {
+        private final File client;
+        private final LocalGame game;
+        private final Gauges gauges=new Gauges(Session.this);
+        private final String began=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
+        private final boolean cool=cool(Session.this);
+        private long since,noticed;
+        /** Null until the servers are up. */
+        SessionWatch watch;
+        Play(File client,LocalGame game){this.client=client;this.game=game;}
+
+        public void ready(){
+            // What the last game has left does not count.
+            try{GameState.forget(client);}catch(IOException e){record("Old state of the game stays");}
+            since=SystemClock.uptimeMillis();
+            watch=new SessionWatch(this,prefs(Session.this).getBoolean("guard",true));
+            ready=true;change++;
+            // The game keeps the device awake now. With the screen off, everything may sleep.
+            if(awake.isHeld())awake.release();
+            notices.notify(44,notification(""));
         }
-        return "Progress saved. Servers stopped"+copy(copies,data);
+        public boolean over(boolean asked){
+            long now=SystemClock.uptimeMillis();
+            boolean end=watch.step(now,asked);
+            String cost=watch.game();
+            String vitals=watch.vitals.live();
+            live=vitals+(vitals.isEmpty()||cost.isEmpty()?"":" · ")+cost;
+            if(watch.closing()&&!end)progress="Closing the game, then saving";
+            // Every notice wakes the system's own screen, so not with every look.
+            if(now-noticed>=30000){noticed=now;notices.notify(44,notification(""));}
+            return end;
+        }
+        public void stopping(){ready=false;awake.acquire(5*60*1000L);change++;}
+
+        public Vitals.Reading gauges(){return gauges.read();}
+        public GameState game(){return GameState.read(client);}
+        public int players(){game.world.look();return game.world.players();}
+        public boolean covered(){return covered;}
+        public void close(){try{GameState.close(client);}catch(IOException e){record("The game could not be asked to close");}}
+        public void warn(String text){
+            record(text);
+            notice(HEAT,text);
+        }
+
+        /** Keeps what was measured, for the Diagnostics page and as a line in the game folder. */
+        void keep(SharedPreferences p){
+            if(watch==null){p.edit().putString("sessionResult",game.summary).apply();return;}
+            Vitals vitals=watch.vitals;
+            game.world.look();
+            String cost=watch.game(),heat=vitals.summary();
+            int slow=game.world.slow();
+            p.edit().putString("sessionResult",game.summary+(heat.isEmpty()?"":" · "+heat)+(cost.isEmpty()?"":" · "+cost)+(slow==0?"":" · server late "+slow+"×")
+                +(watch.reason().isEmpty()?"":" · "+watch.reason())).apply();
+            Map<String,String> row=new HashMap<>();
+            row.put("date",began);row.put("app",BuildConfig.VERSION_NAME);
+            row.put("minutes",String.valueOf((SystemClock.uptimeMillis()-since+30000)/60000));
+            // Not what is chosen now: that may be for the next time.
+            Winlator.Choice last=choice;
+            if(last!=null){row.put("settings",last.settings);row.put("limit",String.valueOf(last.limit));row.put("translation",last.fast?"fast":"careful");}
+            row.put("cool",cool?"yes":"no");
+            if(vitals.watts()>0)row.put("watts",String.format(Locale.US,"%.1f",vitals.watts()));
+            if(vitals.first()!=null&&vitals.first().temperature>0){
+                row.put("battery_from",String.valueOf(vitals.first().temperature/10));row.put("battery_to",String.valueOf(vitals.hottest()/10));
+            }
+            if(vitals.core()>0)row.put("processor_to",String.valueOf(vitals.core()));
+            if(vitals.heat()>=0)row.put("heat",String.valueOf(vitals.heat()));
+            if(game.load!=null){row.put("servers_percent",String.format(Locale.US,"%.0f",game.load[0]+game.load[1]));row.put("servers_mb",String.format(Locale.US,"%.0f",game.load[2]));}
+            GameState state=watch.state();
+            if(state.cores()>0){row.put("game_cores",String.format(Locale.US,"%.1f",state.cores()));row.put("game_mb",String.valueOf(watch.memory()));}
+            row.put("slow_steps",String.valueOf(slow));row.put("end",watch.reason());
+            try{SessionList.add(client,row);}catch(IOException e){record("The game folder did not take the session's line");}
+        }
     }
     /** The copy is an extra. Without it the progress is still safe in the profile. */
     private String copy(SaveCopies copies,File data){
@@ -359,7 +466,7 @@ public final class Session extends Service {
             .put("fastModeAllowed",p.getBoolean("fast",true))
             .put("dxvkAdapter",p.getString("adapter","untested"))
             .put("packagedRenderer","DXVK 2.7.1 / Turnip 25.2.8")
-            .put("game",game(p))
+            .put("game",game(p)).put("power",power())
             .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported");
         try(ZipOutputStream zip=new ZipOutputStream(output(uri))){
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
@@ -371,12 +478,23 @@ public final class Session extends Service {
             }catch(IOException gone){/* The card may be out. The rest of the report still counts. */}
         }
     }
+    /** What this device tells about its cores, its battery and its heat, as it is and without our own judgement. */
+    private JSONObject power()throws JSONException {
+        JSONArray cores=new JSONArray();
+        for(Cores.Group group:Cores.groups())cores.put(group.cores+" @ "+group.fastest/1000+" MHz");
+        Gauges gauges=new Gauges(this);
+        Vitals.Reading now=gauges.read();
+        return new JSONObject().put("cores",cores).put("servers",Cores.small(Cores.groups())).put("game",Cores.game(Cores.groups()))
+            .put("current",now.current).put("millivolts",now.millivolts).put("temperature",now.temperature).put("level",now.level)
+            .put("charging",now.charging).put("processor",now.processor).put("sensors",gauges.thermometer.sensors()).put("heat",now.heat).put("clocks",new JSONArray(now.clocks));
+    }
     /** Sizes and names only. No account, and no path except the last folder's name. */
     private JSONObject game(SharedPreferences p)throws JSONException {
         File client=client(this);
         JSONObject json=new JSONObject().put("allFiles",FolderAccess.granted()).put("chosen",client!=null).put("version",p.getString("version",""))
             .put("prepared",prepared(this)).put("session",p.getString("sessionResult","none yet")).put("settings",p.getString("settings",Winlator.DIRECTX))
-            .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator",""));
+            .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator","")).put("winlatorVersion",Home.version(this,p.getString("winlator","")))
+            .put("frameLimit",p.getInt("limit",30)).put("cool",cool(this)).put("heatGuard",p.getBoolean("guard",true)).put("fastTranslation",p.getBoolean("quick",false));
         if(client==null)return json;
         json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())
             .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX))).put("loginList",LoginList.describe(client));

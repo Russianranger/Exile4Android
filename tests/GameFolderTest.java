@@ -156,12 +156,14 @@ public final class GameFolderTest {
     private static void settings(File home)throws Exception {
         File client=new File(home,"game");
         ProfileStore.mkdir(client);
-        Winlator.Assets assets=name->new FileInputStream("app/src/main/assets/"+name);
+        // The helper is a Windows program, which only a full build of the app compiles.
+        Winlator.Assets assets=name->name.equals(GameState.PROGRAM)?new ByteArrayInputStream(new byte[]{'M','Z',0,(byte)200}):new FileInputStream("app/src/main/assets/"+name);
         File own=ClientFolder.own(client);
         for(String kind:new String[]{Winlator.DIRECTX,Winlator.VULKAN}){
             // Every start goes through the script, because only it can see whether this container has the settings.
-            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",kind,1).getName());
+            String start=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(kind,1,30,"3,4,5,6",false)).getName());
             check(start.contains("start.cmd")&&!start.contains("execArgs"),start);
+            check(Arrays.equals(Files.readAllBytes(new File(own,GameState.PROGRAM).toPath()),new byte[]{'M','Z',0,(byte)200}),"helper");
             check(text(own,"settings.ini").startsWith("\uFEFF[DISPLAY]\r\n")&&text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
             check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
             check(!Winlator.applied(client,kind),"counts as applied before the start");
@@ -177,11 +179,77 @@ public final class GameFolderTest {
             Files.delete(other.toPath());
         }
         check(!Winlator.applied(client,Winlator.DIRECTX),"another renderer counts as applied");
-        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",Winlator.KEEP,1).getName());
+        // With the game's own settings the script still starts the game and the helper, only without any settings of ours.
+        Files.delete(new File(own,"settings.ini").toPath());
+        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.KEEP,1,30,"",false)).getName());
         check(Winlator.chosen(client).equals(Winlator.KEEP)&&Winlator.chosen(new File(home,"none"))==null,"choice");
         text(own,"settings.id","something else");
         check(Winlator.chosen(client)==null,"unknown settings");
-        check(keep.contains("Game.patched.exe")&&keep.contains("\nexecArgs=")&&keep.contains("\nenvVars=DXVK_LOG_PATH=LocalExile\n"),"settings of the player replaced");
+        check(keep.contains("start.cmd")&&!new File(own,"settings.ini").exists()&&text(own,"start.cmd").contains("if \"%WANTED%\"==\"keep\" goto play\r\n"),"settings of the player replaced");
+        // Undo takes all of this out. The player's own things stay, and so does whatever else lies there.
+        text(own,"game.status","end 1 2 3 00000000");text(own,"game.close","");text(own,"game.lock","");text(own,"vulkan.again","");text(own,"Game.patched_d3d11.log","x");
+        tested(client,assets);
+        text(own,SessionList.NAME,"date\n");text(new File(own,"data"),"characters.db","of a server for a PC");text(own,"notes.txt","mine");
+        Winlator.clean(client);
+        check(Arrays.equals(names(own),new String[]{"data","notes.txt","sessions.csv"}),"left "+Arrays.toString(names(own)));
+        Winlator.clean(new File(home,"none"));
+    }
+    /** The same start for the short test without the game, and what the app makes of its result. */
+    private static void tested(File client,Winlator.Assets assets)throws Exception {
+        File own=ClientFolder.own(client);
+        check(WinlatorCheck.read(client)==null,"a result before the first test");
+        text(own,WinlatorCheck.RESULT,"stage=done");
+        String shortcut=text(own,Winlator.check(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,2,40,"3,4,5,6",true)).getName());
+        check(shortcut.contains("LocalExile\\\\\\\\check.cmd\n")&&shortcut.contains("\ncontainer_id:2\n"),shortcut);
+        check(extras(shortcut).equals("cpuList=3,4,5,6 fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
+        check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
+        String[][] results={
+            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1 used=1",
+                "Turnip Adreno (TM) 740 draws 30 pictures a second. The controller works."},
+            {"done device=0 layer=translated chip=Turnip picture=right frames=110 ms=11000 sound=0",
+                "Turnip draws 10 pictures a second. No controller was seen. The sound did not play. The graphics layer runs translated. Choose the DXVK version named above to save power."},
+            {"done device=0 layer=native vulkan=Wrapper(Turnip),_Vulkan_1.3.1 picture=000000_000000 frames=330 ms=11000",
+                "DirectX 11 starts, but the picture comes out wrong. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
+            {"done device=80070057 vulkan=error_-9","DirectX 11 does not start, error 80070057. Vulkan finds no graphics chip either. Look at the graphics driver of the container."},
+            {"graphics vulkan=Turnip,_Vulkan_1.3.1 end=crash","The test stopped while DirectX 11 started, with a crash. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
+            {"vulkan cores=4 end=silence","The test stopped while it looked for the graphics chip, without an answer."},{"start","The test stopped at its start."},
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1","Turnip draws 30 pictures a second. No button of the controller was pressed."}};
+        for(int i=0;i<results.length;i++){
+            text(own,WinlatorCheck.RESULT,"stage="+results[i][0].replace(" ","\r\n").replace('_',' ')+"\r\n");
+            WinlatorCheck check=WinlatorCheck.read(client);
+            check(check.text().equals(results[i][1])&&check.good()==results[i][1].contains(" draws "),check.good()+" "+check.text());
+            check(check.over()==!results[i][0].equals("start"),"over: "+results[i][0]);
+        }
+        text(own,WinlatorCheck.RESULT,"nonsense");
+        check(WinlatorCheck.read(client)==null,"nonsense");
+        text(own,"watch_d3d11.log","x");text(own,"check.txt.new","x");
+    }
+    private static String[] names(File folder){String[] all=folder.list();Arrays.sort(all);return all;}
+    /** Winlator writes into the shortcut as well. What the player has changed in its menu has to survive our next start. */
+    private static void menu(File home)throws Exception {
+        File client=new File(home,"game"),own=ClientFolder.own(client);
+        ProfileStore.mkdir(client);
+        Winlator.Assets assets=name->new ByteArrayInputStream("x".getBytes());
+        String first=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
+        check(extras(first).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(first));
+        // As Shortcut.saveData leaves it: the empty lines are gone, the rest stands in any order.
+        text(own,"LocalExile.desktop",first.substring(0,first.indexOf("[Extra Data]")).replaceAll("\n+","\n")+"\n[Extra Data]\nlastRunAt=1766690000000\nhudMode=0\nnativeFpsLimit=60\n"
+            +"nativeFpsLimiterEnabled=0\ngraphicsFpsPreset=0\ncpuList=0,1\nsyncCpuTopology=1\nperformanceBoost=1\ncontrolsProfile=3\nexecArgs=--other\nenvVars=WINEDEBUG=+all\ngraphicsSharpness=40\n broken\n=\n");
+        String next=text(own,Winlator.prepare(assets,client,"F:\\Games\\PoE",new Winlator.Choice(Winlator.DIRECTX,2,40,"",false)).getName());
+        check(extras(next).equals("controlsProfile=3 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
+        check(next.contains("\ncontainer_id:2\n")&&next.contains("Exec=wine F:\\\\\\\\Games"),next);
+        String quick=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"",true)).getName());
+        check(quick.contains("\nfexcorePreset=PERFORMANCE\n"),quick);
+        String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.KEEP,1,0,"",false)).getName());
+        check(extras(keep).equals("controlsProfile=3 graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=0"),extras(keep));
+        // Starting over covers the menu too.
+        text(own,"dx11.again","");
+        String again=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
+        check(extras(again).equals("cpuList=3,4,5,6 hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(again));
+    }
+    private static String extras(String shortcut){
+        String[] lines=shortcut.substring(shortcut.indexOf("[Extra Data]\n")+13).trim().split("\n");
+        Arrays.sort(lines);return String.join(" ",lines);
     }
 
     private static void logs(File home)throws Exception {
@@ -189,16 +257,17 @@ public final class GameFolderTest {
         check(ClientFolder.logs(client,storage).isEmpty(),"logs of nothing");
         text(new File(client,"logs"),"Client.txt","own");
         text(ClientFolder.own(client),"Game.patched_d3d11.log","graphics layer");text(ClientFolder.own(client),"settings.ini","no log");
-        String[] names={"start_2026-12-25_10-00-00.txt","start_2026-12-25_11-00-00.txt","game.patched_2026-12-25_09-00-00.txt","othergame_2026-12-25_12-00-00.txt","start_menu.txt"};
+        String[] names={"start_2026-12-25_10-00-00.txt","start_2026-12-25_11-00-00.txt","game.patched_2026-12-25_09-00-00.txt","othergame_2026-12-25_12-00-00.txt","start_menu.txt",
+            "start_winlator_2026-12-25_10-00-00.txt","start_winlator_2026-12-25_11-00-00.txt"};
         for(int i=0;i<names.length;i++){text(winlator,names[i],"x");check(new File(winlator,names[i]).setLastModified(1800000000000L+i*1000L*(i==2?-1:1)),"date");}
         List<String> found=new ArrayList<>();
         for(File log:ClientFolder.logs(client,storage))found.add(log.getName());
-        check(found.equals(Arrays.asList("Client.txt","Game.patched_d3d11.log",names[1])),"found "+found);
+        check(found.equals(Arrays.asList("Client.txt","Game.patched_d3d11.log",names[1],names[6])),"found "+found);
     }
     public static void main(String[] args)throws Exception {
         File home=Files.createTempDirectory("e4-folder").toFile();
         try{
-            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));logs(new File(home,"d"));
+            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));logs(new File(home,"d"));menu(new File(home,"e"));
             System.out.println("Game folder, copies of the characters, first settings and logs passed");
         }finally{ProfileStore.remove(home);}
     }

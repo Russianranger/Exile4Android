@@ -52,7 +52,7 @@ def reach(text):
             if text.casefold() in names:return
         except (ET.ParseError,subprocess.CalledProcessError):
             continue
-        adb("shell","input","swipe","1300","900","1300","400","400")
+        adb("shell","input","swipe","1300","800","1300","300","400")
         time.sleep(.5)
     raise RuntimeError("Scrolling did not reveal "+text)
 

@@ -21,14 +21,17 @@ public final class GameRehearsal {
         new RunLogs(new File(work,"logs")).collect("game",session,new File(profile,"logs"));
         ProfileStore.remove(session);ProfileStore.mkdir(session);
         notes.clear();cancel.set(false);
-        Runner runner=new Runner(RuntimeRehearsal.device(new File("app/src/main/assets")),new Events(){
+        Runner runner=new Runner(RuntimeRehearsal.device(assets),new Events(){
             public void status(String text){}
             public void detail(String note){notes.add(note);System.out.println("  "+note);if(note.contains("[2/2] game-pack (")&&stopEarly)cancel.set(true);}
             public void progress(String text,boolean frames){shown=text;}
             public void check()throws InterruptedIOException {if(cancel.get()||building())throw new InterruptedIOException();}
         },proot,new File(System.getenv("PROOT_LOADER")),root,session,new File(work,"t"));
+        // Cool mode with cores that this machine has, one of them for the servers.
+        runner.cores="0";runner.moreCores="0,1";
         return new LocalGame(runner,profile,client);
     }
+    private static File assets=new File("app/src/main/assets");
     private static volatile boolean stopEarly,stopBuilding;
     private static long seen;
     /** Two seconds into the first start, when the servers' database has its tables but not all of their rows. */
@@ -102,19 +105,64 @@ public final class GameRehearsal {
         try(RandomAccessFile program=new RandomAccessFile(new File(client,steam?"PathOfExileSteam.exe":"PathOfExile.exe"),"rw")){program.setLength(program.length()+bytes);}
     }
     private interface Callable { void call()throws Exception; }
+    private static volatile String affinity="";
+    /** Where PRoot and the three servers may run, as the system says it. */
+    private static String affinities(){
+        List<String> found=new ArrayList<>();
+        ProcessHandle.current().descendants().forEach(process->{
+            try{
+                String name=new String(Files.readAllBytes(Paths.get("/proc/"+process.pid()+"/comm"))).trim();
+                if(!name.equals("proot")&&!name.startsWith("GameServer"))return;
+                for(String line:Files.readAllLines(Paths.get("/proc/"+process.pid()+"/status")))if(line.startsWith("Cpus_allowed_list"))found.add(line.split("\\s+")[1]);
+            }catch(IOException gone){/* It has just ended. */}
+        });
+        return found.toString();
+    }
     private static void play(File client,Callable whenUp)throws Exception {
         boolean[] stopping={false};
         LocalGame game=game(client);
         game.serve(fast,new LocalGame.Phase(){
-            public void ready(){
-                try{whenUp.call();}catch(Exception e){throw new AssertionError(e);}
-                cancel.set(true);
+            public void ready(){try{whenUp.call();}catch(Exception e){throw new AssertionError(e);}}
+            public boolean over(boolean asked){
+                if(!asked&&notes.contains("Cool mode · cores 0")){affinity=affinities();cancel.set(true);}
+                return asked;
             }
             public void stopping(){stopping[0]=true;}
         });
         check(stopping[0]&&notes.stream().anyMatch(note->note.startsWith("Progress saved")),"no confirmed save: "+notes);
+        // The start may use everything. The servers of the running game stay on theirs, and so does PRoot.
+        check(notes.stream().filter(note->note.equals("Cool mode · cores 0")).count()==1&&affinity.equals("[0, 0, 0, 0]"),"cores "+affinity+" "+notes);
+        check(game.load!=null&&game.load[2]>300&&game.world.players()==0,"what the session has cost");
         check(game.summary.matches(".* · During [0-9]+ min of play: servers [0-9.]+%, PRoot [0-9.]+% of one core, [0-9]{3,4} MB · Saved in .*"),game.summary);
         System.out.println("  "+game.summary);
+    }
+
+    /** The script does not hear that the session is over, and measuring fails as well. The game server still has to save. */
+    private static void deaf(File client)throws Exception {
+        File own=new File(work,"deaf");
+        ProfileStore.mkdir(own);
+        for(String name:new String[]{"proot_check.sh","server_session.sh"}){
+            String text=new String(Files.readAllBytes(new File(assets,name).toPath()),StandardCharsets.UTF_8);
+            if(name.startsWith("server")){
+                check(text.contains("then cancel; fi"),"the script has changed");
+                text=text.replace("then cancel; fi","then [ -n \"$serving\" ] && sleep \"$1\" || cancel; fi");
+            }
+            Files.write(new File(own,name).toPath(),text.getBytes(StandardCharsets.UTF_8));
+        }
+        File real=assets;
+        assets=own;
+        long began=System.nanoTime();
+        try{
+            LocalGame game=game(client);
+            game.serve(fast,new LocalGame.Phase(){
+                public void ready(){cancel.set(true);}
+                public boolean over(boolean asked){throw new IllegalStateException("no gauges");}
+                public void stopping(){}
+            });
+            check(notes.stream().filter(note->note.startsWith("Session watch · java.lang.IllegalStateException")).count()==1,"no word about the gauges: "+notes);
+            check(notes.contains("Progress saved by the game server itself")&&game.summary.endsWith(" · Saved directly"),notes+" "+game.summary);
+        }finally{assets=real;ProfileStore.remove(own);}
+        System.out.println("  Saved without the script after "+(System.nanoTime()-began)/1000000000+" s");
     }
 
     /** Arguments: proot, runtime folder, work folder, client folder, fast or compatibility. */
@@ -154,7 +202,8 @@ public final class GameRehearsal {
         game(client).setup(fast,"exile","some secret");
         System.out.printf("  %.1f s, last shown: %s%n",(System.nanoTime()-began)/1e9,shown);
         Map<String,String> prepared=state(client);
-        Set<String> expected=new TreeSet<>(Arrays.asList("Game.exe","Game.patched.exe","LocalExile/"+kept.getName(),steam?"gateway_list.txt":"Content.ggpk"));
+        Set<String> expected=new TreeSet<>(Arrays.asList("Game.exe","Game.patched.exe","LocalExile/"+kept.getName(),steam?"gateway_list.txt":"Content.ggpk",
+            "LocalExile/extracted/client-constants.json","LocalExile/extracted/contents.txt","LocalExile/extracted/extract-stamps.json","LocalExile/extracted/game-files.zip"));
         check(changed(untouched,prepared).equals(expected),"changed "+changed(untouched,prepared));
         byte[] original=Files.readAllBytes(kept.toPath());
         if(!steam)onlyTheList(list,list(client,false));
@@ -180,9 +229,12 @@ public final class GameRehearsal {
         ProfileStore.remove(profile);
         check(copies.restore(copies.list()[0],data,"").equals("exile"),"account name");
         game(client).setup(fast,null,null);
+        check(notes.contains("Game data brought back from the game folder")&&notes.stream().noneMatch(note->note.contains("game-pack")),"the game was read again: "+notes);
         check(Arrays.equals(original,Files.readAllBytes(kept.toPath())),"original list lost");
         check(!new File(data,"gateway_list.original.txt").exists(),"LocalExile has changed the list itself");
         play(client,()->check(greeting().equals(hash[0]),"checksum"));
+        System.out.println("A script that does not hear the end");
+        deaf(client);
 
         System.out.println("Undo, and prepare it once more");
         check(ClientFolder.undo(client),"the original list is there");
@@ -192,7 +244,7 @@ public final class GameRehearsal {
         // Only its date differs.
         check(left.equals(Collections.singleton(steam?"gateway_list.txt":"Content.ggpk")),"undo left "+left);
         check(Arrays.equals(list,list(client,steam)),"not the original list");
-        check(!ClientFolder.changed(client)&&copies.list().length==1,"copies of the characters");
+        check(!ClientFolder.changed(client)&&copies.list().length==1&&!GameData.kept(client),"copies of the characters");
         game(client).check(fast);
         game(client).setup(fast,null,null);
         check(Arrays.equals(original,Files.readAllBytes(kept.toPath()))&&ClientFolder.changed(client),"original list lost");

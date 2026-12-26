@@ -25,6 +25,8 @@ final class ServerProgress {
     private boolean tools,done,ready,saved;
     /** For the report and the Diagnostics page. */
     String summary="";
+    /** What a game session has cost: percent of one core for the servers and for PRoot, megabytes. Or null. */
+    double[] load;
     /** @param test the two starts of a test, or else the one start of a game session */
     ServerProgress(long now,boolean test){
         changed=now;this.test=test;
@@ -52,9 +54,16 @@ final class ServerProgress {
                 m.group(1).equals("IDLE")?"Idle, nobody connected":"During "+(Integer.parseInt(m.group(5))+30)/60+" min of play",
                 percent(m.group(2)),percent(m.group(3)),m.group(4));
             summary+=" · "+text;
+            if(m.group(1).equals("LOAD"))load=new double[]{Long.parseLong(m.group(2))/100d,Long.parseLong(m.group(3))/100d,Integer.parseInt(m.group(4))};
             return text;
         }
         if(code.equals("CHECKSUM"))return "Checksum of the game archive not refreshed";
+        if(code.equals("CORES:ALL"))return "Cool mode · Android does not allow the small cores alone";
+        if(code.matches("CORES:[0-9]+(,[0-9]+)*")){
+            // During play the servers can change between two sets of cores. The first one is worth a mention.
+            if(!summary.contains(" · Cores "))summary+=" · Cores "+code.substring(6);
+            return "Cool mode · cores "+code.substring(6);
+        }
         if((m=STEP.matcher(code)).matches()&&!test){
             if(m.group(3)==null)return null;
             ready=m.group(1).equals("READY");saved=m.group(1).equals("SAVED");
@@ -112,6 +121,10 @@ final class ServerProgress {
     /** The game server confirmed its last save. */
     boolean saved(){return saved;}
     void stopping(long now){ready=false;set("Saving and stopping",now);}
+    /** Whether the script has said anything since then. At first that is what the session has cost. */
+    boolean answered(){return load!=null||saved||failure!=null;}
+    /** The game server has saved without the script. That may still have called its end a failure. */
+    void direct(){saved=true;failure=null;summary+=" · Saved directly";}
     String status(long now){
         if(failure!=null)return failure;
         return ready?label:label+" · "+Math.max(0,(now-changed)/1000)+" s";

@@ -16,6 +16,8 @@ final class Runner {
     final File root,work;
     private final File proot,loader,tmp;
     private boolean fast;
+    /** Cool mode: the small cores for the servers, such as "0,1,2", and those that they get when these are not enough. */
+    String cores="",moreCores="";
     /** For the report and the Diagnostics page. */
     String mode="";
 
@@ -69,7 +71,7 @@ final class Runner {
             "-b",work+":/session","-b",tmp+":/tmp");
         for(String bind:binds)Collections.addAll(command,"-b",bind);
         Collections.addAll(command,"-w","/session","/usr/bin/env","-i","USER=root","HOME=/root",
-            "PATH=/usr/local/bin:/usr/bin:/bin:/sbin","LANG=C.UTF-8","TMPDIR=/tmp");
+            "PATH=/usr/local/bin:/usr/bin:/bin:/sbin","LANG=C.UTF-8","TMPDIR=/tmp","E4A_CORES="+cores,"E4A_MORE_CORES="+moreCores);
         Collections.addAll(command,program);
         Map<String,String> environment=new HashMap<>();
         environment.put("PATH","/system/bin");
