@@ -273,11 +273,11 @@ def whole():
     ui.save('preparing')
     result('Ready to play', 1800)
     # From here on something has to run, so the program that setup has made gives way to one that can. This one shows its
-    # pictures the way the game does, about thirty in a second.
+    # pictures the way the game does, and as many as it may. On its own that would be a hundred in a second.
     ui.adb('push', frames, GAME + '/Game.patched.exe')
 
     # The player closes the game himself.
-    play('for 75', 'playing')
+    play('rush 75', 'playing')
     first = started()
     print(first)
     assert first['graphics'] == '00000000', 'step %s of Vulkan failed' % first['graphics']
@@ -286,7 +286,7 @@ def whole():
     log = shell('ls /sdcard/Winlator/logs; tail -n 4 /sdcard/Winlator/logs/start_*.txt')
     print(log)
     say('The app says', rate, 'FPS, and Wine', re.findall(r'approx ([\d.]+)fps', log))
-    assert 10 <= rate <= 35, rate
+    assert 28 <= rate <= 32, 'the limit of 30 does not hold'
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
     # It can talk to the real servers, and the patch server answers it as it answers the game.
@@ -304,10 +304,17 @@ def whole():
     # The graphics layer has written its log where the app looks for it.
     assert 'DXVK: ' in shell("cd '%s/LocalExile' && cat Game.patched_*.log" % GAME), 'no log of the graphics layer'
 
+    # The fast translation is one switch in this app. Winlator has to pass it on.
+    assert first['ordered'] == '1', first
+    ui.click('Setup')
+    ui.reach('Careful translation  ·  Change')
+    ui.click('Careful translation  ·  Change')
+
     # The lid closes. Winlator freezes the game, the app gives the server time for one more save, and then everything may
     # sleep. When the lid opens, the game goes on.
     play('')
     servers.until('some time in the game', lambda: seconds() >= 20, 60)
+    assert started()['ordered'] == '0', started()
     shell('input keyevent KEYCODE_SLEEP')
     servers.until('the time for a last save', lambda: servers.awake('save'), 10)
     time.sleep(25)
@@ -332,6 +339,9 @@ def whole():
     ui.click('Save and stop')
     result('Progress saved[.] Servers stopped')
     closed()
+    ui.click('Setup')
+    ui.reach('Fast translation  ·  Change')
+    ui.click('Fast translation  ·  Change')
 
     # He leaves through Winlator's own menu. That ends the helper too, so nobody says how the game ended. He can open the
     # game again right away, and the servers wait for it.

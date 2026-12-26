@@ -178,6 +178,8 @@ static void note(HWND window, HRESULT graphics)
     if (!out) return;
     fwprintf(out, L"command=%ls\nfolder=%ls\nfront=%d\nkeys=%d\ncores=%llx\n", GetCommandLineW(), folder, GetForegroundWindow() == window, keys, (unsigned long long)mine);
     fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\nservers=%hs\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics, reached);
+    /* Whether FEX keeps the memory in the order of a PC's processor, which costs time. */
+    fwprintf(out, L"ordered=%hs\n", getenv("FEX_TSOENABLED") ? getenv("FEX_TSOENABLED") : "unknown");
     ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, 700);
     in = _wfopen(path, L"r, ccs=UTF-8");
     fwprintf(out, L"settings=%ls\n", in ? L"yes" : L"no");
