@@ -30,7 +30,7 @@ begin() {
     (cd "$own" && "${run[@]}" "$wine" explorer /desktop=shell,1280x720 cmd /c "Z:${own//\//\\}\\start.cmd" >/dev/null 2>&1) &
 }
 # Nothing of ours may stay behind.
-gone() { sleep 3; ! pgrep -u "$(id -u)" -f 'watch[.]exe|Game[.]patched[.]exe|winedbg[.]exe' >/dev/null || fail "programs left: $(pgrep -af 'watch[.]exe|Game[.]patched[.]exe|winedbg[.]exe')"; }
+gone() { sleep 3; ! pgrep -xl 'watch[.]exe|Game[.]patched[.].*|winedbg[.]exe' || fail 'programs left'; }
 
 "${run[@]}" "$wine" wineboot -i >/dev/null 2>&1
 prepare dx11
@@ -56,13 +56,24 @@ echo "The player's own settings"
 prepare keep; rm -rf "$home"/prefix/drive_c/users/*/Documents
 begin 'for 5'; await end 40; gone; grep -q 'settings=no' "$game/started.txt" || fail 'settings of ours'
 echo "The test without the game"
-rm -f "$own"/check.txt "$own"/game.status
-(cd "$own" && "${run[@]}" "$wine" explorer /desktop=shell,1280x720 cmd /c "Z:${own//\//\\}\\check.cmd" >/dev/null 2>&1) &
-for ((i = 0; i < 300; i++)); do ! grep -q 'stage=done' "$own/check.txt" 2>/dev/null || break; sleep 0.2; done
-gone; tr -d '\r' <"$own/check.txt"; [ ! -e "$own/game.status" ] || fail 'taken for a game'
-for fact in stage=done device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan=; do
-    grep -q "^$fact" "$own/check.txt" || fail "no $fact"
+# Runs $1 until it has written $2 into its result, and expects every fact after that.
+check() {
+    rm -f "$own"/check.txt "$own"/game.status
+    (cd "$own" && "${run[@]}" "WINEDLLOVERRIDES=mscoree,mshtml=;d3d11=n,b" "$wine" explorer /desktop=shell,1280x720 cmd /c "$1" >/dev/null 2>&1) &
+    for ((i = 0; i < 300; i++)); do ! grep -q "^$2" "$own/check.txt" 2>/dev/null || break; sleep 0.2; done
+    gone; tr -d '\r' <"$own/check.txt" | paste -sd ' '; [ ! -e "$own/game.status" ] || fail 'taken for a game'
+    for fact in "${@:2}"; do grep -q "^$fact" "$own/check.txt" || fail "no $fact"; done
+}
+check "Z:${own//\//\\}\\check.cmd" stage=done device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan= sound=
+grep -q '^end=' "$own/check.txt" && fail 'trouble without a reason'
+# A driver that crashes, and one that never comes back.
+for trouble in 'crash=*(volatile int *)self = 0' 'silence=Sleep(INFINITE)'; do
+    echo "BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void *more) { return self && (why || more); }
+        __declspec(dllexport) long WINAPI D3D11CreateDeviceAndSwapChain(void) { HMODULE self = GetModuleHandleW(L\"d3d11.dll\"); (void)self; ${trouble#*=}; return 1; }" |
+        x86_64-w64-mingw32-gcc -include windows.h -shared -s -o "$own/d3d11.dll" -x c -
+    check "start watch.exe check 6" "end=${trouble%%=*}" stage=graphics
 done
+rm "$own/d3d11.dll"
 echo "There is no game"
 mv "$game/Game.patched.exe" "$game/gone.exe"; begin ''; await none 50; gone
 echo "Result: passed"

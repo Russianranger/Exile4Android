@@ -193,7 +193,8 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64
       - name: Install everything, prepare a game folder, play, and end the session in every way
-        run: bash tests/real_winlator.sh apk/*.apk
+        # It needs four other servers to answer. On main a second try decides, because a release waits for it.
+        run: bash tests/real_winlator.sh apk/*.apk || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_winlator.sh apk/*.apk; }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -201,9 +202,9 @@ jobs:
           path: smoke/
           retention-days: 7
   publish:
-    # Every version of the app becomes one release, with the test APK that the two jobs above built and tried.
+    # Every version of the app becomes one release, with the test APK that the jobs above built and tried.
     if: github.event_name == 'push' && github.repository == 'Russianranger/Exile4Android'
-    needs: [android, emulator]
+    needs: [helper, android, emulator, winlator]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

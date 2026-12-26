@@ -1,5 +1,5 @@
 name: Rehearse installed runtimes
-# Temporary: start and stop the servers again and again on Android
+# Temporary: the whole path with the real Winlator in Android on an ARM64 machine
 on:
   workflow_dispatch:
 permissions:
@@ -9,10 +9,6 @@ jobs:
   probe:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,7 +24,22 @@ jobs:
           git submodule update --init --depth 1 -- upstream/localexile
           sudo apt-get update -q >/dev/null
           sudo apt-get install -qy --no-install-recommends adb python3-pil gcc-mingw-w64-x86-64 >/dev/null
-          grep -m1 "CPU part" /proc/cpuinfo
-          sed -i 's#^curl -fsSL.*#touch "$work/winlator.apk"#; /sha256sum -c/d; s#python3 -Bu tests/android_winlator.py#PYTHONPATH=tests python3 -Bu probe/stress.py#' tests/real_winlator.sh; tail -3 tests/real_winlator.sh
-      - name: Stress
-        run: bash tests/real_winlator.sh apk/*.apk
+      - name: The whole path
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/pack.zip" "https://github.com/Russianranger/Exile4Android/releases/download/$(jq -r .tag delivery/server.json)/exile-server-arm64.zip"
+          bash tests/real_winlator.sh nothing.apk || { echo "=== second try"; E4_PACK="$RUNNER_TEMP/pack.zip" bash tests/real_winlator.sh apk/*.apk; }
+      - name: Pictures
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, io
+          from pathlib import Path
+          from PIL import Image
+          for f in sorted(Path('smoke').glob('*.png'), key=lambda f: f.stat().st_mtime):
+              try: im = Image.open(f).convert('RGB')
+              except Exception as e: print(f, e); continue
+              im.thumbnail((900, 900)); b = io.BytesIO(); im.save(b, 'JPEG', quality=55); d = base64.b64encode(b.getvalue()).decode()
+              print('@@@', f.stem)
+              for i in range(0, len(d), 900): print('@@', d[i:i+900])
+          for f in sorted(Path('smoke').glob('*.txt')) + sorted(Path('smoke').glob('*.xml')): print('==', f.name, '\n' + f.read_text(errors='replace')[-6000:])
+          PY

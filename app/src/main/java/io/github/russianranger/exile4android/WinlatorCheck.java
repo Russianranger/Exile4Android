@@ -34,6 +34,8 @@ final class WinlatorCheck {
     private boolean chip(){return fact("vulkan").contains(", Vulkan ");}
     /** Winlator puts its own layer around the driver, and that says so in the name. */
     private static String name(String chip){return chip.replaceFirst(", Vulkan .*","").replaceFirst("^Wrapper\\((.*)\\)$","$1");}
+    /** Whether there is nothing more to come. */
+    boolean over(){return fact("stage").equals("done")||!fact("end").isEmpty();}
     boolean good(){return fact("stage").equals("done")&&fact("picture").equals("right")&&rate()>0;}
     /** For the player: what he can count on, or what is wrong and what to try. */
     String text(){
@@ -41,13 +43,15 @@ final class WinlatorCheck {
         String other=chip()?" "+last+" Try Vulkan under Game settings on the Play page, or another DXVK version.":" "+last;
         if(!fact("stage").equals("done")){
             String step=fact("stage").equals("vulkan")?"while it looked for the graphics chip":fact("stage").equals("graphics")?"while DirectX 11 started":fact("stage").equals("picture")?"while it drew":"at its start";
-            return "The test stopped "+step+"."+(fact("stage").matches("graphics|picture")?other:"");
+            return "The test stopped "+step+(fact("end").equals("crash")?", with a crash":fact("end").equals("silence")?", without an answer":"")+"."
+                +(fact("stage").matches("graphics|picture")?other:"");
         }
         if(!fact("device").equals("0"))return "DirectX 11 does not start"+(fact("device").isEmpty()?"":", error "+fact("device"))+"."+other;
         if(!good())return "DirectX 11 starts, but the picture comes out wrong."+other;
         return String.format(Locale.US,"%s draws %.0f pictures a second. ",fact("chip").isEmpty()?"The graphics chip":name(fact("chip")),rate())
-            +(fact("pad").equals("1")?"The controller is there.":"No controller was seen.")
-            +(fact("sound").equals("1")?"":" There is no sound.")
+            // Winlator can pretend that there is a controller. Only a button says that it works.
+            +(fact("used").equals("1")?"The controller works.":fact("pad").equals("1")?"No button of the controller was pressed.":"No controller was seen.")
+            +(fact("sound").equals("1")?"":" The sound did not play.")
             +(fact("layer").equals("translated")?" The graphics layer runs translated. Choose the DXVK version named above to save power.":"");
     }
     /** Everything, for the report. */

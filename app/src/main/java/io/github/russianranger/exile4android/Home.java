@@ -27,8 +27,8 @@ public final class Home extends Activity {
     int tab,epoch=-1,focus=-1;
     /** Android's settings are open for the permission that the folder picker needs next. */
     boolean asking;
-    /** Winlator is open for its test. */
-    boolean checking;
+    /** Since when Winlator is open for its test, or 0. */
+    long checking;
     long opened;
     List<String> winlators=new ArrayList<>();
     boolean compact;
@@ -120,7 +120,7 @@ public final class Home extends Activity {
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);prefs=Session.prefs(this);
-        if(state!=null){tab=state.getInt("tab");pending=state.getString("pending","");asking=state.getBoolean("asking");checking=state.getBoolean("checking");}
+        if(state!=null){tab=state.getInt("tab");pending=state.getString("pending","");asking=state.getBoolean("asking");checking=state.getLong("checking");}
         if(!Session.busy.get()&&prefs.getBoolean("interrupted",false)){
             String op=prefs.getString("lastOp","");
             boolean played=op.equals("play");
@@ -134,13 +134,15 @@ public final class Home extends Activity {
         if(!Session.busy.get()&&new File(getNoBackupFilesDir(),"test-profile/current").isFile())Session.request(this,"refresh",null);
         render(false);
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("pending",pending);b.putBoolean("asking",asking);b.putBoolean("checking",checking);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("pending",pending);b.putBoolean("asking",asking);b.putLong("checking",checking);}
     private final Runnable tick=new Runnable(){
         @Override public void run(){
             if(epoch!=Session.change||(panel==null&&showProbe()))render(true);
             if(Session.busy.get())status.setText(Session.progress);
             if(live!=null&&Session.ready)live.setText(vitals());
             if(below()&&panel()!=quiet)render(true);
+            // Down there this screen stays awake during the test, so it never comes back to it.
+            if(checking>0&&below())checked(SystemClock.elapsedRealtime()-checking>70000);
             if(Session.launch&&Session.ready){Session.launch=false;openGame();}
             main.postDelayed(this,Session.ready?1000:200);
         }
@@ -194,11 +196,7 @@ public final class Home extends Activity {
         if(opened>0&&SystemClock.elapsedRealtime()-opened<5000&&Session.ready&&!GameState.read(Session.client(this)).runs())
             confirm("The game did not start?","Winlator closed at once. Either it has no container "+prefs.getInt("container",1)+", or it was still busy with it. Close Winlator completely, open it again and look under Containers. Then try once more.","Open Winlator",this::openWinlator);
         opened=0;
-        if(checking){
-            checking=false;
-            if(WinlatorCheck.read(Session.client(this))==null)
-                confirm("The test left no result","Either Winlator closed at once, because it has no container "+prefs.getInt("container",1)+". Or it did not find your game folder, because that container lacks the drive that this card names. Close Winlator completely before you try again.","Open Winlator",this::openWinlator);
-        }
+        if(checking>0&&!below())checked(true);
         render(true);main.post(tick);
     }
     @Override protected void onPause(){Session.covered=false;main.removeCallbacks(tick);super.onPause();}
@@ -382,6 +380,15 @@ public final class Home extends Activity {
         File client=Session.client(this);
         return prefs.getString("drive",client!=null&&Winlator.inside(client,storage())?String.valueOf(Winlator.STORAGE):"E").charAt(0);
     }
+    /** @param gone whether Winlator should be through with its test, whatever that has found */
+    void checked(boolean gone){
+        WinlatorCheck check=WinlatorCheck.read(Session.client(this));
+        if(!gone&&(check==null||!check.over()))return;
+        checking=0;
+        if(check==null)
+            confirm("The test left no result","Either Winlator closed at once, because it has no container "+prefs.getInt("container",1)+". Or it did not find your game folder, because that container lacks the drive that this card names. Close Winlator completely before you try again.","Open Winlator",this::openWinlator);
+        render(true);
+    }
     /** What the player has chosen for the next start. */
     Winlator.Choice choice(){
         return new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false));
@@ -389,11 +396,11 @@ public final class Home extends Activity {
     /** What Winlator offers the game on this device, without the game, its servers or their heat. */
     void testWinlator(){
         File client=Session.client(this);
-        confirm("Test Winlator?","Winlator opens for about 20 seconds. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. Then this app comes back with the result.\n\nThe game does not run, so the device hardly warms up.","Start",()->{
+        confirm("Test Winlator?","Winlator opens for about 20 seconds. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. Then this app comes back with the result. If it does not come back within a minute, press Back and the red button.\n\nThe game does not run, so the device hardly warms up. The test leaves a few small files in the folder LocalExile in your game folder. Undo deletes them.","Start",()->{
             try{
                 Winlator.check(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice());
                 startActivity(winlator(winlators.get(0),WinlatorCheck.shortcut(client)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
-                checking=true;
+                checking=SystemClock.elapsedRealtime();
             }catch(Stop reason){say(reason.getMessage());}
             catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
             catch(ActivityNotFoundException|SecurityException e){say("This Winlator does not let other apps start a game.");}
@@ -401,6 +408,8 @@ public final class Home extends Activity {
     }
     void openGame(){
         File client=Session.client(this);
+        // The button stays for a moment after the servers have begun to stop.
+        if(!Session.ready)return;
         if(client==null||winlators.isEmpty()){say("Winlator is not installed.");return;}
         try{
             Winlator.Choice choice=choice();

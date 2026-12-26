@@ -204,19 +204,21 @@ public final class GameFolderTest {
         check(extras(shortcut).equals("cpuList=3,4,5,6 fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
         check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
         String[][] results={
-            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1",
-                "Turnip Adreno (TM) 740 draws 30 pictures a second. The controller is there."},
+            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1 used=1",
+                "Turnip Adreno (TM) 740 draws 30 pictures a second. The controller works."},
             {"done device=0 layer=translated chip=Turnip picture=right frames=110 ms=11000 sound=0",
-                "Turnip draws 10 pictures a second. No controller was seen. There is no sound. The graphics layer runs translated. Choose the DXVK version named above to save power."},
+                "Turnip draws 10 pictures a second. No controller was seen. The sound did not play. The graphics layer runs translated. Choose the DXVK version named above to save power."},
             {"done device=0 layer=native vulkan=Wrapper(Turnip),_Vulkan_1.3.1 picture=000000_000000 frames=330 ms=11000",
                 "DirectX 11 starts, but the picture comes out wrong. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
             {"done device=80070057 vulkan=error_-9","DirectX 11 does not start, error 80070057. Vulkan finds no graphics chip either. Look at the graphics driver of the container."},
-            {"graphics vulkan=Turnip,_Vulkan_1.3.1","The test stopped while DirectX 11 started. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
-            {"vulkan cores=4","The test stopped while it looked for the graphics chip."},{"start","The test stopped at its start."}};
+            {"graphics vulkan=Turnip,_Vulkan_1.3.1 end=crash","The test stopped while DirectX 11 started, with a crash. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
+            {"vulkan cores=4 end=silence","The test stopped while it looked for the graphics chip, without an answer."},{"start","The test stopped at its start."},
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1","Turnip draws 30 pictures a second. No button of the controller was pressed."}};
         for(int i=0;i<results.length;i++){
             text(own,WinlatorCheck.RESULT,"stage="+results[i][0].replace(" ","\r\n").replace('_',' ')+"\r\n");
             WinlatorCheck check=WinlatorCheck.read(client);
-            check(check.text().equals(results[i][1])&&check.good()==i<2,check.good()+" "+check.text());
+            check(check.text().equals(results[i][1])&&check.good()==results[i][1].contains(" draws "),check.good()+" "+check.text());
+            check(check.over()==!results[i][0].equals("start"),"over: "+results[i][0]);
         }
         text(own,WinlatorCheck.RESULT,"nonsense");
         check(WinlatorCheck.read(client)==null,"nonsense");

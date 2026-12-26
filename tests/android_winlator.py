@@ -181,7 +181,7 @@ def whole():
     pack = os.environ.get('E4_PACK')
     if pack:   # This one has no release yet, so it takes the way of an imported file.
         ui.adb('push', pack, '/data/local/tmp/pack.zip')
-        servers.inside('am start-foreground-service -n %s/io.github.russianranger.exile4android.Session -a install-server -d file:///data/local/tmp/pack.zip' % ui.id)
+        servers.inside('am start-foreground-service --user 0 -n %s/io.github.russianranger.exile4android.Session -a install-server -d file:///data/local/tmp/pack.zip' % ui.id)
     else:
         ui.click('Download')
         ui.click('Continue')
@@ -214,7 +214,7 @@ def whole():
     shown('Last test: ')
     ui.save('tested')
     # The library that the guide recommends, and not the translated one. Without an Adreno it cannot start here.
-    assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and facts['sound'] == '1' and facts['cores'] == '4', facts
+    assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and 'end' not in facts and facts['cores'] == '4', facts
     said = shell("cd '%s/LocalExile' && cat watch_*.log" % GAME)
     print(*said.splitlines()[:40], sep='\n')
     assert re.search(r'DXVK: +v?2[.]4[.]1', said), 'another graphics layer'

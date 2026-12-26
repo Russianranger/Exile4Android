@@ -105,6 +105,12 @@ public final class VitalsTest {
             s.players=1;check(s.run(60,false)==-1,"stopped although he plays");
             s.players=0;long begun=s.now/1000,ended=s.run(60,false);
             check(ended-begun>=5&&ended-begun<=15&&s.closes==0&&s.watch.reason().equals("The game was closed after 20 min")&&!s.watch.failed(),"after "+(ended-begun)+" s: "+s.watch.reason());
+            // He leaves a few seconds after the start, because the picture stays black. That has to be noticed as well.
+            s=new Stage(true);
+            s.line="wait";holder=helper();s.run(2,false);s.line="run 0 100 40";s.run(2,false);
+            holder.destroyForcibly().waitFor();
+            begun=s.now/1000;ended=s.run(60,false);
+            check(ended-begun>=5&&ended-begun<=15&&s.watch.failed()&&s.watch.reason().equals("The game was closed after 0 s"),"left at once, after "+(ended-begun)+" s: "+s.watch.reason());
             // He presses the button in this app instead. There is nothing to wait for, and nothing to ask.
             s=new Stage(true);
             s.line="run 1200 600000 4096";holder=helper();s.run(20,false);holder.destroyForcibly().waitFor();
@@ -285,6 +291,10 @@ public final class VitalsTest {
         s.counting=true;s.processor=94;check(s.run(300,false)==-1&&s.warnings.isEmpty(),"a warm processor is normal");
         s.processor=96;check(s.run(300,false)==-1&&s.warnings.size()==1&&s.warnings.get(0).contains("processor 96 °C"),"warnings "+s.warnings);
         s.processor=106;check(s.run(60,false)>0&&s.closes==1&&s.watch.reason().equals("The device got too hot, processor 106 °C. Let it cool down"),s.watch.reason());
+        // Looking more often than usual does not make one odd value three.
+        s=new Stage(true);
+        s.line="wait";s.temperature=600;s.run(4,false);s.temperature=300;
+        check(s.run(60,false)==-1&&s.closes==0&&s.warnings.isEmpty(),"one odd value at the start");
         // While the game is still starting: it has to close as well, and the player has to know.
         s=new Stage(true);
         s.line="wait";s.temperature=480;s.answer=999999;

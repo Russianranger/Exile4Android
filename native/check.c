@@ -1,7 +1,7 @@
 /*
  * What Winlator offers the game on this device, found out without the game: "watch.exe check" shows a moving picture for
  * twelve seconds, plays a tone and listens to the controller. check.txt tells the app what came of it, one name=value in
- * each line. It is written after every step, so a step that never ends is known too.
+ * each line. It is written after every step, so the step of a crash is known too.
  *
  *   stage    the step that has begun last: start, vulkan, graphics, picture, done
  *   cores    how many of them it may use
@@ -11,7 +11,11 @@
  *   chip     its name through DirectX
  *   picture  right, or the color that came out in place of the expected one
  *   frames, ms, slowest   how many pictures in how much time, and the longest wait for one
- *   sound, pad, touch     1 if there was any
+ *   sound    1 if a tone was played to its end
+ *   pad      1 if there is a controller, which Winlator can also only pretend
+ *   used     1 if one of its buttons or its left stick was used
+ *   touch    1 if a key or the screen was used
+ *   end      from watch.c, if this did not come to its end: crash, or silence
  */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
@@ -86,23 +90,26 @@ static const char *kind(HMODULE library)
     return *(const ULONGLONG *)(base + place.VirtualAddress + 0xc8) ? "native" : "translated";
 }
 
-/* A short, soft tone. */
+/* A short, soft tone. The system marks it as done when it was played to its end. */
+static WAVEHDR sound;
 static void tone(void)
 {
     enum { RATE = 22050, COUNT = RATE * 6 / 10 };
-    struct { char riff[4]; DWORD size; char wave[8]; DWORD length; WORD format, channels; DWORD rate, bytes; WORD block, bits; char data[4]; DWORD all; } head =
-        {"RIFF", sizeof head - 8 + COUNT * 2, "WAVEfmt ", 16, 1, 1, RATE, RATE * 2, 2, 16, "data", COUNT * 2};
-    char *sound = malloc(sizeof head + COUNT * 2);   /* It has to stay until the tone is over. */
-    if (!sound) return;
-    short *samples = (short *)(memcpy(sound, &head, sizeof head) + sizeof head);
+    static short samples[COUNT];
+    const WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, RATE, RATE * 2, 2, 16, 0};
+    HWAVEOUT out;
     double before = -0.13951, now = 0, next;   /* 490 Hz: every value follows from the two before it. */
     for (int i = 0; i < COUNT; i++, before = now, now = next) {
         next = 1.98050 * now - before;
         samples[i] = (short)(now * 9000 * (COUNT - i) / COUNT * (i < 400 ? i / 400.0 : 1));
     }
     HMODULE library = LoadLibraryW(L"winmm.dll");
-    BOOL (WINAPI *play)(const char *, HMODULE, DWORD) = library ? (void *)GetProcAddress(library, "PlaySoundA") : NULL;
-    fact("sound", "%d", play && play(sound, NULL, SND_MEMORY | SND_ASYNC | SND_NODEFAULT));
+    MMRESULT (WINAPI *open)(HWAVEOUT *, UINT, const WAVEFORMATEX *, DWORD_PTR, DWORD_PTR, DWORD) = library ? (void *)GetProcAddress(library, "waveOutOpen") : NULL;
+    MMRESULT (WINAPI *prepare)(HWAVEOUT, WAVEHDR *, UINT) = library ? (void *)GetProcAddress(library, "waveOutPrepareHeader") : NULL;
+    MMRESULT (WINAPI *play)(HWAVEOUT, WAVEHDR *, UINT) = library ? (void *)GetProcAddress(library, "waveOutWrite") : NULL;
+    sound.lpData = (char *)samples;
+    sound.dwBufferLength = sizeof samples;
+    if (open && prepare && play && !open(&out, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) && !prepare(out, &sound, sizeof sound)) play(out, &sound, sizeof sound);
 }
 
 static DWORD (WINAPI *pad_state)(DWORD, XINPUT_STATE *);
@@ -111,7 +118,7 @@ static DWORD (WINAPI *pad_state)(DWORD, XINPUT_STATE *);
 static float pads(void)
 {
     static const WCHAR *const names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
-    static int seen;
+    static int seen, used;
     XINPUT_STATE state;
     float place = -1;
     for (int i = 0; i < 3 && !pad_state; i++) {
@@ -125,6 +132,7 @@ static float pads(void)
         if (state.Gamepad.wButtons) pressed = 1;
         if (abs(state.Gamepad.sThumbLX) > 8000) place = 0.5f + state.Gamepad.sThumbLX / 70000.0f;
     }
+    if ((pressed || place >= 0) && !used++) fact("used", "1");
     return place;
 }
 
@@ -262,6 +270,8 @@ void check(HINSTANCE self)
     vulkan();
     fact("stage", "graphics");
     picture(window);
+    for (int i = 0; i < 20 && !(sound.dwFlags & WHDR_DONE); i++) Sleep(100);
+    fact("sound", "%d", sound.dwFlags & WHDR_DONE ? 1 : 0);
     fact("stage", "done");
     DestroyWindow(window);
 }

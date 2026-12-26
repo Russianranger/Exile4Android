@@ -38,7 +38,7 @@ final class SessionWatch {
     private final boolean guard;
     private GameState game;
     private String sign="";
-    private long looked=-1,closing=-1,over=-1,warned=-1,signed=-1,active=-1;
+    private long looked=-1,measured=-1,closing=-1,over=-1,warned=-1,signed=-1,active=-1;
     private int memory,players;
     /** Why the session ends, if not because the player wanted it. */
     private String reason="";
@@ -55,9 +55,10 @@ final class SessionWatch {
      * @return whether the servers should do that now
      */
     boolean step(long now,boolean asked){
-        if(looked>=0&&now-looked<(asked||closing>=0?CLOSING:LOOK))return false;
+        if(looked>=0&&now-looked<(asked||closing>=0||game.fresh()?CLOSING:LOOK))return false;
         looked=now;
-        vitals.add(host.gauges());
+        // Always at the same distance, or one odd value could count three times.
+        if(measured<0||now-measured>=LOOK){measured=now;vitals.add(host.gauges());}
         game=host.game();
         memory=Math.max(memory,game.megabytes);
         String last=game.kind+game.seconds;

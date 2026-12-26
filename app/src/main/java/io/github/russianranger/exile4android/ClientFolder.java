@@ -60,7 +60,8 @@ final class ClientFolder {
     /** Whether there is anything in this folder that undo takes out, also after a setup that was cut off. */
     static boolean changed(File folder){
         return LoginList.kept(folder).isFile()||new File(folder,"Game.patched.exe").isFile()
-            ||new File(folder,"Game.exe").isFile()&&original(folder)>=PROGRAM||GameData.kept(folder);
+            ||new File(folder,"Game.exe").isFile()&&original(folder)>=PROGRAM||GameData.kept(folder)
+            ||Winlator.file(folder).isFile()||WinlatorCheck.shortcut(folder).isFile();
     }
     /**
      * Takes out what setup has put in. The patched copy goes first: if this is cut off, no game starts any more, and it can
