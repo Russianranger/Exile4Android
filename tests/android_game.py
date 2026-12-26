@@ -412,8 +412,12 @@ def play():
         tap_below((430, 300 + step % 5 * 60))
         if len(windows_of_app()) > 1:
             break
+        # Above it is the button for the diagnostics. That opens the system's file picker.
+        if 'documentsui' in shell('dumpsys window windows'):
+            shell('input -d %d keyevent KEYCODE_BACK' % panel[0])
+            time.sleep(2)
     ui.save('two-screens-note')
-    assert len(windows_of_app()) == 2, 'no dialog'
+    assert len(windows_of_app()) == 2, 'no dialog, but %s' % re.findall(r'Window #\d+ Window\{(.*?)\}', shell('dumpsys window windows'))
     for _ in range(3):   # The first one may only close the keyboard.
         shell('input -d %d keyevent KEYCODE_BACK' % panel[0])
         time.sleep(1)

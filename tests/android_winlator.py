@@ -427,5 +427,7 @@ if __name__ == '__main__':
         whole()
     finally:
         print('Open Windows programs:', *windows(), sep='\n')
-        print(shell('logcat -d | grep -E " E AndroidRuntime|XServerDisplay|GuestProgram|winhandler|Exile4" | tail -40'))
+        # Why something has ended, and what the player's side did meanwhile.
+        print(shell('logcat -d | grep -E " E AndroidRuntime|Killing|Phantom|lmkd|Fatal signal|Abort message|restartIfDisabled|GuestProgram|Exile4" | grep -v CompositionEngine | tail -50 | cut -c1-240'))
+        print(shell('logcat -b crash -d | tail -60 | cut -c1-240'))
         ui.evidence()
