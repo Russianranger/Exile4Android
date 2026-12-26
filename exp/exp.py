@@ -53,5 +53,7 @@ w.counting()
 shell('am force-stop ' + w.WINLATOR)
 import os
 which = os.environ['WHICH'].split()
+KINDS = {'fast': ('stand-in.exe', 'fexcorePreset=PERFORMANCE\n'), 'fast-silent': ('silent.exe', 'fexcorePreset=PERFORMANCE\n'),
+         'long': ('stand-in.exe', 'fexcorePreset=PERFORMANCE\n', 7, 42), 'long-careful': ('stand-in.exe', '', 7, 42)}
 for name in which:
-    attempt(name, *{'aaudio': ('stand-in.exe', ''), 'opensles': ('stand-in.exe', 'alsaAudioApi=opensles\n'), 'silent': ('silent.exe', '')}[name])
+    attempt(name, *KINDS[name])
