@@ -55,7 +55,11 @@ begin deaf; await 'run 0' 30; : >"$own/game.close"; sleep 8; case $(status) in r
 echo "It crashes"
 begin 'crash 3'; await crash 40; : >"$own/game.close"; await end 6; gone
 echo "It starts itself anew"
-begin 'again 4'; await 'run 1' 30; await 'run 3' 40; [[ $(status) =~ ^run\ 3[0-9]\ [0-9]+\ [0-9]+\ [0-9]+$ ]] || fail "no word about its threads: $(status)"; sleep 2; case $(status) in run*) ;; *) fail 'taken for an end' ;; esac; : >"$own/game.close"; await end 6; gone
+# The time between the two does not count, so the first ten seconds can also be nine. From the third line on there is a word about the threads.
+begin 'again 4'; await 'run [19]' 40
+for ((i = 0; i < 80; i++)); do [[ $(status) =~ ^run\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]] && break; sleep 0.5; done
+[ $i -lt 80 ] || fail "no word about its threads: $(status)"
+sleep 2; case $(status) in run*) ;; *) fail 'taken for an end' ;; esac; : >"$own/game.close"; await end 6; gone
 echo "The player's own settings"
 prepare keep; rm -rf "$home"/prefix/drive_c/users/*/Documents
 begin 'for 5'; await end 40; gone; grep -q 'settings=no' "$game/started.txt" || fail 'settings of ours'
