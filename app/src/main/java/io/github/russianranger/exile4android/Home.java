@@ -29,6 +29,8 @@ public final class Home extends Activity {
     boolean asking;
     /** Since when Winlator is open for its test, or 0. */
     long checking;
+    /** What the test looks for on the network. It outlives a new start of this screen. */
+    static WinlatorCheck.Answer answer;
     long opened;
     List<String> winlators=new ArrayList<>();
     boolean compact;
@@ -335,6 +337,15 @@ public final class Home extends Activity {
             say(next==0?"Winlator no longer limits the game. The limit in the game's own menu stays."
                 :"From the next start Winlator holds the game at "+next+" FPS. "+(next==30?"":"The game's own menu has a limit too, which starts at 30."));
         });
+        if(!playing)lastSession();
+    }
+    /** What the last session was like, and what to change for the next one. */
+    void lastSession(){
+        List<Map<String,String>> rows=SessionList.read(Session.client(this));
+        if(rows.isEmpty()||rows.get(rows.size()-1).getOrDefault("fps","").isEmpty())return;
+        Map<String,String> last=rows.get(rows.size()-1);
+        String advice=SessionList.advice(last);
+        card("Last session   ·   "+last.get("fps")+" FPS, at worst "+last.getOrDefault("fps_low","?"),SessionList.line(last)+(advice.isEmpty()?"":"\n"+advice));
     }
     /** Frames per second at most, or 0. Nothing saves more power than a low one. */
     int limit(){return prefs.getInt("limit",30);}
@@ -384,7 +395,13 @@ public final class Home extends Activity {
     void checked(boolean gone){
         WinlatorCheck check=WinlatorCheck.read(Session.client(this));
         if(!gone&&(check==null||!check.over()))return;
+        // Its pictures have left a frame rate in Winlator's log, if there is one.
+        if(check!=null&&check.draws()){
+            long began=System.currentTimeMillis()-(SystemClock.elapsedRealtime()-checking);
+            prefs.edit().putBoolean("frames",FrameRate.on(storage(),WinlatorCheck.FIRST.replaceFirst("[.].*",""),began)).apply();
+        }
         checking=0;
+        answer(null);
         if(check==null)
             confirm("The test left no result","Either Winlator closed at once, because it has no container "+prefs.getInt("container",1)+". Or it did not find your game folder, because that container lacks the drive that this card names. Close Winlator completely before you try again.","Open Winlator",this::openWinlator);
         render(true);
@@ -393,17 +410,22 @@ public final class Home extends Activity {
     Winlator.Choice choice(){
         return new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false));
     }
+    private static void answer(WinlatorCheck.Answer next){
+        if(answer!=null)answer.close();
+        answer=next;
+    }
     /** What Winlator offers the game on this device, without the game, its servers or their heat. */
     void testWinlator(){
         File client=Session.client(this);
         confirm("Test Winlator?","Winlator opens for about 20 seconds. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. Then this app comes back with the result. If it does not come back within a minute, press Back and the red button.\n\nThe game does not run, so the device hardly warms up. The test leaves a few small files in the folder LocalExile in your game folder. Undo deletes them.","Start",()->{
             try{
                 Winlator.check(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice());
+                answer(new WinlatorCheck.Answer(client));
                 startActivity(winlator(winlators.get(0),WinlatorCheck.shortcut(client)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
                 checking=SystemClock.elapsedRealtime();
             }catch(Stop reason){say(reason.getMessage());}
             catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
-            catch(ActivityNotFoundException|SecurityException e){say("This Winlator does not let other apps start a game.");}
+            catch(ActivityNotFoundException|SecurityException e){answer(null);say("This Winlator does not let other apps start a game.");}
         });
     }
     void openGame(){
@@ -531,6 +553,7 @@ public final class Home extends Activity {
         LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0))+" "+version(this,winlators.get(0)):"Not found"),detail);
         WinlatorCheck last=client==null?null:WinlatorCheck.read(client);
         if(found&&last!=null){text(c,"Last test: "+last.text(),13,last.good()?SEA:ERR,false);gap(c,12);}
+        if(found&&prefs.contains("frames")){text(c,prefs.getBoolean("frames",false)?"The app measures the frame rate of the game.":FRAMES,13,DIM,false);gap(c,12);}
         LinearLayout buttons=row(c);
         button(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
         if(!found)return;
@@ -630,6 +653,7 @@ public final class Home extends Activity {
         gap(page,12);text(page,"Recent tasks",14,GOLD,true);gap(page,6);
         text(page,prefs.getString("history","Run a test or create a backup to see timings."),12,DIM,false).setTypeface(Typeface.MONOSPACE);
     }
+    private static final String FRAMES="The app can also measure the frame rate. For that, open Winlator, go to Settings and switch on Enable Wine debug under Logs. Games started from this app write little there. Others write more, which can slow them down.";
     /** The latest game sessions, and what the player has noted about them. */
     void sessions(){
         File client=Session.client(this);
@@ -639,6 +663,9 @@ public final class Home extends Activity {
         for(int i=rows.size()-1;i>=Math.max(0,rows.size()-4);i--)text.append(text.length()==0?"":"\n").append(SessionList.line(rows.get(i)));
         LinearLayout c=card("Game sessions",text.length()==0?prefs.getString("sessionResult",""):text.toString());
         if(text.length()>0&&prefs.contains("sessionResult")){text(c,"The last one in detail: "+prefs.getString("sessionResult",""),12,DIM,false);gap(c,12);}
+        String advice=rows.isEmpty()?"":SessionList.advice(rows.get(rows.size()-1));
+        if(!advice.isEmpty()){text(c,advice,13,GOLD,false);gap(c,12);}
+        else if(prefs.contains("frames")&&!prefs.getBoolean("frames",false)){text(c,FRAMES,12,DIM,false);gap(c,12);}
         if(!rows.isEmpty())button(row(c),"Note about the last one",false,()->{
             LinearLayout form=layout(false);pad(form,22,8);
             text(form,"What did you see? The table LocalExile/"+SessionList.NAME+" in your game folder keeps it, so that you can compare settings.",13,0xffd8dfe4,false);

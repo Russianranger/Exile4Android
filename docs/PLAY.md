@@ -20,6 +20,8 @@ You need:
    Reading the game data is the longest part. It takes a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect much longer here, perhaps an hour. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. The data has to be read only once: a copy stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
 4. **Winlator.** Install [Winlator Ludashi 5.1](https://github.com/StevenMXZ/Winlator-Ludashi/releases/tag/5.1) from the file **bionic-vanilla.apk**, 603 MB. The file **bionic-ludashi.apk** calls itself a benchmark, for which some devices switch to full power. Other variants from version 4.1 on should work too, but only this one is tested.
 
+   If Android refuses to install it because of a conflict, you have an older one with another signature. It has to be uninstalled first, and its containers go with it.
+
    Open it, press **Continue** on each page, which keeps **Proton 11**, and then **Grant permissions**. Allow it to access all files, or it cannot see your game. When it lists **Container-1**, it is ready.
 
    One change there saves power: tap the pencil of **Container-1**, then **Compatibility → DXVK Version**, scroll down and tap **2.4.1-arm64ec-gplasync**. Winlator downloads it and uses it from then on. If the list only has 2.3.1 and 1.10.3, close it and open it again, because the rest comes over the network. This is the layer for DirectX 11, which the app uses at first. The versions that come with Winlator have to be translated, like the game itself.
@@ -32,7 +34,7 @@ You need:
 
 ## Log in, play, stop
 
-- **First login.** The game asks for an email. Type your account name there. Click into the password field, type the password and click **Log In**. Android's **Back** opens Winlator's menu, and its page **Input** has **Show Keyboard**. With **Save Login Details** ticked you do this only once. The game still lists its usual servers, such as Frankfurt or Texas. They all lead to your Thor now, so any of them will do. If you forget the password, press **Prepare again** and type a new one.
+- **First login.** The game asks for an email. Type your account name there. Click into the password field, type the password and click **Log In**. Android's **Back** opens Winlator's menu. There the mouse symbol leads to **Show Keyboard**, further down. With **Save Login Details** ticked you do this only once. The game still lists its usual servers, such as Frankfurt or Texas. They all lead to your Thor now, so any of them will do. If you forget the password, press **Prepare again** and type a new one.
 - **Stop.** Quit in the game's own menu. Winlator closes, this app comes back, and a few seconds later the servers have saved and stopped. A notification says so too. You can also pull down the notifications during the game and press **Save and stop**, which closes the game first. The red button in Winlator's menu ends the game at once, and the servers save then as well.
 - **Your characters** are copied into the game folder after every session, under `LocalExile/saves`. The last five copies stay, even when you uninstall the app. **Backups** can go back to one of them, and a new installation picks up the newest by itself. Before you uninstall the app, look there: the newest copy should be from your last session. If it is not, press **Copy now**.
 

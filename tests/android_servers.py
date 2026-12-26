@@ -40,9 +40,9 @@ def guests():
     return [row for row in shown.splitlines() if re.search(r'stub_server|libproot|server_session|LocalExile|sleep 7777', row) and ' Z ' not in row]
 
 
-def awake():
+def awake(why='task'):
     # Only the list of locks held now. A log of earlier ones follows it.
-    return re.search(r"PARTIAL_WAKE_LOCK\s+'Exile4Android:task'", ui.adb('shell', 'dumpsys', 'power').decode())
+    return re.search(r"PARTIAL_WAKE_LOCK\s+'Exile4Android:" + why + "'", ui.adb('shell', 'dumpsys', 'power').decode())
 
 
 def stopped(result):

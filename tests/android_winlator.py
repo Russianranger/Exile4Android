@@ -15,7 +15,7 @@ from android_game import GAME, press_play, shell, shown
 
 WINLATOR = 'com.winlator.vanilla'
 LAYER = '2.4.1-arm64ec-gplasync'
-app, winlator, client, taught, stand_in = sys.argv[1:]
+app, winlator, client, taught, stand_in, frames, archive, logins = sys.argv[1:]
 began = time.monotonic()
 
 
@@ -165,6 +165,37 @@ def native_layer():
     assert 'Container settings' not in names() and 'Container-1' in names(), names()
 
 
+def counting():
+    """The switch that the guide recommends. With it Winlator keeps what Wine says, and Wine tells the app the frame rate."""
+    name = 'Enable Wine debug'
+    press('Settings')
+    for _ in range(12):
+        if name in names():
+            break
+        shell('input swipe 1200 800 1200 400 400')
+        time.sleep(1.5)
+
+    def switch():
+        ui.adb('shell', 'uiautomator', 'dump', '/sdcard/e4.xml')
+        nodes = list(ET.fromstring(ui.adb('exec-out', 'cat', '/sdcard/e4.xml')).iter('node'))
+        place = [list(map(int, re.findall(r'\d+', n.get('bounds')))) for n in nodes if n.get('text') == name][0]
+        line = (place[1] + place[3]) // 2
+        for n in nodes:
+            left, top, right, bottom = map(int, re.findall(r'\d+', n.get('bounds')))
+            if n.get('checkable') == 'true' and top <= line <= bottom:
+                return n.get('checked') == 'true', (left + right) // 2, line
+        raise RuntimeError('No switch beside ' + name)
+
+    on, x, y = switch()
+    assert not on, 'on from the start'
+    shell('input tap %d %d' % (x, y))
+    time.sleep(2)
+    assert switch()[0], 'it stays off'
+    ui.save('wine-debug')
+    press('Containers')
+    say('Winlator keeps what Wine says')
+
+
 def whole():
     shell('settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000; '
           'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
@@ -174,6 +205,7 @@ def whole():
     say('Installed on Android', shell('getprop ro.build.version.release').strip(), shell('getprop ro.product.cpu.abi').strip())
     first_run()
     native_layer()
+    counting()
 
     # The server from its release, over the network, and the test that the guide asks for.
     shell('am start -n %s/io.github.russianranger.exile4android.Home' % ui.id)
@@ -200,6 +232,9 @@ def whole():
         servers.inside('cat /data/local/tmp/taught > ' + place + name)
     shell("mkdir -p '%s'" % Path(GAME).parent)
     ui.adb('push', client, GAME)
+    ui.adb('push', archive, '/data/local/tmp/archive')
+    ui.adb('push', logins, '/data/local/tmp/servers')
+    say(shell("chmod 755 /data/local/tmp/archive && /data/local/tmp/archive '%s/Content.ggpk' < /data/local/tmp/servers && df -h /data | tail -1" % GAME).strip())
     ui.reach('Choose folder')
     ui.click('Choose folder')
     game.pick()
@@ -218,6 +253,9 @@ def whole():
     ui.save('tested')
     # The library that the guide recommends, and not the translated one. Without an Adreno it cannot start here.
     assert facts['layer'] == 'native' and 'SwiftShader' in facts['vulkan'] and 'end' not in facts and facts['cores'] == '4', facts
+    # A Windows program in Winlator has reached the app, and the app has cleaned up behind itself.
+    assert facts['data'] == '0', 'an archive of this size cannot be opened: %s' % facts
+    assert facts['net'] == '0' and 'check.port' not in shell("ls '%s/LocalExile'" % GAME).split(), facts
     said = shell("cd '%s/LocalExile' && cat watch_*.log" % GAME)
     print(*said.splitlines()[:40], sep='\n')
     assert re.search(r'DXVK: +v?2[.]4[.]1', said), 'another graphics layer'
@@ -233,15 +271,25 @@ def whole():
     time.sleep(30)
     ui.save('preparing')
     result('Ready to play', 1800)
-    # From here on something has to run, so the program that setup has made gives way to one that can.
-    ui.adb('push', stand_in, GAME + '/Game.patched.exe')
+    # From here on something has to run, so the program that setup has made gives way to one that can. This one shows its
+    # pictures the way the game does, about thirty in a second.
+    ui.adb('push', frames, GAME + '/Game.patched.exe')
 
     # The player closes the game himself.
-    play('for 60', 'playing')
+    play('for 75', 'playing')
     first = started()
     print(first)
+    assert first['graphics'] == '00000000', 'step %s of Vulkan failed' % first['graphics']
+    servers.until('the frame rate', lambda: re.search(r'\b\d+ FPS', shell('dumpsys notification --noredact')), 60)
+    rate = int(re.search(r'\b(\d+) FPS', shell('dumpsys notification --noredact'))[1])
+    log = shell('ls /sdcard/Winlator/logs; tail -n 4 /sdcard/Winlator/logs/start_*.txt')
+    print(log)
+    say('The app says', rate, 'FPS, and Wine', re.findall(r'approx ([\d.]+)fps', log))
+    assert 10 <= rate <= 35, rate
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
+    # It can talk to the real servers, and the patch server answers it as it answers the game.
+    assert first['servers'].split() == ['12995:0', '18080:0', '20493:0', '6112:0'], first
     servers.until('the load of the game', lambda: re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), 60)
     programs = children()
     say(len(programs), 'child processes:', programs)
@@ -249,12 +297,30 @@ def whole():
     result(r'The game closed after \d+ s[.] Progress saved[.] Servers stopped')
     closed()
     ui.save('closed')
+    assert '[DISPLAY]' in shell("cat '%s/LocalExile/game.settings'" % GAME), 'the settings of the game did not come out'
+    # The others have a plain window with words in it.
+    ui.adb('push', stand_in, GAME + '/Game.patched.exe')
     # The graphics layer has written its log where the app looks for it.
     assert 'DXVK: ' in shell("cd '%s/LocalExile' && cat Game.patched_*.log" % GAME), 'no log of the graphics layer'
 
-    # The player looks at this app and stops there. Winlator freezes a covered game, so it has to come to the front first.
+    # The lid closes. Winlator freezes the game, the app gives the server time for one more save, and then everything may
+    # sleep. When the lid opens, the game goes on.
     play('')
     servers.until('some time in the game', lambda: seconds() >= 20, 60)
+    shell('input keyevent KEYCODE_SLEEP')
+    servers.until('the time for a last save', lambda: servers.awake('save'), 10)
+    time.sleep(25)
+    still = seconds()
+    assert not servers.awake('save') and not servers.awake(), 'something keeps the device awake'
+    time.sleep(15)
+    say('The lid is closed, and the game stands at', still, 's, and later at', seconds(), 's')
+    assert seconds() == still, 'the game runs with a closed lid'
+    shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+    servers.until('the game', lambda: seconds() > still, 40)
+    say('The lid is open, and the game goes on:', seconds(), 's')
+    assert front() == WINLATOR and re.search(r'game \d[.]\d cores', shell('dumpsys notification --noredact')), front()
+
+    # The player looks at this app and stops there. Winlator freezes a covered game, so it has to come to the front first.
     back()
     time.sleep(12)
     still = seconds()

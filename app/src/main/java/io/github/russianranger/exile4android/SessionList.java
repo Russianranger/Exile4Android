@@ -8,7 +8,7 @@ import java.util.*;
 /** One line for each game session, as a table in the game folder. Shows what a change of the settings has brought. */
 final class SessionList {
     static final String NAME="sessions.csv";
-    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","settings","limit","cool","translation","watts","processor_to","battery_from","battery_to","heat",
+    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","fps","fps_low","game_thread","settings","limit","cool","translation","watts","processor_to","battery_from","battery_to","heat",
         "servers_percent","servers_mb","game_cores","game_mb","slow_steps","end","note");
     private static final int ROWS=500;
 
@@ -68,17 +68,37 @@ final class SessionList {
         String settings=row.getOrDefault("settings","");
         parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":settings.isEmpty()?"game not opened":"own settings")+("yes".equals(row.get("cool"))?", cool mode":"")
             +("fast".equals(row.get("translation"))?", fast translation":""));
+        if(!row.getOrDefault("fps","").isEmpty())parts.add(row.get("fps")+" FPS, at worst "+row.getOrDefault("fps_low","?"));
         String limit=row.getOrDefault("limit","");
         if(!limit.isEmpty()&&!limit.equals("30"))parts.add(limit.equals("0")?"no limit":"limit "+limit);
         add(parts,row,"watts",""," W");
         add(parts,row,"processor_to","processor up to "," °C");
         if(!row.getOrDefault("battery_to","").isEmpty())parts.add("battery "+row.getOrDefault("battery_from","?")+" to "+row.get("battery_to")+" °C");
         add(parts,row,"game_cores","game "," cores");
+        add(parts,row,"game_thread","busiest thread ","%");
         add(parts,row,"servers_percent","servers ","% of a core");
         if(!"0".equals(row.getOrDefault("slow_steps","0")))add(parts,row,"slow_steps","server late ","×");
         add(parts,row,"end","","");
         add(parts,row,"note","","");
         return String.join(" · ",parts);
+    }
+    /**
+     * What to try next, or empty while the frame rate is good or nobody knows it. A game whose busiest thread fills its core
+     * waits for the processor. If that thread has time to spare, it waits for the graphics chip.
+     */
+    static String advice(Map<String,String> row){
+        int fps=number(row,"fps"),thread=number(row,"game_thread"),limit=number(row,"limit");
+        if(fps<=0||limit<0)return "";
+        int wanted=limit==0?60:limit;
+        if(fps>=wanted*.93)return "";
+        if(thread>=85)return "The processor holds the game back: its busiest thread needs a core almost for itself. "
+            +("yes".equals(row.get("cool"))?"Try full speed, under Setup.":!"fast".equals(row.get("translation"))?"Try fast translation, under Setup.":"Vulkan instead of DirectX 11 may leave it more time.");
+        if(thread>=0&&thread<65)return "The graphics chip seems to hold the game back. Try the other renderer on the Play page, or a lower resolution in the game's menu.";
+        return "";
+    }
+    private static int number(Map<String,String> row,String name){
+        String value=row.getOrDefault(name,"");
+        return value.matches("[0-9]{1,6}")?Integer.parseInt(value):-1;
     }
     private static void add(List<String> parts,Map<String,String> row,String name,String before,String after){
         String value=row.getOrDefault(name,"");

@@ -345,7 +345,16 @@ public final class Session extends Service {
         private final Gauges gauges=new Gauges(Session.this);
         private final String began=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
         private final boolean cool=cool(Session.this);
-        private long since,noticed;
+        private long since,noticed,framed;
+        /**
+         * The lid is closed. Winlator has frozen the game, and nothing keeps the device awake any more. The server saves
+         * every 15 seconds, so it gets the time for one more. After that everything may sleep.
+         */
+        private final PowerManager.WakeLock last=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Exile4Android:save");
+        private final BroadcastReceiver dark=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){last.acquire(20000);}
+        };
+        private FrameRate rate;
         /** Null until the servers are up. */
         SessionWatch watch;
         Play(File client,LocalGame game){this.client=client;this.game=game;}
@@ -354,18 +363,22 @@ public final class Session extends Service {
             // What the last game has left does not count.
             try{GameState.forget(client);}catch(IOException e){record("Old state of the game stays");}
             since=SystemClock.uptimeMillis();
+            rate=new FrameRate(Environment.getExternalStorageDirectory(),Winlator.FIRST.replaceFirst("[.].*",""),System.currentTimeMillis());
             watch=new SessionWatch(this,prefs(Session.this).getBoolean("guard",true));
             ready=true;change++;
             // The game keeps the device awake now. With the screen off, everything may sleep.
             if(awake.isHeld())awake.release();
+            last.setReferenceCounted(false);
+            registerReceiver(dark,new IntentFilter(Intent.ACTION_SCREEN_OFF));
             notices.notify(44,notification(""));
         }
         public boolean over(boolean asked){
             long now=SystemClock.uptimeMillis();
             boolean end=watch.step(now,asked);
-            String cost=watch.game();
-            String vitals=watch.vitals.live();
-            live=vitals+(vitals.isEmpty()||cost.isEmpty()?"":" · ")+cost;
+            if(now-framed>=5000){framed=now;rate.look(watch.playing());}
+            List<String> parts=new ArrayList<>(Arrays.asList(rate.live(),watch.vitals.live(),watch.game()));
+            parts.removeIf(String::isEmpty);
+            live=String.join(" · ",parts);
             if(watch.closing()&&!end)progress="Closing the game, then saving";
             // Every notice wakes the system's own screen, so not with every look.
             if(now-noticed>=30000){noticed=now;notices.notify(44,notification(""));}
@@ -386,11 +399,13 @@ public final class Session extends Service {
         /** Keeps what was measured, for the Diagnostics page and as a line in the game folder. */
         void keep(SharedPreferences p){
             if(watch==null){p.edit().putString("sessionResult",game.summary).apply();return;}
+            unregisterReceiver(dark);
+            if(last.isHeld())last.release();
             Vitals vitals=watch.vitals;
             game.world.look();
-            String cost=watch.game(),heat=vitals.summary();
+            String cost=watch.game(),heat=vitals.summary(),frames=rate.summary();
             int slow=game.world.slow();
-            p.edit().putString("sessionResult",game.summary+(heat.isEmpty()?"":" · "+heat)+(cost.isEmpty()?"":" · "+cost)+(slow==0?"":" · server late "+slow+"×")
+            p.edit().putString("sessionResult",game.summary+(frames.isEmpty()?"":" · "+frames)+(heat.isEmpty()?"":" · "+heat)+(cost.isEmpty()?"":" · "+cost)+(slow==0?"":" · server late "+slow+"×")
                 +(watch.reason().isEmpty()?"":" · "+watch.reason())).apply();
             Map<String,String> row=new HashMap<>();
             row.put("date",began);row.put("app",BuildConfig.VERSION_NAME);
@@ -399,6 +414,8 @@ public final class Session extends Service {
             Winlator.Choice last=choice;
             if(last!=null){row.put("settings",last.settings);row.put("limit",String.valueOf(last.limit));row.put("translation",last.fast?"fast":"careful");}
             row.put("cool",cool?"yes":"no");
+            if(rate.known()){row.put("fps",String.format(Locale.US,"%.0f",rate.usual()));row.put("fps_low",String.format(Locale.US,"%.0f",rate.low()));}
+            if(watch.thread()>=0)row.put("game_thread",String.valueOf(watch.thread()));
             if(vitals.watts()>0)row.put("watts",String.format(Locale.US,"%.1f",vitals.watts()));
             if(vitals.first()!=null&&vitals.first().temperature>0){
                 row.put("battery_from",String.valueOf(vitals.first().temperature/10));row.put("battery_to",String.valueOf(vitals.hottest()/10));
@@ -407,6 +424,8 @@ public final class Session extends Service {
             if(vitals.heat()>=0)row.put("heat",String.valueOf(vitals.heat()));
             if(game.load!=null){row.put("servers_percent",String.format(Locale.US,"%.0f",game.load[0]+game.load[1]));row.put("servers_mb",String.format(Locale.US,"%.0f",game.load[2]));}
             GameState state=watch.state();
+            // A game that was there for so long has shown pictures. If nothing came of them, Winlator's setting is off.
+            if(rate.seen()||state.seconds>=60)p.edit().putBoolean("frames",rate.seen()).apply();
             if(state.cores()>0){row.put("game_cores",String.format(Locale.US,"%.1f",state.cores()));row.put("game_mb",String.valueOf(watch.memory()));}
             row.put("slow_steps",String.valueOf(slow));row.put("end",watch.reason());
             try{SessionList.add(client,row);}catch(IOException e){record("The game folder did not take the session's line");}

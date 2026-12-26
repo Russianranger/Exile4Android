@@ -321,12 +321,30 @@ def play():
     status('run 1200 3000000 2048')
     time.sleep(6)
     assert len(servers.guests()) >= 4, servers.guests()
+    # His character is in the world. The game is slow, Wine says so in Winlator's log, and one thread fills its core.
+    world = 'no_backup/game/gateway-1.log'
+    servers.inside('echo "10:00:00.000 [gateway] 127.0.0.1:50000 ticket 0x0000abcd: Someone" >> ' + world)
+    time.sleep(6)
+    status('run 1210 3000000 2048 96')
+    said = False
+    for _ in range(14):   # The notification follows every half minute.
+        shell("for i in 1 2 3 4; do echo '0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 21.97fps, total 22.10fps'; done >> /sdcard/Winlator/logs/start_2026-12-26_12-00-00.txt")
+        time.sleep(3)
+        said = said or '22 FPS' in shell('dumpsys notification --noredact')
+    assert said, 'no word about the frame rate'
+    servers.inside('echo "10:20:00.000 [gateway] DISCONNECT 127.0.0.1:50000 total=1 after 1200 s: quit" >> ' + world)
     status('end 1230 3000000 2048 00000000')
     result('The game closed after 21 min. Progress saved. Servers stopped')
     assert 'The game closed after 21 min' in shell('dumpsys notification --noredact')
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The game closed after 21 min')
+    ui.reach('Last session   ·   22 FPS, at worst 22')
     ui.save('closed')
+    shown('Try full speed, under Setup.')
+    ui.click('Setup')
+    ui.reach('Open Winlator')
+    shown('The app measures the frame rate of the game.')
+    ui.click('Play')
 
     # It gets hot: first a warning over the game, then the end. The game is asked to close before the servers stop.
     press_play()
@@ -361,6 +379,9 @@ def play():
     table = shell("cat '%s/LocalExile/sessions.csv'" % GAME).splitlines()
     print(*table, sep='\n')
     assert len(table) == 6, table
+    head = table[0].split(',')
+    slow = dict(zip(head, table[3].split(',')))
+    assert (slow['fps'], slow['fps_low'], slow['game_thread'], slow['minutes'] != '') == ('22', '22', '96', True), slow
 
     # With a second screen the app can move there. Then it no longer covers the game, so the game can close itself.
     shell('settings put global overlay_display_devices 930x810/315')

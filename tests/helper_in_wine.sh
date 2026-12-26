@@ -14,7 +14,7 @@ screen=$!
 exit_all() { "${run[@]}" "$(dirname "$wine")/wineserver" -k 2>/dev/null || "${run[@]}" /usr/lib/wine/wineserver64 -k 2>/dev/null || true; }
 trap 'exit_all; kill $screen; rm -rf "$home"' EXIT
 bash tools/build_helper.sh
-x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$game/Game.patched.exe" tests/stand_in_game.c -lgdi32
+x86_64-w64-mingw32-gcc -std=c11 -Os -s -Wall -Wextra -Werror -municode -mwindows -o "$game/Game.patched.exe" tests/stand_in_game.c -lgdi32 -lws2_32
 bash tests/compile.sh "$home/classes" 2>/dev/null
 prepare() { java -cp "$home/classes" io.github.russianranger.exile4android.WinlatorTest prepare "$game" "$1"; }
 status() { [ ! -e "$own/game.status" ] || tr -d '\r' <"$own/game.status"; }
@@ -39,8 +39,12 @@ begin 'for 14'; await run 60; await 'end 1' 40; gone
 grep -q 'front=1' "$game/started.txt" && grep -q 'device_type=DirectX11' "$game/started.txt" && grep -q 'patching-server 127.0.0.1:12995' "$game/started.txt" || fail "started $(cat "$game/started.txt")"
 grep -qx $'dx11\r' "$own/settings.applied" || fail 'settings not in place'
 [[ $(status) =~ ^end\ 1[2-6]\ [0-9]+\ [0-9]+\ 00000000$ ]] || fail 'how long it ran, or how it ended'
+# What the game has made of its settings goes to the app, and the login in the same file does not.
+printf '[LOGIN]\r\naccount=somebody\r\n[SOUND]\r\nmute=true\r\n' >>"$(ls "$home"/prefix/drive_c/users/*/Documents/"My Games/Path of Exile/production_Config.ini" | head -1)"
 echo "It is asked to close"
 begin ''; await 'run 0' 30; sleep 2; locked || fail 'no lock'; : >"$own/game.close"; await end 6; gone; [ ! -e "$own/game.close" ] || fail 'the wish is still there'
+[ "$(tr -d '\r' <"$own/game.settings" | grep -c -x -e device_type=DirectX11 -e renderer_type=DirectX11 -e networking_type=lockstep -e mute=true)" = 4 ] || fail "settings $(cat "$own/game.settings")"
+! grep -q -e LOGIN -e somebody -e GENERAL "$own/game.settings" || fail 'too much of the settings'
 ! locked || fail 'the lock is still there'
 echo "Winlator ends everything"
 begin ''; await 'run 0' 30; locked || fail 'no lock'; exit_all; gone; case $(status) in run*) ;; *) fail 'who has said more?' ;; esac; ! locked || fail 'the lock is still there'
@@ -51,7 +55,11 @@ begin deaf; await 'run 0' 30; : >"$own/game.close"; sleep 8; case $(status) in r
 echo "It crashes"
 begin 'crash 3'; await crash 40; : >"$own/game.close"; await end 6; gone
 echo "It starts itself anew"
-begin 'again 4'; await 'run 1' 30; sleep 2; case $(status) in run*) ;; *) fail 'taken for an end' ;; esac; : >"$own/game.close"; await end 6; gone
+# The time between the two does not count, so the first ten seconds can also be nine. From the third line on there is a word about the threads.
+begin 'again 4'; await 'run [19]' 40
+for ((i = 0; i < 80; i++)); do [[ $(status) =~ ^run\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]] && break; sleep 0.5; done
+[ $i -lt 80 ] || fail "no word about its threads: $(status)"
+sleep 2; case $(status) in run*) ;; *) fail 'taken for an end' ;; esac; : >"$own/game.close"; await end 6; gone
 echo "The player's own settings"
 prepare keep; rm -rf "$home"/prefix/drive_c/users/*/Documents
 begin 'for 5'; await end 40; gone; grep -q 'settings=no' "$game/started.txt" || fail 'settings of ours'
@@ -64,14 +72,23 @@ check() {
     gone; tr -d '\r' <"$own/check.txt" | paste -sd ' '; [ ! -e "$own/game.status" ] || fail 'taken for a game'
     for fact in "${@:2}"; do grep -q "^$fact" "$own/check.txt" || fail "no $fact"; done
 }
-check "Z:${own//\//\\}\\check.cmd" stage=done device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan= sound=
+# The app leaves the number of a port, and answers there with what it gets.
+python3 -I -c 'if True:
+    import socket, sys
+    door = socket.create_server(("127.0.0.1", 0))
+    open(sys.argv[1], "w").write(str(door.getsockname()[1]))
+    caller = door.accept()[0]
+    caller.sendall(caller.recv(4))' "$own/check.port" &
+sleep 1
+check "Z:${own//\//\\}\\check.cmd" stage=done net=0 device=0 picture=right layer=translated 'frames=[1-9][0-9]*' 'ms=1[01][0-9][0-9][0-9]' 'cores=[1-9][0-9]*' vulkan= sound=
 grep -q '^end=' "$own/check.txt" && fail 'trouble without a reason'
+wait $! || fail 'nobody has called'
 # A driver that crashes, and one that never comes back.
 for trouble in 'crash=*(volatile int *)self = 0' 'silence=Sleep(INFINITE)'; do
     echo "BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void *more) { return self && (why || more); }
         __declspec(dllexport) long WINAPI D3D11CreateDeviceAndSwapChain(void) { HMODULE self = GetModuleHandleW(L\"d3d11.dll\"); (void)self; ${trouble#*=}; return 1; }" |
         x86_64-w64-mingw32-gcc -include windows.h -shared -s -o "$own/d3d11.dll" -x c -
-    check "start watch.exe check 6" "end=${trouble%%=*}" stage=graphics
+    check "start watch.exe check 6" "end=${trouble%%=*}" stage=graphics net=10061   # Nobody is there any more.
 done
 rm "$own/d3d11.dll"
 echo "There is no game"
