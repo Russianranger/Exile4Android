@@ -7,6 +7,8 @@ docker run -itd --privileged --name android13 -p 5600:5555 "$image" androidboot.
     androidboot.redroid_dpi=390 androidboot.redroid_gpu_mode=guest >/dev/null
 curl -fsSL --retry 3 -o /tmp/winlator.apk "https://github.com/StevenMXZ/Winlator-Ludashi/releases/download/5.1/bionic-vanilla.apk"
 test "$(python3 -I tests/apk_signer.py /tmp/winlator.apk)" = e870d1c67cd197d13c52bc187632b9bbeff233d5abe0fb81a2833bf8f74a55ef
+mkdir -p /tmp/include && cp -r /usr/include/vulkan /usr/include/vk_video /tmp/include
+x86_64-w64-mingw32-gcc -std=c11 -Os -s -municode -mwindows -I/tmp/include -DFRAMES -o /tmp/frames.exe tests/stand_in_game.c -lgdi32 -lws2_32 -lwinmm
 x86_64-w64-mingw32-gcc -std=c11 -Os -s -municode -mwindows -o /tmp/stand-in.exe tests/stand_in_game.c -lgdi32 -lws2_32 -lwinmm
 sed "s/MMRESULT silent = sound();/MMRESULT silent = 9;/" tests/stand_in_game.c >/tmp/silent.c
 x86_64-w64-mingw32-gcc -std=c11 -Os -s -municode -mwindows -o /tmp/silent.exe /tmp/silent.c -lgdi32 -lws2_32 -lwinmm

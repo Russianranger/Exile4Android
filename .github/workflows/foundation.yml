@@ -11,14 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        which: ['fast fast', 'fast fast fast', 'fast-silent fast-silent', 'long long', 'long long-careful', 'long-careful long-careful']
+        which: ['pictures pictures', 'pictures-careful pictures-careful', 'pictures-long pictures-long', 'pictures pictures-careful', 'pictures-long pictures-careful']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64 python3-pil
+          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64 libvulkan-dev python3-pil
       - name: Try
         env:
           GH_TOKEN: ${{ github.token }}
