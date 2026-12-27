@@ -244,8 +244,10 @@ jobs:
           TEST_SIGNING_KEY: ${{ secrets.TEST_SIGNING_KEY }}
           APK: ${{ steps.look.outputs.apk }}
         run: |
+          # The version that the jobs above have tried. A newer one on the machine words its report differently.
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' >/dev/null
           mkdir signed
-          python3 -B tools/sign_test.py "apk/$APK" "signed/$APK" --build-tools "$(printf '%s\n' "$ANDROID_HOME"/build-tools/3[5-9].* | sort -V | tail -1)"
+          python3 -B tools/sign_test.py "apk/$APK" "signed/$APK" --build-tools "$ANDROID_HOME/build-tools/35.0.0"
       - name: Release it
         if: steps.look.outputs.sign && github.event_name == 'push'
         env:
