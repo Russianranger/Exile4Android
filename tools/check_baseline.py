@@ -109,7 +109,7 @@ def check_tracked():
                            r"|(^|/)(local\.properties|login-keys\.json|instance-secret\.bin)"
                            r"|[^/]*signing-(password|recovery)\.zip)$")
     for path in git("ls-files", "-z").split("\0"):
-        if not path or path == "signing/release-cert.pem":
+        if not path or path in ("signing/release-cert.pem", "signing/test-cert.pem"):
             continue
         require(not forbidden.search(path), f"sensitive or generated file in Git: {path}")
 
@@ -126,6 +126,7 @@ def main():
     report = ROOT / lock["report"]["path"]
     require(sha256(report) == lock["report"]["sha256"], "feasibility PDF changed")
     info = identity()
+    ssl.PEM_cert_to_DER_cert((ROOT / "signing/test-cert.pem").read_text())   # A certificate, and nothing beside it
     print(f"Verified {count} files from {len(EXPECTED)} revisions, the report and the public signing identity.")
     if not (ROOT / ".git").exists():
         print("Source archive. Git index and gitlinks were not checked.")

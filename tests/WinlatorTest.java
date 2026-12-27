@@ -73,7 +73,7 @@ public final class WinlatorTest {
             String windows=Winlator.path(game,game.getParentFile(),new File("/none"),'E');
             Winlator.Choice choice=new Winlator.Choice(args[2],1,30,"",false);
             Winlator.prepare(assets,game,windows,choice);
-            Winlator.check(assets,game,windows,choice);
+            Winlator.check(assets,game,windows,choice,"1 cool");
             return;
         }
         if(args.length>0){

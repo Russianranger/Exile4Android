@@ -237,10 +237,11 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
         check(self);
         return 0;
     }
+    if (!strncmp(arguments, "speed ", 6)) return speed(arguments + 6);
     if (*arguments) {   /* "check", and perhaps for how many seconds at most */
         const char *limit = arguments;
         while (*limit && *limit != ' ') limit++;
-        supervise(*limit ? atoi(limit) : 45);
+        supervise(*limit ? atoi(limit) : 90);
         leave();
         return 0;
     }

@@ -274,14 +274,15 @@ public final class VitalsTest {
         check(s.watch.thread()==95&&s.watch.playing(),"busiest thread "+s.watch.thread());
         s.line="end 50 60000 0 c0000005";s.run(30,false);
         check(s.watch.thread()==95&&s.watch.failed(),"after the end "+s.watch.thread());
-        String[][] cases={{"30","99","30","yes","careful",""},{"22","97","30","yes","careful","full speed"},{"22","97","30","no","careful","fast translation"},{"22","97","30","no","fast","Vulkan"},
-            {"22","40","30","yes","careful","graphics chip"},{"22","75","30","yes","careful",""},{"22","","30","yes","careful",""},{"","97","30","yes","careful",""},{"45","97","0","yes","careful","full speed"}};
+        String[][] cases={{"30","99","30","yes","careful","dx11",""},{"22","97","30","yes","careful","dx11","full speed"},{"22","97","30","no","careful","dx11","Vulkan"},{"22","97","30","no","careful","vulkan","Fast translation"},
+            {"22","97","30","no","fast","vulkan","on already"},{"22","40","30","yes","careful","dx11","graphics chip"},{"22","75","30","yes","careful","dx11",""},{"22","","30","yes","careful","dx11",""},{"","97","30","yes","careful","dx11",""},
+            {"45","97","0","yes","careful","dx11","full speed"}};
         for(String[] one:cases){
             Map<String,String> row=new HashMap<>();
-            String[] names={"fps","game_thread","limit","cool","translation"};
+            String[] names={"fps","game_thread","limit","cool","translation","settings"};
             for(int i=0;i<names.length;i++)row.put(names[i],one[i]);
             String advice=SessionList.advice(row);
-            check(one[5].isEmpty()?advice.isEmpty():advice.contains(one[5]),String.join(",",one)+": "+advice);
+            check(one[6].isEmpty()?advice.isEmpty():advice.contains(one[6]),String.join(",",one)+": "+advice);
             row.put("screen_off","40");row.put("asleep","3");
             String both=SessionList.advice(row);
             check(both.startsWith(advice)&&both.endsWith("Quit the game before a longer break.")&&both.contains("\n")==!advice.isEmpty(),both);
@@ -426,10 +427,11 @@ public final class VitalsTest {
             }
             check(Cores.groups(cpu).size()==3&&Cores.small(Cores.groups(cpu)).equals("0,1,2"),Cores.small(Cores.groups(cpu)));
             check(Cores.game(Cores.groups(cpu)).equals("3,4,5,6")&&Cores.more(Cores.groups(cpu)).equals("0,1,2,3,4,5,6"),"for the game: "+Cores.game(Cores.groups(cpu))+", more: "+Cores.more(Cores.groups(cpu)));
+            check(Cores.others(Cores.groups(cpu),true).equals("ff full")&&Cores.others(Cores.groups(cpu),false).equals("78 cool"),"the other mode: "+Cores.others(Cores.groups(cpu),true)+", "+Cores.others(Cores.groups(cpu),false));
             Files.write(new File(cpu,"policy0/related_cpus").toPath(),"0; rm -rf /\n".getBytes());
             check(Cores.groups(cpu).size()==2,"nonsense in a system file");
             ProfileStore.remove(new File(cpu,"policy3"));
-            check(Cores.small(Cores.groups(cpu)).isEmpty()&&Cores.game(Cores.groups(cpu)).isEmpty()&&Cores.more(Cores.groups(cpu)).isEmpty(),"a single kind of core");
+            check(Cores.small(Cores.groups(cpu)).isEmpty()&&Cores.game(Cores.groups(cpu)).isEmpty()&&Cores.more(Cores.groups(cpu)).isEmpty()&&Cores.others(Cores.groups(cpu),true).isEmpty(),"a single kind of core");
             // Four small and four large ones, as many devices have them. Two large ones alone would be too few for the game.
             for(String[] two:new String[][]{{"0 1 2 3","4 5 6 7","0,1,2,3","4,5,6,7"},{"0 1 2 3 4 5","6 7","0,1,2,3,4,5",""}}){
                 ProfileStore.remove(cpu);

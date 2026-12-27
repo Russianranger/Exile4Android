@@ -2,7 +2,7 @@
 
 An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
 
-**0.5.1 · December 26, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. It measures frame rate, heat and power while you play, and saves and stops when you close the game or when the device gets too hot. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 with an ARM64 processor, with the real servers, the real Winlator and a stand-in for the game. **It has not run with the real game yet**, so all performance targets stay open. The test app installs beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
+**0.6.0 · December 26, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. It measures frame rate, heat and power while you play, and saves and stops when you close the game or when the device gets too hot. A short test inside Winlator estimates beforehand how fast the game will run. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 with an ARM64 processor, with the real servers, the real Winlator and a stand-in for the game. **It has not run with the real game yet**, so all performance targets stay open. New versions of the test app install over the old one, and all of them beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
 
 [![The Play page with a prepared game folder](docs/screens/play.jpg)](docs/PLAY.md)
 
@@ -16,14 +16,14 @@ This picture is from the Android 13 emulator test, which uses a stand-in for the
 | [Roadmap](ROADMAP.md) | Milestones, dependencies and acceptance tests through stable releases |
 | [Handoff](HANDOFF.md) | Current state, known blockers and next implementation steps |
 | [Source inventory](resources/README.md) | Six exact upstream revisions, selected code, licenses and runtime checksums |
-| [Release signing](docs/SIGNING.md) | Permanent certificate, local verification, signing and recovery |
+| [Release signing](docs/SIGNING.md) | Permanent certificates of the app and of the test app, local verification, signing and recovery |
 | [Thor test plan](docs/DEVICE-TESTS.md) | Offline launch, frame delivery, shutdown and recovery tests |
 
 ## Intended experience
 
 Choose the folder with a compatible client once and create a local account. After that, **Play** starts Patch, Gateway and Auth on loopback, opens the game on the top screen and confirms the save at the end. Playing needs no PC, no streaming and no network connection. For now the game runs in Winlator, a separate app. This app's own Windows runtime is still a test. A lower-screen panel is optional.
 
-The first performance target is a stable **30 FPS** during the campaign at the lowest power. The app starts at 1280 × 720, and 1920 × 1080 follows from measurements on the device. Dense endgame maps and 60 FPS need measurements of their own. The intended client builds are 3.29.3c (327984 or 328126) and 3.29.3d (328228). The [pinned upstream allowlist](resources/localexile/src/GameServer.Core/Protocol/ClientBuilds.cs) defines the exact files.
+The first performance target is a stable **30 FPS** during the campaign at the lowest power. An [estimate](docs/PLAY.md#will-it-reach-30-fps) says that this is possible. The app starts at 1280 × 720, and 1920 × 1080 follows from measurements on the device. Dense endgame maps and 60 FPS need measurements of their own. The intended client builds are 3.29.3c (327984 or 328126) and 3.29.3d (328228). The [pinned upstream allowlist](resources/localexile/src/GameServer.Core/Protocol/ClientBuilds.cs) defines the exact files.
 
 ## Verify the checkout
 

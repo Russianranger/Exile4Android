@@ -7,11 +7,13 @@ import java.nio.file.Files;
 import java.util.*;
 
 /**
- * What native/check.c found out inside Winlator, without the game: whether the graphics chip draws the right picture and how
- * fast, and what else the game would find. It says after every step how far it has come.
+ * What native/check.c found out inside Winlator, without the game: whether the graphics chip draws the right picture, what
+ * else the game would find, and how fast this device is at that kind of work. It says after every step how far it has come.
  */
 final class WinlatorCheck {
-    static final String FIRST="check.cmd",RESULT="check.txt",PORT="check.port";
+    static final String FIRST="check.cmd",RESULT="check.txt",PORT="check.port",CORES="check.cores";
+    /** What one core of a Steam Deck gets done of the work in native/speed.c. Worked out from PCs: nobody has run it there. */
+    private static final int DECK=9000;
     private final Map<String,String> facts=new HashMap<>();
     private WinlatorCheck(){}
     static File shortcut(File client){return new File(ClientFolder.own(client),"Check.desktop");}
@@ -64,8 +66,10 @@ final class WinlatorCheck {
     /** Whether there is nothing more to come. */
     boolean over(){return fact("stage").equals("done")||!fact("end").isEmpty();}
     boolean good(){return draws()&&connects()&&opens();}
+    /** Whether it has come to the end of its first part. What it measures after that is an extra. */
+    private boolean through(){return fact("stage").matches("speed|done");}
     /** Whether the graphics chip has drawn what it should. */
-    boolean draws(){return fact("stage").equals("done")&&fact("picture").equals("right")&&rate()>0;}
+    boolean draws(){return through()&&fact("picture").equals("right")&&rate()>0;}
     /** Also true for a game in many files. */
     private boolean opens(){return fact("data").isEmpty()||fact("data").equals("0");}
     /** Also true when nobody was there to answer. */
@@ -74,9 +78,10 @@ final class WinlatorCheck {
     String text(){
         String last=chip()?"Vulkan finds "+name(fact("vulkan"))+".":"Vulkan finds no graphics chip either. Look at the graphics driver of the container.";
         String other=chip()?" "+last+" Try Vulkan under Game settings on the Play page, or another DXVK version.":" "+last;
-        if(!fact("stage").equals("done")){
+        String how=fact("end").equals("crash")?", with a crash":fact("end").equals("silence")?", without an answer":"";
+        if(!through()){
             String step=fact("stage").equals("vulkan")?"while it looked for the graphics chip":fact("stage").equals("graphics")?"while DirectX 11 started":fact("stage").equals("picture")?"while it drew":"at its start";
-            return "The test stopped "+step+(fact("end").equals("crash")?", with a crash":fact("end").equals("silence")?", without an answer":"")+"."
+            return "The test stopped "+step+how+"."
                 +(fact("stage").matches("graphics|picture")?other:"");
         }
         if(!fact("device").equals("0"))return "DirectX 11 does not start"+(fact("device").isEmpty()?"":", error "+fact("device"))+"."+other;
@@ -87,7 +92,29 @@ final class WinlatorCheck {
             // Winlator can pretend that there is a controller. Only a button says that it works.
             +(fact("used").equals("1")?"The controller works.":fact("pad").equals("1")?"No button of the controller was pressed.":"No controller was seen.")
             +(fact("sound").equals("1")?"":" The sound did not play.")
-            +(fact("layer").equals("translated")?" The graphics layer runs translated. Choose the DXVK version named above to save power.":"");
+            +(fact("layer").equals("translated")?" The graphics layer runs translated. Choose the DXVK version named above to save power.":"")
+            +(fact("stage").equals("speed")?" The test stopped while it measured the speed"+how+".":"");
+    }
+    /** How much of a Steam Deck's work one core does, in percent. */
+    private int share(String cores){return Math.round(number(cores)*100f/DECK);}
+    /** For the player: a first estimate of how the game will run, and what to change. Empty if nothing was measured. */
+    String speed(){
+        List<String> text=new ArrayList<>();
+        int cool=share(number("full")>0?"one":"cool"),full=share(number("full")>0?"full":"one"),best=Math.max(cool,full);
+        if(best>0)text.add("One core does "+(cool>0?cool+" % of a Steam Deck core's work in cool mode and "+full+" % at full speed":full+" % of a Steam Deck core's work")
+            // Six tenths of 45 to 60 are 27 to 36. See "Will it reach 30 FPS?" in docs/PLAY.md.
+            +". A player reports 45 to 60 FPS there outside the endgame, so 30 FPS look "+(best<45?"out of reach here":best<60?"possible here only in quiet places":cool>=60?"possible here in cool mode":cool>0?"possible here at full speed":"possible here")+".");
+        // The weakest chip that the game's maker asks for, as far as a picture of this size needs it.
+        if(number("flops")>0&&number("texels")>0)text.add(number("flops")>=630&&number("texels")>=26000?"The graphics chip is strong enough for 1280 × 720."
+            :"The graphics chip looks weak for 1280 × 720. Try a lower resolution in the game's menu if it stutters.");
+        if(number("one")>0&&number("swapped")>0){
+            boolean fast=fact("ordered").equals("0");
+            int more=Math.round((fast?number("one")*100f/number("swapped"):number("swapped")*100f/number("one"))-100);
+            text.add(more>=10?"Fast translation is "+more+" % faster than the careful one."+(fast?"":" Try it when everything else works.")
+                :"Fast translation brings "+(more<1?"nothing":"only "+more+" %")+" here"+(fast?". The careful one is the better choice.":", so leave it off."));
+        }
+        if(number("disk")>0&&number("disk")<40)text.add("The storage with the game is slow, with "+number("disk")+" MB a second. The internal storage would load faster.");
+        return String.join(" ",text);
     }
     /** Everything, for the report. */
     @Override public String toString(){return new TreeMap<>(facts).toString();}

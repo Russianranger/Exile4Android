@@ -200,10 +200,11 @@ public final class GameFolderTest {
         File own=ClientFolder.own(client);
         check(WinlatorCheck.read(client)==null,"a result before the first test");
         text(own,WinlatorCheck.RESULT,"stage=done");
-        String shortcut=text(own,Winlator.check(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,2,40,"3,4,5,6",true)).getName());
+        String shortcut=text(own,Winlator.check(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,2,40,"3,4,5,6",true),"ff full").getName());
         check(shortcut.contains("LocalExile\\\\\\\\check.cmd\n")&&shortcut.contains("\ncontainer_id:2\n"),shortcut);
         check(extras(shortcut).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
         check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
+        check(text(own,WinlatorCheck.CORES).equals("ff full"),"the other cores");
         String[][] results={
             {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1 used=1",
                 "Turnip Adreno (TM) 740 draws 30 pictures a second. The controller works."},
@@ -213,6 +214,7 @@ public final class GameFolderTest {
                 "DirectX 11 starts, but the picture comes out wrong. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
             {"done device=80070057 vulkan=error_-9","DirectX 11 does not start, error 80070057. Vulkan finds no graphics chip either. Look at the graphics driver of the container."},
             {"graphics vulkan=Turnip,_Vulkan_1.3.1 end=crash","The test stopped while DirectX 11 started, with a crash. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
+            {"speed device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 used=1 end=crash","Turnip draws 30 pictures a second. The controller works. The test stopped while it measured the speed, with a crash."},
             {"vulkan cores=4 end=silence","The test stopped while it looked for the graphics chip, without an answer."},{"start","The test stopped at its start."},
             {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1 net=0 data=8","The graphics work, but the game could not open its archive Content.ggpk as a whole: error 8. If the game is on a memory card, move it to the internal storage and test again."},
             {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1 net=0 data=0","Turnip draws 30 pictures a second. No button of the controller was pressed."},
@@ -221,8 +223,22 @@ public final class GameFolderTest {
         for(int i=0;i<results.length;i++){
             text(own,WinlatorCheck.RESULT,"stage="+results[i][0].replace(" ","\r\n").replace('_',' ')+"\r\n");
             WinlatorCheck check=WinlatorCheck.read(client);
-            check(check.text().equals(results[i][1])&&check.good()==results[i][1].contains(" draws "),check.good()+" "+check.text());
+            check(check.text().equals(results[i][1])&&check.good()==results[i][1].contains(" draws ")&&check.speed().isEmpty(),check.good()+" "+check.text()+" "+check.speed());
             check(check.over()==!results[i][0].equals("start"),"over: "+results[i][0]);
+        }
+        // How fast it is, in the order in which it is measured. A test that stops there still says what it has found.
+        String deck=" A player reports 45 to 60 FPS there outside the endgame, so 30 FPS look ",weak="The graphics chip looks weak for 1280 × 720. Try a lower resolution in the game's menu if it stutters.";
+        String[][] speeds={
+            {"flops=1500 texels=40000 calls=300 ordered=1 one=5950 swapped=6160 full=8800 four=23000 disk=600",
+                "One core does 66 % of a Steam Deck core's work in cool mode and 98 % at full speed."+deck+"possible here in cool mode. The graphics chip is strong enough for 1280 × 720. Fast translation brings only 4 % here, so leave it off."},
+            {"flops=600 texels=40000 ordered=1 one=8800 swapped=9900 cool=5000 disk=39",
+                "One core does 56 % of a Steam Deck core's work in cool mode and 98 % at full speed."+deck+"possible here at full speed. "+weak+" Fast translation is 13 % faster than the careful one. Try it when everything else works. The storage with the game is slow, with 39 MB a second. The internal storage would load faster."},
+            {"flops=700 texels=20000 ordered=0 one=5000 swapped=4000 disk=40","One core does 56 % of a Steam Deck core's work."+deck+"possible here only in quiet places. "+weak+" Fast translation is 25 % faster than the careful one."},
+            {"ordered=0 one=4000 swapped=4000","One core does 44 % of a Steam Deck core's work."+deck+"out of reach here. Fast translation brings nothing here. The careful one is the better choice."},
+            {"one=9000","One core does 100 % of a Steam Deck core's work."+deck+"possible here."},{"flops=1500 texels=0",""},{"one=nonsense disk=","" }};
+        for(String[] speed:speeds){
+            text(own,WinlatorCheck.RESULT,"stage=speed\r\n"+speed[0].replace(" ","\r\n")+"\r\n");
+            check(WinlatorCheck.read(client).speed().equals(speed[1]),WinlatorCheck.read(client).speed());
         }
         text(own,WinlatorCheck.RESULT,"nonsense");
         check(WinlatorCheck.read(client)==null,"nonsense");

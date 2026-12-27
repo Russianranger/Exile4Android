@@ -118,11 +118,15 @@ final class Winlator {
         write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,choice.container,extras));
         return shortcut;
     }
-    /** Writes the shortcut for {@link WinlatorCheck}: the same start with the same settings, without the game. */
-    static File check(Assets assets,File folder,String windows,Choice choice)throws IOException {
+    /**
+     * Writes the shortcut for {@link WinlatorCheck}: the same start with the same settings, without the game.
+     * @param others the other cores to measure, as {@link Cores#others} gives them
+     */
+    static File check(Assets assets,File folder,String windows,Choice choice,String others)throws IOException {
         File own=ClientFolder.own(folder),shortcut=WinlatorCheck.shortcut(folder);
         ProfileStore.mkdir(own);
         Files.deleteIfExists(new File(own,WinlatorCheck.RESULT).toPath());
+        write(new File(own,WinlatorCheck.CORES),others);
         write(new File(own,WinlatorCheck.FIRST),text(assets,WinlatorCheck.FIRST));
         helper(assets,own);
         write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,WinlatorCheck.FIRST,choice.container,extras(choice,new LinkedHashMap<>())));
@@ -156,7 +160,7 @@ final class Winlator {
     /** Takes out everything that a start has put into the game folder. */
     static void clean(File folder)throws IOException {
         File[] files=ClientFolder.own(folder).listFiles(f->f.isFile()&&f.getName().matches(
-            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock|settings)|Check[.]desktop|check[.](?:cmd|port|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
+            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock|settings)|Check[.]desktop|check[.](?:cmd|port|cores|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
         if(files!=null)for(File file:files)Files.deleteIfExists(file.toPath());
     }
     private static byte[] read(Assets assets,String name)throws IOException {

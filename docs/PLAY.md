@@ -1,8 +1,8 @@
-# Play on the Thor · 0.5.1
+# Play on the Thor · 0.6.0
 
 Choose the folder with your Path of Exile client. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
 
-**The real game has not run this way yet.** Everything around it has: this app, the real servers and the real Winlator 5.1 went through the steps of this page on Android 13 with an ARM64 processor. A small program stood in for the game, and there was no Adreno graphics chip. So your first start is the real test. Keep the [diagnostics](#if-something-goes-wrong) of it, whether it works or not. Whether the Thor reaches 30 FPS everywhere is open too, see [below](#if-it-stays-below-30-fps).
+**The real game has not run this way yet.** Everything around it has: this app, the real servers and the real Winlator 5.1 went through the steps of this page on Android 13 with an ARM64 processor. A small program stood in for the game, and there was no Adreno graphics chip. So your first start is the real test. Keep the [diagnostics](#if-something-goes-wrong) of it, whether it works or not. Whether the Thor reaches 30 FPS is open too, but there is a [first estimate](#will-it-reach-30-fps).
 
 You need:
 
@@ -13,8 +13,8 @@ You need:
 
 ## Set it up once
 
-1. **App.** Uninstall an older **Exile4Android test** app. Every test build has its own one-time signature, so Android refuses to install one over another. Then install the APK from the [0.5.1 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.5.1). The signed 0.1.2 app can stay.
-2. **Local server.** Open **Setup** and download it, 335 MB. It is newer than the one of 0.4.0, so an older `exile-server-arm64.zip` does not fit any more.
+1. **App.** Install the APK from the [0.6.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.6.0). If you have an **Exile4Android test** app of version 0.5.1 or older, uninstall it first, this one last time. From 0.6.0 on every version has the same signature and [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
+2. **Local server.** Open **Setup** and download it, 335 MB. It is the same as in 0.5.1, so an `exile-server-arm64.zip` from that version still fits. Older ones do not.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
 
    Reading the game data is the longest part. LocalExile's own guide says a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect longer here. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. The data has to be read only once: a copy stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
@@ -30,7 +30,7 @@ You need:
 
    If the app's Winlator card asks for a drive, for example for a memory card, you find that behind the same pencil under **Storage → Add drive**. **Copy path** on the card copies the path to paste there.
 
-   Then press **Test** on the app's Winlator card. Winlator opens for about 20 seconds with a golden bar that moves and a short tone. Use the left stick and press a button: that moves the bar and changes its color. Meanwhile it opens the whole archive of the game and calls this app over the network, as the game will do with the servers. Then the app comes back by itself, and the card names your graphics chip, the pictures per second and what else it found, or what to try if something failed. If it does not come back within a minute, press Android's **Back** and then the red button. The game does not run, so the Thor hardly warms up.
+   Then press **Test** on the app's Winlator card. Winlator opens for less than a minute with a golden bar that moves and a short tone. Use the left stick and press a button: that moves the bar and changes its color. Meanwhile it opens the whole archive of the game and calls this app over the network, as the game will do with the servers. After twelve seconds the bar goes on in steps, while the test measures how fast the Thor does the kind of work that a game has. Then the app comes back by itself. The card names your graphics chip, the pictures per second and what else it found, or what to try if something failed, and gives a first estimate for the game. If it does not come back within two minutes, press Android's **Back** and then the red button. The game does not run, so the Thor hardly warms up.
 
 5. **Play.** The servers start, which took about 10 seconds on GitHub's ARM64 machine, and then the game opens on the top screen.
 
@@ -47,7 +47,7 @@ The app starts the game with low details, 1280 × 720 and at most 30 FPS. The li
 
 - **Heat guard.** At 43 °C battery temperature a warning appears over the game. At 47 °C, or when Android itself calls the heat critical, the app closes the game and saves. While the Thor is that hot, **Play** refuses to start. Some devices also let apps read the processor's own sensors. There 95 and 105 °C count as well, and the **Play** page shows the processor. If it shows only the battery, be careful without a working fan: the battery warms up slowly, and the processor gets hot much sooner.
 - **Cool mode** keeps the servers on the three small cores and gives them more only while they need it. The game stays off the single fastest core, which needs the most power of all. If the game stutters, try full speed.
-- **Fast translation** leaves out some of the care with which the game's Windows program is translated. It may need less power, and it may crash.
+- **Fast translation** leaves out some of the care with which the game's Windows program is translated. The game may crash with it, and it saves little: up to 4 % in a test on a processor with the same kind of cores. The Winlator test shows what it brings on yours.
 
 The Thor has settings of its own. The button below the lower screen opens them: choose the lowest performance mode that holds 30 FPS, and 60 Hz for the top screen. Holding that button turns the lower screen off.
 
@@ -65,17 +65,35 @@ Change one thing at a time, and play the same area for five minutes each time. *
 
 What you change in the game's own menu stays. **Play → Game settings → Apply again** brings the first settings back.
 
+### Will it reach 30 FPS?
+
+In the campaign it looks possible, in the endgame's big fights it does not. That is an estimate, because nobody has run the game on the Thor yet:
+
+- GitHub has ARM64 machines with processor cores of the same family as the Thor's middle ones. There the Winlator test ran in the real Winlator. One core did 80 % of what we expect from a core of the Steam Deck, and once only 70 %.
+- The Thor's middle cores run at about four fifths of that speed. So expect **about 60 to 65 % of a Steam Deck core in cool mode**. The single fastest core, which full speed adds, should come close to a whole one.
+- On the Steam Deck [one player](https://protondb.com/users/141796731) had 45 to 60 FPS outside the high endgame, with the lowest details as here. That would be 27 to 39 on the Thor in cool mode.
+- In maps the Steam Deck struggles too. [Another player](https://www.pathofexile.com/forum/view-thread/3527840) saw it fall to almost single digits there when many monsters came at once.
+- The only [report](https://www.emuready.com/listings/01c7d223-8b01-4689-a2aa-b758fe43a366) of this game on Android that we know is from a phone with a Snapdragon 8 Elite, which is clearly faster than the Thor: 15 to 45 FPS at 800 × 600, called playable, with other software around it.
+
+Your own Winlator test replaces the first two points with numbers of your Thor, and it says whether the graphics chip is strong enough. The game itself has the last word.
+
 ### If it stays below 30 FPS
 
 After such a session the **Play** page says what held the game back, as far as the numbers show it. Most likely that is the processor, because every step of the game has to be translated for it:
 
 1. **Setup → Heat and power → Use full speed**
-2. **Fast translation**, on the same card
-3. Vulkan instead of DirectX 11. That takes some work off the processor as well
+2. Vulkan instead of DirectX 11. That may take some work off the processor
+3. **Fast translation**, on the card of the first one. It brings little
 
 If it is the graphics chip, try the other renderer or a lower resolution in the game's menu.
 
-Do not expect too much of dense maps. The only [report](https://www.emuready.com/listings/01c7d223-8b01-4689-a2aa-b758fe43a366) of this game on Android that we know is from a phone with a Snapdragon 8 Elite, which is clearly faster than the Thor: 15 to 45 FPS at 800 × 600, called playable, with other software around it.
+## Update the app
+
+Install the APK of a newer test release over the old one. Everything stays: the servers, your game folder, your account and your characters. Close the game before you do it.
+
+Some versions bring newer servers. Then the **Play** page says so. Download them under **Setup** and press **Prepare** once more. That usually goes faster than the first time, because the data of the game has been read already.
+
+If Android says that the app conflicts with another package, the installed one is 0.5.1 or older, or not from this project's release page. Look under **Backups** whether the newest copy is from your last session, and uninstall it. A new installation picks up the copy by itself.
 
 ## If something goes wrong
 

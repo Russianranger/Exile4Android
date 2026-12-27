@@ -1,13 +1,15 @@
 /*
  * What Winlator offers the game on this device, found out without the game: "watch.exe check" shows a moving picture for
- * twelve seconds, plays a tone and listens to the controller. check.txt tells the app what came of it, one name=value in
- * each line. It is written after every step, so the step of a crash is known too.
+ * twelve seconds, plays a tone and listens to the controller. Then it measures for about twenty seconds how fast the device
+ * is at the kind of work that the game has for it. check.txt tells the app what came of it, one name=value in each line. It
+ * is written after every step, so the step of a crash is known too.
  *
- *   stage    the step that has begun last: start, vulkan, graphics, picture, done
- *   cores    how many of them it may use
+ *   stage    the step that has begun last: start, vulkan, graphics, picture, speed, done
+ *   cores    how many cores of the processor it may use
  *   net      0 if the app has answered over the device's own network, or Windows' error code, or "silence". Missing if
  *            the app did not leave a port in check.port
  *   data     0 if the game's archive can be opened as a whole, or Windows' error code. Missing without such an archive
+ *   disk     how many MB of it come in a second, in pieces from all over it
  *   vulkan   the graphics chip and the version of its driver interface, or why there is none
  *   layer    native or translated: the kind of the DirectX library
  *   device   0 or Windows' error code, hexadecimal
@@ -18,6 +20,14 @@
  *   pad      1 if there is a controller, which Winlator can also only pretend
  *   used     1 if one of its buttons or its left stick was used
  *   touch    1 if a key or the screen was used
+ *   ordered  1 if the translator keeps the order in which a PC writes to its memory, 0 if not, and missing without it
+ *   one      what one thread of the processor does with the cores and the translation that the game has now, see speed.c
+ *   swapped  the same with the other choice for that order
+ *   cool     the same as "one" on the cores of the app's cool mode, if the game now has all. Or the other way round: "full"
+ *   four     four threads at a time, or fewer if there are not so many cores
+ *   flops    how many thousand million sums the graphics chip does in a second
+ *   texels   how many million dots of a picture it can look at in a second
+ *   calls    how many thousand things it can be told to draw in a second, one by one
  *   end      from watch.c, if this did not come to its end: crash, or silence
  */
 #define WIN32_LEAN_AND_MEAN
@@ -40,22 +50,22 @@
 static const GUID DXGI_DEVICE = {0x54ec77fa, 0x1377, 0x44e6, {0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c}};
 static const GUID TEXTURE = {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
 
-static struct { char name[12], value[200]; } facts[20];
+static struct { char name[12], value[200]; } facts[32];
 static int touched, pressed;
 
 /* Notes one fact, in place of an older one of the same name, and writes all of them. */
 static void fact(const char *name, const char *format, ...)
 {
-    char text[sizeof facts + 200];
+    static char text[sizeof facts + 200];
     int i = 0, length = 0;
     DWORD written;
     va_list values;
-    while (i < 19 && facts[i].name[0] && strcmp(facts[i].name, name)) i++;
+    while (i < 31 && facts[i].name[0] && strcmp(facts[i].name, name)) i++;
     lstrcpynA(facts[i].name, name, sizeof facts[i].name);
     va_start(values, format);
     _vsnprintf(facts[i].value, sizeof facts[i].value - 1, format, values);
     va_end(values);
-    for (i = 0; i < 20 && facts[i].name[0]; i++) length += sprintf(text + length, "%s=%s\r\n", facts[i].name, facts[i].value);
+    for (i = 0; i < 32 && facts[i].name[0]; i++) length += sprintf(text + length, "%s=%s\r\n", facts[i].name, facts[i].value);
     HANDLE out = CreateFileW(L"check.txt.new", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
     if (out == INVALID_HANDLE_VALUE) return;
     WriteFile(out, text, length, &written, NULL);
@@ -104,9 +114,18 @@ static void network(void)
     else fact("net", "%d", error);
 }
 
+static double now(void)
+{
+    LARGE_INTEGER count, second;
+    QueryPerformanceFrequency(&second);
+    QueryPerformanceCounter(&count);
+    return (double)count.QuadPart / second.QuadPart;
+}
+
 /* The game opens its whole archive at once. That has up to 70 GB, and Android gives a program an address space of 512. */
 static void archive(void)
 {
+    enum { PIECE = 1 << 18, PAGE = 1 << 12 };
     HANDLE file = CreateFileW(L"..\\Content.ggpk", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
     if (file == INVALID_HANDLE_VALUE) return;
     LARGE_INTEGER size = {0};
@@ -119,6 +138,17 @@ static void archive(void)
         if (view[4] != 'G') error = ERROR_BAD_FORMAT;
     }
     fact("data", "%lu", error);
+    /* Then it fetches from there what it needs next. For a second at most, a piece here and a piece there. */
+    if (!error && size.QuadPart > PIECE * 64) {
+        ULONGLONG place = 0;
+        int pieces = 0;
+        double began = now(), took = 0;
+        for (; pieces < 256 && took < 1; pieces++, took = now() - began) {
+            place = (place + size.QuadPart / 256 * 157 + PIECE * 5) % (size.QuadPart - PIECE);
+            for (int at = 0; at < PIECE; at += PAGE) (void)view[place + at];
+        }
+        fact("disk", "%u", (unsigned)(pieces / 4 / took));
+    }
     if (view) UnmapViewOfFile((const void *)view);
     if (all) CloseHandle(all);
     CloseHandle(file);
@@ -215,33 +245,63 @@ static int right(const BYTE *dot, float red, float green, float blue)
     return abs(dot[0] - (int)(red * 255)) < 8 && abs(dot[1] - (int)(green * 255)) < 8 && abs(dot[2] - (int)(blue * 255)) < 8;
 }
 
-static void picture(HWND window)
+/* What it takes to draw. All of it stays until the end, because the bar also shows how far the measuring has come. */
+static BOOL draws;   /* The picture has come to its end. */
+static IDXGISwapChain *chain;
+static ID3D11Device *device;
+static ID3D11DeviceContext *context;
+static ID3D11Texture2D *back;
+static ID3D11RenderTargetView *target;
+static ID3D11VertexShader *vs;
+static ID3D11PixelShader *ps;
+static ID3D11Buffer *numbers;
+static D3D11_VIEWPORT whole;
+
+/* A bar at this place, from 0 at the left to 1 at the right. */
+static void bar(float place)
+{
+    float now[4] = {place, pressed, whole.Width, whole.Height};
+    ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)numbers, 0, NULL, now, 0, 0);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &target, NULL);
+    ID3D11DeviceContext_RSSetViewports(context, 1, &whole);
+    ID3D11DeviceContext_IASetPrimitiveTopology(context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(context, vs, NULL, 0);
+    ID3D11DeviceContext_PSSetShader(context, ps, NULL, 0);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &numbers);
+    ID3D11DeviceContext_Draw(context, 3, 0);
+}
+
+static BOOL closed;   /* Somebody has closed the window. */
+static void messages(void)
+{
+    for (MSG message; PeekMessageW(&message, NULL, 0, 0, PM_REMOVE);) {
+        if (message.message == WM_QUIT) closed = TRUE;
+        DispatchMessageW(&message);
+    }
+}
+
+/* Whether the graphics work. It draws for twelve seconds and looks at the picture itself. */
+static BOOL picture(HWND window)
 {
     typedef HRESULT (WINAPI *start)(void *, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL *, UINT, UINT, const DXGI_SWAP_CHAIN_DESC *,
                                     IDXGISwapChain **, ID3D11Device **, D3D_FEATURE_LEVEL *, ID3D11DeviceContext **);
     const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
     DXGI_SWAP_CHAIN_DESC screen = {.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT, .BufferCount = 2, .OutputWindow = window, .Windowed = TRUE, .SampleDesc = {1, 0}};
-    IDXGISwapChain *chain = NULL;
-    ID3D11Device *device = NULL;
-    ID3D11DeviceContext *context = NULL;
-    ID3D11Texture2D *back = NULL, *copy = NULL;
-    ID3D11RenderTargetView *target = NULL;
-    ID3D11VertexShader *vs = NULL;
-    ID3D11PixelShader *ps = NULL;
-    ID3D11Buffer *numbers = NULL;
+    ID3D11Texture2D *copy = NULL;
     HMODULE library = LoadLibraryW(L"d3d11.dll");
     start make = library ? (start)(void *)GetProcAddress(library, "D3D11CreateDeviceAndSwapChain") : NULL;
     RECT area;
     HRESULT hr;
-    if (!make) { fact("device", "no library"); return; }
+    if (!make) { fact("device", "no library"); return FALSE; }
     fact("layer", "%s", kind(library));
     GetClientRect(window, &area);
+    whole = (D3D11_VIEWPORT){0, 0, area.right, area.bottom, 0, 1};
     screen.BufferDesc.Width = area.right;
     screen.BufferDesc.Height = area.bottom;
     screen.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     hr = make(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, &level, 1, D3D11_SDK_VERSION, &screen, &chain, &device, NULL, &context);
     fact("device", "%lx", (unsigned long)hr);
-    if (FAILED(hr)) return;
+    if (FAILED(hr)) return FALSE;
 
     IDXGIDevice *dxgi = NULL;
     IDXGIAdapter *adapter = NULL;
@@ -255,7 +315,6 @@ static void picture(HWND window)
 
     D3D11_TEXTURE2D_DESC dots = {2, 1, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0};
     D3D11_BUFFER_DESC room = {16, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
-    D3D11_VIEWPORT view = {0, 0, area.right, area.bottom, 0, 1};
     if (FAILED(hr = IDXGISwapChain_GetBuffer(chain, 0, &TEXTURE, (void **)&back)) ||
         FAILED(hr = ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)back, NULL, &target)) ||
         FAILED(hr = ID3D11Device_CreateVertexShader(device, vs_code, sizeof vs_code, NULL, &vs)) ||
@@ -263,29 +322,17 @@ static void picture(HWND window)
         FAILED(hr = ID3D11Device_CreateBuffer(device, &room, NULL, &numbers)) ||
         FAILED(hr = ID3D11Device_CreateTexture2D(device, &dots, NULL, &copy))) {
         fact("picture", "error %lx", (unsigned long)hr);
-        return;
+        return FALSE;
     }
     fact("stage", "picture");
     ULONGLONG began = GetTickCount64(), last = began, looked = 0;
     DWORD frames = 0, slowest = 0;
-    for (MSG message;;) {
-        while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
-            if (message.message == WM_QUIT) goto over;
-            DispatchMessageW(&message);
-        }
-        float stick = pads();
-        float now[4] = {stick >= 0 ? stick : 0.1f + (GetTickCount64() - began) % 4000 / 5000.0f, pressed, area.right, area.bottom};
-        ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)numbers, 0, NULL, now, 0, 0);
-        ID3D11DeviceContext_OMSetRenderTargets(context, 1, &target, NULL);
-        ID3D11DeviceContext_RSSetViewports(context, 1, &view);
-        ID3D11DeviceContext_IASetPrimitiveTopology(context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        ID3D11DeviceContext_VSSetShader(context, vs, NULL, 0);
-        ID3D11DeviceContext_PSSetShader(context, ps, NULL, 0);
-        ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &numbers);
-        ID3D11DeviceContext_Draw(context, 3, 0);
+    while (messages(), !closed) {
+        float stick = pads(), place = stick >= 0 ? stick : 0.1f + (GetTickCount64() - began) % 4000 / 5000.0f;
+        bar(place);
         /* Looks at the picture itself once a second: a dot in the bar, and one beside it. */
         if (GetTickCount64() - looked >= 1000) {
-            int at[2] = {(int)(now[0] * area.right), (int)((now[0] < 0.5f ? now[0] + 0.3f : now[0] - 0.3f) * area.right)}, half = area.bottom / 2;
+            int at[2] = {(int)(place * area.right), (int)((place < 0.5f ? place + 0.3f : place - 0.3f) * area.right)}, half = area.bottom / 2;
             D3D11_MAPPED_SUBRESOURCE seen;
             for (int i = 0; i < 2; i++) {
                 D3D11_BOX one = {at[i], half, 0, at[i] + 1, half + 1, 1};
@@ -311,22 +358,186 @@ static void picture(HWND window)
         last = time;
         if (time - began >= SECONDS * 1000) break;
     }
-over:
     fact("frames", "%lu", frames);
     fact("ms", "%lu", last - began > 1000 ? (DWORD)(last - began - 1000) : 0);
     fact("slowest", "%lu", slowest);
-    ID3D11DeviceContext_ClearState(context);
-    ID3D11DeviceContext_Flush(context);
+    return SUCCEEDED(hr) && !closed;
+}
+
+/* Waits until the graphics chip is through with everything that it has been told. */
+static BOOL finish(ID3D11Query *mark)
+{
+    BOOL over = FALSE;
+    ID3D11DeviceContext_End(context, (ID3D11Asynchronous *)mark);
+    for (DWORD began = GetTickCount(); GetTickCount() - began < 10000; Sleep(1))
+        if (ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous *)mark, &over, sizeof over, 0) != S_FALSE) return over;
+    return FALSE;
+}
+
+/*
+ * What the graphics chip can do, without the limit for pictures on the screen: it draws into pictures that nobody sees, each
+ * of them made from the one before, as large as those of the game. Then it gets many small things to draw, one by one.
+ */
+static void chip_speed(void)
+{
+    enum { WIDTH = 1280, HEIGHT = 720 };
+    D3D11_TEXTURE2D_DESC canvas = {WIDTH, HEIGHT, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    D3D11_SAMPLER_DESC smooth = {D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_WRAP, 0, 1, D3D11_COMPARISON_NEVER, {0}, 0, D3D11_FLOAT32_MAX};
+    D3D11_BUFFER_DESC room = {256, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE, 0, 0};
+    D3D11_QUERY_DESC event = {D3D11_QUERY_EVENT, 0};
+    const D3D11_VIEWPORT all = {0, 0, WIDTH, HEIGHT, 0, 1}, dot = {0, 0, 1, 1, 0, 1};
+    /* The second one tells the size of a dot. */
+    const float much[2][4] = {{0.31f, -0.27f, 0.43f, -0.19f}, {1.0f / WIDTH, 1.0f / HEIGHT, 1.0f / WIDTH, 1.0f / HEIGHT}}, dark[4] = {0.2f, 0.4f, 0.6f, 1};
+    ID3D11Texture2D *canvases[2];
+    ID3D11RenderTargetView *into[2];
+    ID3D11ShaderResourceView *from[2], *none = NULL;
+    ID3D11PixelShader *programs[2];
+    ID3D11SamplerState *between;
+    ID3D11Buffer *own;
+    ID3D11Query *mark;
+    for (int i = 0; i < 2; i++) {
+        if (FAILED(ID3D11Device_CreateTexture2D(device, &canvas, NULL, &canvases[i])) ||
+            FAILED(ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)canvases[i], NULL, &into[i])) ||
+            FAILED(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)canvases[i], NULL, &from[i])) ||
+            FAILED(ID3D11Device_CreatePixelShader(device, i ? looks_code : sums_code, i ? sizeof looks_code : sizeof sums_code, NULL, &programs[i]))) return;
+        ID3D11DeviceContext_ClearRenderTargetView(context, into[i], dark);
+    }
+    if (FAILED(ID3D11Device_CreateSamplerState(device, &smooth, &between)) || FAILED(ID3D11Device_CreateBuffer(device, &room, NULL, &own)) ||
+        FAILED(ID3D11Device_CreateQuery(device, &event, &mark))) return;
+    ID3D11DeviceContext_PSSetSamplers(context, 0, 1, &between);
+    for (int which = 0; which < 2 && !closed; which++) {
+        double first = now(), began = 0, took = 0;
+        int done = 0, side = 0;
+        messages();
+        bar(0.85f + which * 0.05f);
+        IDXGISwapChain_Present(chain, 0, 0);
+        ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)numbers, 0, NULL, much[which], 0, 0);
+        ID3D11DeviceContext_PSSetShader(context, programs[which], NULL, 0);
+        ID3D11DeviceContext_RSSetViewports(context, 1, &all);
+        /* Some at a time, so that the waiting for them hardly counts. At first the driver is still busy with the program, and may
+           leave out what it cannot draw yet. The chip also needs a moment to come up to its speed. */
+        for (int some = 1; took < 1;) {
+            if (!began && now() - first > 0.5) began = now(), done = 0;
+            for (int i = 0; i < some; i++, side ^= 1) {
+                ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &none);
+                ID3D11DeviceContext_OMSetRenderTargets(context, 1, &into[side], NULL);
+                ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &from[!side]);
+                ID3D11DeviceContext_Draw(context, 3, 0);
+            }
+            double before = now();
+            if (!finish(mark)) return;
+            done += some;
+            if (now() - before < 0.05 && some < 64) some *= 2;
+            if (began) took = now() - began;
+            else if (now() - before > 2) return;   /* Something draws here that is no chip. */
+        }
+        double dots = (double)WIDTH * HEIGHT * done / took;
+        if (which) fact("texels", "%u", (unsigned)(dots * 16 / 1e6));
+        else fact("flops", "%u", (unsigned)(dots * 1024 / 1e9));
+    }
+    /* Every thing in a game has a place of its own, and some have another surface than the one before. */
+    messages();
+    bar(0.95f);
+    IDXGISwapChain_Present(chain, 0, 0);
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &none);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &into[0], NULL);
+    ID3D11DeviceContext_RSSetViewports(context, 1, &dot);
+    ID3D11DeviceContext_PSSetShader(context, ps, NULL, 0);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &own);
+    ID3D11DeviceContext_VSSetConstantBuffers(context, 0, 1, &own);
+    double began = now(), took = 0;
+    int done = 0;
+    for (; took < 1; took = now() - began) {
+        for (int i = 0; i < 2000; i++) {
+            D3D11_MAPPED_SUBRESOURCE place;
+            if (FAILED(ID3D11DeviceContext_Map(context, (ID3D11Resource *)own, 0, D3D11_MAP_WRITE_DISCARD, 0, &place))) return;
+            for (int k = 0; k < 64; k++) ((float *)place.pData)[k] = 0.5f + k;
+            ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)own, 0);
+            if (i % 4 == 0) ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &from[1]);
+            if (i % 32 == 0) ID3D11DeviceContext_PSSetShader(context, i % 64 ? programs[1] : ps, NULL, 0);
+            ID3D11DeviceContext_Draw(context, 3, 0);
+        }
+        done += 2000;
+        if (!finish(mark)) return;
+    }
+    fact("calls", "%u", (unsigned)(done / took / 1000));
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &none);
+}
+
+/* What the translator is told about the order in which a PC writes to its memory. The first is what Winlator sets in a new
+   container, the second what it calls performance, and what the app calls fast translation. */
+static const WCHAR *const ORDER[] = {L"FEX_TSOENABLED", L"FEX_VECTORTSOENABLED", L"FEX_MEMCPYSETTSOENABLED", L"FEX_HALFBARRIERTSOENABLED"};
+static const WCHAR *const CHOICES[2][4] = {{L"1", L"0", L"0", L"1"}, {L"0", L"0", L"0", L"0"}};
+
+/* One run of speed.c as a program of its own: the translator reads its settings only when a program begins. */
+static void run(const char *name, int step, int threads, DWORD_PTR cores, const WCHAR *const *choice)
+{
+    WCHAR program[MAX_PATH], line[MAX_PATH + 60], before[4][16];
+    STARTUPINFOW start = {.cb = sizeof start};
+    PROCESS_INFORMATION child;
+    DWORD rounds = 0;
+    messages();
+    if (closed) return;
+    if (draws) {
+        bar(0.05f + step * 0.2f);
+        IDXGISwapChain_Present(chain, 0, 0);
+    }
+    for (int i = 0; i < 4 && choice; i++) {
+        if (!GetEnvironmentVariableW(ORDER[i], before[i], 16)) before[i][0] = 0;
+        SetEnvironmentVariableW(ORDER[i], choice[i]);
+    }
+    GetModuleFileNameW(NULL, program, MAX_PATH);
+    wsprintfW(line, L"\"%s\" speed %d %x 1000", program, threads, (unsigned)cores);
+    BOOL runs = CreateProcessW(program, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &child);
+    for (int i = 0; i < 4 && choice; i++) SetEnvironmentVariableW(ORDER[i], before[i][0] ? before[i] : NULL);
+    if (!runs) return;
+    for (int look = 0; WaitForSingleObject(child.hProcess, 50) == WAIT_TIMEOUT; look++) {
+        messages();
+        if (closed || look > 400) TerminateProcess(child.hProcess, 0);
+    }
+    GetExitCodeProcess(child.hProcess, &rounds);
+    CloseHandle(child.hProcess);
+    CloseHandle(child.hThread);
+    if (rounds && rounds < 1u << 24) fact(name, "%lu", rounds);
+}
+
+/* The cores that this program may use. Winlator decides that only after there is a window. */
+static DWORD_PTR may_use(int *count)
+{
+    DWORD_PTR mine = 0, all = 0;
+    GetProcessAffinityMask(GetCurrentProcess(), &mine, &all);
+    *count = 0;
+    for (DWORD_PTR left = mine; left; left >>= 1) *count += left & 1;
+    fact("cores", "%d", *count);
+    return mine;
+}
+
+static void processor(void)
+{
+    char order[8] = "", other[24] = "", *rest;
+    int cores;
+    DWORD size = 0;
+    DWORD_PTR mine = may_use(&cores);
+    GetEnvironmentVariableA("FEX_TSOENABLED", order, sizeof order);
+    if (*order) fact("ordered", "%d", *order != '0');
+    run("one", 0, 1, 0, NULL);
+    if (*order) run("swapped", 1, 1, 0, CHOICES[*order != '0']);
+    /* The app writes down the other cores that the game could have, such as "78 cool". */
+    HANDLE in = CreateFileW(L"check.cores", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (in != INVALID_HANDLE_VALUE) {
+        ReadFile(in, other, sizeof other - 1, &size, NULL);
+        CloseHandle(in);
+    }
+    DWORD_PTR others = strtoul(other, &rest, 16);
+    if (others && others != mine) run(strstr(rest, "cool") ? "cool" : "full", 2, 1, others, NULL);
+    run("four", 3, cores < 4 ? cores : 4, 0, NULL);
 }
 
 void check(HINSTANCE self)
 {
-    DWORD_PTR mine = 0, all = 0;
-    int cores = 0;
+    int cores;
     fact("stage", "start");
-    GetProcessAffinityMask(GetCurrentProcess(), &mine, &all);
-    for (; mine; mine >>= 1) cores += mine & 1;
-    fact("cores", "%d", cores);
+    may_use(&cores);
     WNDCLASSW kind_of = {.lpfnWndProc = heard, .hInstance = self, .lpszClassName = L"Exile4AndroidCheck", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW)};
     RegisterClassW(&kind_of);
     HWND window = CreateWindowW(kind_of.lpszClassName, L"Exile4Android", WS_POPUP | WS_VISIBLE, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL, NULL, self, NULL);
@@ -337,9 +548,16 @@ void check(HINSTANCE self)
     fact("stage", "vulkan");
     vulkan();
     fact("stage", "graphics");
-    picture(window);
+    draws = picture(window);
     for (int i = 0; i < 20 && !(sound.dwFlags & WHDR_DONE); i++) Sleep(100);
     fact("sound", "%d", sound.dwFlags & WHDR_DONE ? 1 : 0);
+    fact("stage", "speed");
+    processor();
+    if (draws) chip_speed();
+    if (context) {
+        ID3D11DeviceContext_ClearState(context);
+        ID3D11DeviceContext_Flush(context);
+    }
     fact("stage", "done");
     DestroyWindow(window);
 }
