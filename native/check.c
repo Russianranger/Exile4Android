@@ -1,8 +1,9 @@
 /*
  * What Winlator offers the game on this device, found out without the game: "watch.exe check" shows a moving picture for
  * twelve seconds, plays a tone and listens to the controller. Then it measures for about twenty seconds how fast the device
- * is at the kind of work that the game has for it. check.txt tells the app what came of it, one name=value in each line. It
- * is written after every step, so the step of a crash is known too.
+ * is at the kind of work that the game has for it. Whatever else the device is doing can only slow that down, so everything
+ * is measured three times, and the best counts. check.txt tells the app what came of it, one name=value in each line. It is
+ * written after every step, so the step of a crash is known too.
  *
  *   stage    the step that has begun last: start, vulkan, graphics, picture, speed, done
  *   cores    how many cores of the processor it may use
@@ -122,6 +123,21 @@ static double now(void)
     return (double)count.QuadPart / second.QuadPart;
 }
 
+enum { TURNS = 3 };
+typedef struct { int enough, turns, done; double began, best; } measure;
+
+/* Notes that so much more is done. A turn takes 0.3 seconds, or less if enough is done before. TRUE until all turns are over. */
+static BOOL counts(measure *m, int done)
+{
+    double took = now() - m->began;
+    m->done += done;
+    if (took < 0.3 && (!m->enough || m->done < m->enough)) return TRUE;
+    if (m->done / took > m->best) m->best = m->done / took;
+    m->began = now();
+    m->done = 0;
+    return ++m->turns < TURNS;
+}
+
 /* The game opens its whole archive at once. That has up to 70 GB, and Android gives a program an address space of 512. */
 static void archive(void)
 {
@@ -138,16 +154,15 @@ static void archive(void)
         if (view[4] != 'G') error = ERROR_BAD_FORMAT;
     }
     fact("data", "%lu", error);
-    /* Then it fetches from there what it needs next. For a second at most, a piece here and a piece there. */
+    /* Then it fetches from there what it needs next, a piece here and a piece there. */
     if (!error && size.QuadPart > PIECE * 64) {
         ULONGLONG place = 0;
-        int pieces = 0;
-        double began = now(), took = 0;
-        for (; pieces < 256 && took < 1; pieces++, took = now() - began) {
+        measure pieces = {.enough = 80, .began = now()};
+        do {
             place = (place + size.QuadPart / 256 * 157 + PIECE * 5) % (size.QuadPart - PIECE);
             for (int at = 0; at < PIECE; at += PAGE) (void)view[place + at];
-        }
-        fact("disk", "%u", (unsigned)(pieces / 4 / took));
+        } while (counts(&pieces, 1));
+        fact("disk", "%u", (unsigned)(pieces.best / 4));
     }
     if (view) UnmapViewOfFile((const void *)view);
     if (all) CloseHandle(all);
@@ -406,8 +421,9 @@ static void chip_speed(void)
         FAILED(ID3D11Device_CreateQuery(device, &event, &mark))) return;
     ID3D11DeviceContext_PSSetSamplers(context, 0, 1, &between);
     for (int which = 0; which < 2 && !closed; which++) {
-        double first = now(), began = 0, took = 0;
-        int done = 0, side = 0;
+        measure pictures = {0};
+        double first = now(), took;
+        int side = 0;
         messages();
         bar(0.85f + which * 0.05f);
         IDXGISwapChain_Present(chain, 0, 0);
@@ -416,22 +432,21 @@ static void chip_speed(void)
         ID3D11DeviceContext_RSSetViewports(context, 1, &all);
         /* Some at a time, so that the waiting for them hardly counts. At first the driver is still busy with the program, and may
            leave out what it cannot draw yet. The chip also needs a moment to come up to its speed. */
-        for (int some = 1; took < 1;) {
-            if (!began && now() - first > 0.5) began = now(), done = 0;
+        for (int some = 1;; some *= took < 0.05 && some < 64 ? 2 : 1) {
+            if (!pictures.began && now() - first > 0.5) pictures.began = now();
             for (int i = 0; i < some; i++, side ^= 1) {
                 ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &none);
                 ID3D11DeviceContext_OMSetRenderTargets(context, 1, &into[side], NULL);
                 ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &from[!side]);
                 ID3D11DeviceContext_Draw(context, 3, 0);
             }
-            double before = now();
+            took = now();
             if (!finish(mark)) return;
-            done += some;
-            if (now() - before < 0.05 && some < 64) some *= 2;
-            if (began) took = now() - began;
-            else if (now() - before > 2) return;   /* Something draws here that is no chip. */
+            took = now() - took;
+            if (!pictures.began && took > 2) return;   /* Something draws here that is no chip. */
+            if (pictures.began && !counts(&pictures, some)) break;
         }
-        double dots = (double)WIDTH * HEIGHT * done / took;
+        double dots = pictures.best * WIDTH * HEIGHT;
         if (which) fact("texels", "%u", (unsigned)(dots * 16 / 1e6));
         else fact("flops", "%u", (unsigned)(dots * 1024 / 1e9));
     }
@@ -445,9 +460,8 @@ static void chip_speed(void)
     ID3D11DeviceContext_PSSetShader(context, ps, NULL, 0);
     ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &own);
     ID3D11DeviceContext_VSSetConstantBuffers(context, 0, 1, &own);
-    double began = now(), took = 0;
-    int done = 0;
-    for (; took < 1; took = now() - began) {
+    measure things = {.began = now()};
+    do {
         for (int i = 0; i < 2000; i++) {
             D3D11_MAPPED_SUBRESOURCE place;
             if (FAILED(ID3D11DeviceContext_Map(context, (ID3D11Resource *)own, 0, D3D11_MAP_WRITE_DISCARD, 0, &place))) return;
@@ -457,10 +471,9 @@ static void chip_speed(void)
             if (i % 32 == 0) ID3D11DeviceContext_PSSetShader(context, i % 64 ? programs[1] : ps, NULL, 0);
             ID3D11DeviceContext_Draw(context, 3, 0);
         }
-        done += 2000;
         if (!finish(mark)) return;
-    }
-    fact("calls", "%u", (unsigned)(done / took / 1000));
+    } while (counts(&things, 2000));
+    fact("calls", "%u", (unsigned)(things.best / 1000));
     ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &none);
 }
 
@@ -470,8 +483,9 @@ static const WCHAR *const ORDER[] = {L"FEX_TSOENABLED", L"FEX_VECTORTSOENABLED",
 static const WCHAR *const CHOICES[2][4] = {{L"1", L"0", L"0", L"1"}, {L"0", L"0", L"0", L"0"}};
 
 /* One run of speed.c as a program of its own: the translator reads its settings only when a program begins. */
-static void run(const char *name, int step, int threads, DWORD_PTR cores, const WCHAR *const *choice)
+static void run(const char *name, int turn, int step, int threads, DWORD_PTR cores, const WCHAR *const *choice)
 {
+    static DWORD best[4];
     WCHAR program[MAX_PATH], line[MAX_PATH + 60], before[4][16];
     STARTUPINFOW start = {.cb = sizeof start};
     PROCESS_INFORMATION child;
@@ -479,7 +493,7 @@ static void run(const char *name, int step, int threads, DWORD_PTR cores, const 
     messages();
     if (closed) return;
     if (draws) {
-        bar(0.05f + step * 0.2f);
+        bar(0.05f + (turn * 4 + step) * 0.8f / (TURNS * 4));
         IDXGISwapChain_Present(chain, 0, 0);
     }
     for (int i = 0; i < 4 && choice; i++) {
@@ -487,7 +501,7 @@ static void run(const char *name, int step, int threads, DWORD_PTR cores, const 
         SetEnvironmentVariableW(ORDER[i], choice[i]);
     }
     GetModuleFileNameW(NULL, program, MAX_PATH);
-    wsprintfW(line, L"\"%s\" speed %d %x 1000", program, threads, (unsigned)cores);
+    wsprintfW(line, L"\"%s\" speed %d %x 500", program, threads, (unsigned)cores);
     BOOL runs = CreateProcessW(program, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &child);
     for (int i = 0; i < 4 && choice; i++) SetEnvironmentVariableW(ORDER[i], before[i][0] ? before[i] : NULL);
     if (!runs) return;
@@ -498,7 +512,7 @@ static void run(const char *name, int step, int threads, DWORD_PTR cores, const 
     GetExitCodeProcess(child.hProcess, &rounds);
     CloseHandle(child.hProcess);
     CloseHandle(child.hThread);
-    if (rounds && rounds < 1u << 24) fact(name, "%lu", rounds);
+    if (rounds > best[step] && rounds < 1u << 24) fact(name, "%lu", best[step] = rounds);
 }
 
 /* The cores that this program may use. Winlator decides that only after there is a window. */
@@ -520,8 +534,6 @@ static void processor(void)
     DWORD_PTR mine = may_use(&cores);
     GetEnvironmentVariableA("FEX_TSOENABLED", order, sizeof order);
     if (*order) fact("ordered", "%d", *order != '0');
-    run("one", 0, 1, 0, NULL);
-    if (*order) run("swapped", 1, 1, 0, CHOICES[*order != '0']);
     /* The app writes down the other cores that the game could have, such as "78 cool". */
     HANDLE in = CreateFileW(L"check.cores", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (in != INVALID_HANDLE_VALUE) {
@@ -529,8 +541,13 @@ static void processor(void)
         CloseHandle(in);
     }
     DWORD_PTR others = strtoul(other, &rest, 16);
-    if (others && others != mine) run(strstr(rest, "cool") ? "cool" : "full", 2, 1, others, NULL);
-    run("four", 3, cores < 4 ? cores : 4, 0, NULL);
+    /* In turns, so that something that lasts longer disturbs all of them alike. */
+    for (int turn = 0; turn < TURNS; turn++) {
+        run("one", turn, 0, 1, 0, NULL);
+        if (*order) run("swapped", turn, 1, 1, 0, CHOICES[*order != '0']);
+        if (others && others != mine) run(strstr(rest, "cool") ? "cool" : "full", turn, 2, 1, others, NULL);
+        run("four", turn, 3, cores < 4 ? cores : 4, 0, NULL);
+    }
 }
 
 void check(HINSTANCE self)

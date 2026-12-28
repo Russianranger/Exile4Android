@@ -1,4 +1,4 @@
-# Play on the Thor · 0.6.0
+# Play on the Thor · 0.6.1
 
 Choose the folder with your Path of Exile client. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
 
@@ -13,7 +13,7 @@ You need:
 
 ## Set it up once
 
-1. **App.** Install the APK from the [0.6.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.6.0). If you have an **Exile4Android test** app of version 0.5.1 or older, uninstall it first, this one last time. From 0.6.0 on every version has the same signature and [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
+1. **App.** Install the APK from the [0.6.1 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.6.1). If you have an **Exile4Android test** app of version 0.5.1 or older, uninstall it first, this one last time. From 0.6.0 on every version has the same signature and [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
 2. **Local server.** Open **Setup** and download it, 335 MB. It is the same as in 0.5.1, so an `exile-server-arm64.zip` from that version still fits. Older ones do not.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
 
@@ -69,9 +69,9 @@ What you change in the game's own menu stays. **Play → Game settings → Apply
 
 In the campaign it looks possible, in the endgame's big fights it does not. That is an estimate, because nobody has run the game on the Thor yet:
 
-- GitHub has ARM64 machines with processor cores of the same family as the Thor's middle ones. There the Winlator test ran in the real Winlator. One core did 80 % of what we expect from a core of the Steam Deck, and once only 70 %.
-- The Thor's middle cores run at about four fifths of that speed. So expect **about 60 to 65 % of a Steam Deck core in cool mode**. The single fastest core, which full speed adds, should come close to a whole one.
-- On the Steam Deck [one player](https://protondb.com/users/141796731) had 45 to 60 FPS outside the high endgame, with the lowest details as here. That would be 27 to 39 on the Thor in cool mode.
+- GitHub has ARM64 machines with processor cores of the same family as the Thor's middle ones. There the Winlator test ran in the real Winlator. One core did 80 to 93 % of what we expect from a core of the Steam Deck, depending on the machine.
+- The Thor's middle cores run at four fifths of that clock, with less memory of their own. So expect **about 60 to 75 % of a Steam Deck core in cool mode**. The single fastest core, which full speed adds, should come close to a whole one.
+- On the Steam Deck [one player](https://protondb.com/users/141796731) had 45 to 60 FPS outside the high endgame, with the lowest details as here. That would be 27 to 45 on the Thor in cool mode.
 - In maps the Steam Deck struggles too. [Another player](https://www.pathofexile.com/forum/view-thread/3527840) saw it fall to almost single digits there when many monsters came at once.
 - The only [report](https://www.emuready.com/listings/01c7d223-8b01-4689-a2aa-b758fe43a366) of this game on Android that we know is from a phone with a Snapdragon 8 Elite, which is clearly faster than the Thor: 15 to 45 FPS at 800 × 600, called playable, with other software around it.
 
