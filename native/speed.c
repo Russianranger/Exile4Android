@@ -1,5 +1,5 @@
 /*
- * Gives the processor for a second what a game like this gives it for every picture, and counts how often it gets through.
+ * Gives the processor for a while what a game like this gives it for every picture, and counts how often it gets through.
  * The game's program has to be translated on this device, and so has this one. So this tells what the translation leaves.
  *
  * One round is a thousandth of a second on a PC. It moves the bones of 256 figures and 24576 sparks, goes through 4096 things
@@ -295,11 +295,7 @@ unsigned speed(const char *arguments)
     if (cores) SetProcessAffinityMask(GetCurrentProcess(), cores);
     if (!(far_away = VirtualAlloc(NULL, FAR_AWAY * sizeof *far_away, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE))) return 0;
     /* One way through all of it that comes back only at the end: the numbers of such a series never repeat before. */
-    for (unsigned i = 0, at = 1; i < FAR_AWAY; i++) {
-        unsigned next = (at * 1664525u + 1013904223u) & (FAR_AWAY - 1);
-        far_away[at] = next;
-        at = next;
-    }
+    for (unsigned i = 0; i < FAR_AWAY; i++) far_away[i] = (i * 1664525u + 1013904223u) & (FAR_AWAY - 1);
     for (int i = 0; i < threads; i++)
         if (!(all[i] = CreateThread(NULL, 0, work, (void *)(LONG_PTR)i, 0, NULL))) return 0;
     for (int i = 0; ready < threads; i++, Sleep(10)) if (i > 2000) return 0;
