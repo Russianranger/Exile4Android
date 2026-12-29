@@ -1,0 +1,133 @@
+"""An update on Android 13 with an ARM64 processor, as a player gets it: the last published test app sets everything up and
+plays with the real servers, then the new one comes over it. Nothing may have to be done again, and nothing may be lost."""
+from pathlib import Path
+import re
+import sys
+import time
+
+import android_game as game
+import android_servers as servers
+import android_smoke as ui
+from android_game import GAME, shell, shown
+
+old, new, client, taught, archive, logins = sys.argv[1:]
+began = time.monotonic()
+
+
+def say(*text):
+    print('%5.0f s ' % (time.monotonic() - began), *text, flush=True)
+
+
+def result(text, limit=300):
+    pattern = re.compile(text)
+    servers.until(text, lambda: pattern.fullmatch(servers.pref('last')) and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml', False), limit)
+    say(servers.pref('last'))
+
+
+def ask(task, data=None):
+    """Starts one of the app's tasks without its screen. The words on the screen change with the versions, the tasks do not."""
+    servers.inside('am start-foreground-service --user 0 -n %s/io.github.russianranger.exile4android.Session -a %s%s' % (ui.id, task, ' -d "%s"' % data if data else ''))
+
+
+def home():
+    shell('am start -n %s/io.github.russianranger.exile4android.Home' % ui.id)
+
+
+def install(apk):
+    said = ui.adb('install', '-r', '-g', apk).decode()
+    assert 'Success' in said, said
+    shell('appops set %s MANAGE_EXTERNAL_STORAGE allow' % ui.id)
+    about = shell('dumpsys package ' + ui.id)
+    version = re.search(r'versionName=(\S+)', about)[1]
+    say('Version', version, 'with code', re.search(r'versionCode=(\d+)', about)[1])
+    home()
+    return version
+
+
+def server():
+    """The package that this version of the app wants, from its release."""
+    ask('install-server')
+    result('Package verified and installed', 900)
+    # LocalExile takes a game only by its checksum. This one has been told that of the stand-in.
+    place = 'no_backup/packs/server/' + active() + '/opt/exile/'
+    for name in 'LocalExile', 'app/GameServer.Core.dll':
+        ui.adb('push', taught + '/opt/exile/' + name, '/data/local/tmp/taught')
+        servers.inside('cat /data/local/tmp/taught > ' + place + name)
+
+
+def active():
+    return servers.inside('cat no_backup/packs/server/active').strip()
+
+
+def play():
+    """The servers of a session, without a game. Winlator is not here."""
+    ask('play')
+    servers.until('the servers', lambda: 'Servers ready' in shell('dumpsys notification --noredact') or servers.pref('ok') == 'false', 300)
+    time.sleep(3)
+    ask('cancel')
+    result('Progress saved[.] Servers stopped')
+
+
+def kept():
+    """What the player would have to do again, and what he cannot."""
+    return {name: servers.pref(name) for name in ('client', 'version', 'prepared', 'account')}, active(), game.copies(), servers.inside('sha256sum no_backup/localexile/data/login-keys.json')
+
+
+def update():
+    shell('settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000')
+    first = install(old)
+    server()
+    shell("mkdir -p '%s'" % Path(GAME).parent)
+    ui.adb('push', client, GAME)
+    ui.adb('push', archive, '/data/local/tmp/archive')
+    ui.adb('push', logins, '/data/local/tmp/servers')
+    shell("chmod 755 /data/local/tmp/archive && /data/local/tmp/archive '%s/Content.ggpk' < /data/local/tmp/servers" % GAME)
+    ask('client-check', 'content://com.android.externalstorage.documents/tree/primary%3A' + GAME.split('/sdcard/')[1].replace('/', '%2F').replace(' ', '%20'))
+    result(re.escape('Found Path of Exile 3.29.3c (stand-in for tests, build 0)'))
+    # Only the screen can ask for a password.
+    home()
+    ui.click('Setup')
+    ui.reach('Prepare')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    ui.click('Password')
+    ui.adb('shell', 'input', 'text', 'secret99')
+    if 'mInputShown=true' in shell('dumpsys input_method'):
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    ui.click('Prepare')
+    result('Ready to play', 1800)
+    play()
+    before = kept()
+    say(before)
+    assert all(before[0].values()) and before[2], before
+
+    second = install(new)
+    if second == first:
+        say('The version has the number of the published one, so it cannot be published yet')
+    home()
+    ui.find('Version  ' + second)
+    ui.save('updated')
+    assert kept() == before, 'the update has changed %s' % (kept(),)
+    if not before[1].startswith(servers.pack):
+        # The new version has newer servers. Then they have to be downloaded, and they prepare the folder for themselves.
+        shown('Step 1 of 3: this version of the app has newer servers')
+        server()
+        ask('client-setup')
+        result('Ready to play.*', 1800)
+    shown('Account: exile') if 'com.winlator' in shell('pm list packages') else shown('Step 3 of 3: install Winlator')
+    play()
+    assert len(game.copies()) >= len(before[2]) and 'Characters checked · sound' in servers.pref('history'), (game.copies(), servers.pref('history'))
+    # A copy that the old version has made is as good as one of the new version.
+    ask('saves-restore', 'copy:' + before[2][0])
+    result('Your characters are those of .* again')
+    play()
+    print('An update from', first, 'to', second, 'kept the servers, the prepared game, the keys, the account and the copies')
+
+
+if __name__ == '__main__':
+    try:
+        update()
+    finally:
+        print(servers.inside('cat shared_prefs/foundation.xml', False)[:6000])
+        print(shell('logcat -b crash -d | tail -60 | cut -c1-240'))
+        ui.evidence()

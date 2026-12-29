@@ -18,6 +18,7 @@ on:
       - 'tests/stub_*'
       - 'tests/*winlator*'
       - 'tests/winlator/**'
+      - 'tests/apk_signer.py'
       - 'tests/helper_in_wine.sh'
       - 'tests/stand_in_game.c'
       - 'tests/ashmem_shim.c'
@@ -102,6 +103,25 @@ jobs:
           done
           unzip -p "$apk" assets/watch.exe | cmp - app/src/main/assets/watch.exe
           python3 -B tests/sign_test_app.py "$apk" "$ANDROID_HOME/build-tools/35.0.0"
+      - name: Get the last published test app, for the job that updates it
+        # An update also needs the same signature. The published one has the permanent one, which the new version gets only
+        # when it is released. So this checks whose it is, and then gives it the one-time key that this machine has used.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir published previous
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[].tag_name | select(startswith("test-"))][0]')
+          for url in $(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[].browser_download_url'); do
+            curl -fsSL --retry 3 --output-dir published -O "$url"
+          done
+          (cd published && sha256sum -c ./*.sha256)
+          apk=$(basename published/*.apk)
+          test "$(python3 -I tests/apk_signer.py "published/$apk")" = "$(openssl x509 -in signing/test-cert.pem -outform DER | sha256sum | cut -d' ' -f1)"
+          # Gradle has made the key where this system keeps settings.
+          key=$(find "$HOME/.android" "$HOME/.config" -name debug.keystore 2>/dev/null | head -1)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "${key:?}" --ks-pass pass:android --v4-signing-enabled false --out "previous/$apk" "published/$apk"
+          test "$(python3 -I tests/apk_signer.py "previous/$apk")" = "$(python3 -I tests/apk_signer.py preview/*.apk)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: foundation-inputs
@@ -114,6 +134,12 @@ jobs:
           path: preview/
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: previous-apk
+          path: previous/
+          if-no-files-found: error
+          retention-days: 7
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -171,10 +197,15 @@ jobs:
           path: smoke/
           retention-days: 7
   winlator:
-    # The test app, the pinned servers and the real Winlator on Android 13. The game is a stand-in, and there is no Adreno.
+    # The test app and the pinned servers on Android 13: once with the real Winlator, and once over the last published test
+    # app with everything that a player has. The game is a stand-in, and there is no Adreno.
     needs: android
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [play, update]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -183,6 +214,11 @@ jobs:
         with:
           name: test-apk
           path: apk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: matrix.kind == 'update'
+        with:
+          name: previous-apk
+          path: previous
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.405'
@@ -199,13 +235,18 @@ jobs:
           }
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64 libvulkan-dev
-      - name: Install everything, prepare a game folder, play, and end the session in every way
+      - name: Install everything, prepare a game folder, play, and end the session in every way. Or update what is there
         # It needs four other servers to answer. On main a second try decides, because a release waits for it.
-        run: bash tests/real_winlator.sh apk/*.apk || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_winlator.sh apk/*.apk; }
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -- apk/*.apk
+          [ "$KIND" = play ] || set -- "$@" previous/*.apk
+          bash tests/real_winlator.sh "$@" || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_winlator.sh "$@"; }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: winlator-evidence
+          name: winlator-evidence-${{ matrix.kind }}
           path: smoke/
           retention-days: 7
   publish:
