@@ -7,9 +7,9 @@
  *
  *   stage    the step that has begun last: start, vulkan, graphics, picture, speed, done
  *   cores    how many cores of the processor it may use
- *   net      0 if the app has answered over the device's own network, or Windows' error code, or "silence". Missing if
- *            the app did not leave a port in check.port
- *   data     0 if the game's archive can be opened as a whole, or Windows' error code. Missing without such an archive
+ *   net      0 if the app has answered over the device's own network, or Windows' error code, or "silence", or "no port" if
+ *            the app has not left one in check.port
+ *   data     0 if the game's archive can be opened as a whole, or Windows' error code, or "none" without such an archive
  *   disk     how many MB of it come in a second, in pieces from all over it
  *   vulkan   the graphics chip and the version of its driver interface, or why there is none
  *   layer    native or translated: the kind of the DirectX library
@@ -106,9 +106,11 @@ static void network(void)
     DWORD size = 0;
     WSADATA about;
     HANDLE in = CreateFileW(L"check.port", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
-    if (in == INVALID_HANDLE_VALUE) return;
-    ReadFile(in, port, sizeof port - 1, &size, NULL);
-    CloseHandle(in);
+    if (in != INVALID_HANDLE_VALUE) {
+        ReadFile(in, port, sizeof port - 1, &size, NULL);
+        CloseHandle(in);
+    }
+    if (!*port) { fact("net", "no port"); return; }
     int error = WSAStartup(MAKEWORD(2, 2), &about);
     if (!error) error = talk(port);
     if (error == -1) fact("net", "silence");
@@ -143,7 +145,12 @@ static void archive(void)
 {
     enum { PIECE = 1 << 18, PAGE = 1 << 12 };
     HANDLE file = CreateFileW(L"..\\Content.ggpk", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
-    if (file == INVALID_HANDLE_VALUE) return;
+    if (file == INVALID_HANDLE_VALUE) {
+        DWORD why = GetLastError();
+        if (why == ERROR_FILE_NOT_FOUND) fact("data", "none");
+        else fact("data", "%lu", why);
+        return;
+    }
     LARGE_INTEGER size = {0};
     GetFileSizeEx(file, &size);
     HANDLE all = CreateFileMappingW(file, NULL, PAGE_READONLY, 0, 0, NULL);

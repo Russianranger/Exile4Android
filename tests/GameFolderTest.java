@@ -318,17 +318,18 @@ public final class GameFolderTest {
         check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
         check(text(own,WinlatorCheck.CORES).equals("ff full"),"the other cores");
         String[][] results={
-            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1 used=1",
+            {"done device=0 layer=native vulkan=Turnip_Adreno_(TM)_740,_Vulkan_1.3.295 chip=Wrapper(Turnip_Adreno_(TM)_740) picture=right frames=330 ms=11000 sound=1 pad=1 used=1 net=0 data=none",
                 "Turnip Adreno (TM) 740 draws 30 pictures a second. The controller works."},
-            {"done device=0 layer=translated chip=Turnip picture=right frames=110 ms=11000 sound=0",
+            {"done device=0 layer=translated chip=Turnip picture=right frames=110 ms=11000 sound=0 net=0",
                 "Turnip draws 10 pictures a second. No controller was seen. The sound did not play. The graphics layer runs translated. Choose the DXVK version named above to save power."},
             {"done device=0 layer=native vulkan=Wrapper(Turnip),_Vulkan_1.3.1 picture=000000_000000 frames=330 ms=11000",
                 "DirectX 11 starts, but the picture comes out wrong. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
             {"done device=80070057 vulkan=error_-9","DirectX 11 does not start, error 80070057. Vulkan finds no graphics chip either. Look at the graphics driver of the container."},
             {"graphics vulkan=Turnip,_Vulkan_1.3.1 end=crash","The test stopped while DirectX 11 started, with a crash. Vulkan finds Turnip. Try Vulkan under Game settings on the Play page, or another DXVK version."},
-            {"speed device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 used=1 end=crash","Turnip draws 30 pictures a second. The controller works. The test stopped while it measured the speed, with a crash."},
+            {"speed device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 used=1 net=0 end=crash","Turnip draws 30 pictures a second. The controller works. The test stopped while it measured the speed, with a crash."},
             {"vulkan cores=4 end=silence","The test stopped while it looked for the graphics chip, without an answer."},{"start","The test stopped at its start."},
-            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1 net=0 data=8","The graphics work, but the game could not open its archive Content.ggpk as a whole: error 8. If the game is on a memory card, move it to the internal storage and test again."},
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1","The graphics work, but the test did not find out whether the game can reach the servers on this device. Close Winlator completely and test again."},
+            {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1 net=no_port data=0","The graphics work, but the test did not find out whether the game can reach the servers on this device. Close Winlator completely and test again."},
             {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 pad=1 net=0 data=0","Turnip draws 30 pictures a second. No button of the controller was pressed."},
             {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 used=1 net=10061","The graphics work, but the game could not reach the servers on this device: error 10061. Switch off any VPN or firewall app, close Winlator completely and test again."},
             {"done device=0 chip=Turnip picture=right frames=330 ms=11000 sound=1 used=1 net=silence","The graphics work, but the game could not reach the servers on this device: no answer. Switch off any VPN or firewall app, close Winlator completely and test again."}};
@@ -338,6 +339,20 @@ public final class GameFolderTest {
             check(check.text().equals(results[i][1])&&check.good()==results[i][1].contains(" draws ")&&check.speed().isEmpty(),check.good()+" "+check.text()+" "+check.speed());
             check(check.over()==!results[i][0].equals("start"),"over: "+results[i][0]);
         }
+        // With an archive in the folder, the test has to have opened it.
+        String fine="stage=done\r\ndevice=0\r\nchip=Turnip\r\npicture=right\r\nframes=330\r\nms=11000\r\nsound=1\r\nused=1\r\n";
+        File archive=file(client,"Content.ggpk",9);
+        String[][] archives={{"net=0 data=0","Turnip draws 30 pictures a second. The controller works."},
+            {"net=0 data=8","The graphics work, but the game could not open its archive Content.ggpk as a whole: error 8. If the game is on a memory card, move it to the internal storage and test again."},
+            {"net=0 data=none","The graphics work, but the game could not open its archive Content.ggpk as a whole: Winlator does not see it. If the game is on a memory card, move it to the internal storage and test again."},
+            {"net=0","The graphics work, but the test did not find out whether the game can open its archive Content.ggpk. Close Winlator completely and test again."},
+            {"","The graphics work, but the test did not find out whether the game can reach the servers on this device and whether the game can open its archive Content.ggpk. Close Winlator completely and test again."}};
+        for(String[] found:archives){
+            text(own,WinlatorCheck.RESULT,fine+found[0].replace(" ","\r\n")+"\r\n");
+            WinlatorCheck check=WinlatorCheck.read(client);
+            check(check.text().equals(found[1])&&check.good()==found[1].contains(" draws "),check.good()+" "+check.text());
+        }
+        Files.delete(archive.toPath());
         // How fast it is, in the order in which it is measured. A test that stops there still says what it has found.
         String deck=" A player reports 45 to 60 FPS there outside the endgame, so 30 FPS look ",weak="The graphics chip looks weak for 1280 × 720. Try a lower resolution in the game's menu if it stutters.";
         String[][] speeds={

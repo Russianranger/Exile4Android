@@ -589,9 +589,10 @@ def play():
     shown('The test left no result')
     ui.save('winlator-no-result')
     ui.click('Cancel')
+    works = 'stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1 flops=1500 texels=40000 ordered=1 one=5950 swapped=6160 full=8800'
     for facts, answer in (('stage=done device=80070057 vulkan=none', 'DirectX 11 does not start, error 80070057'),
-                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1 flops=1500 texels=40000 ordered=1 one=5950 swapped=6160 full=8800',
-                           'Adreno draws 30 pictures a second. The controller works.')):
+                          (works + ' net=0', 'The graphics work, but the test did not find out whether the game can open its archive Content.ggpk.'),
+                          (works + ' net=0 data=0', 'Adreno draws 30 pictures a second. The controller works.')):
         ui.reach('Open Winlator')
         ui.click('Test')
         ui.click('Start')

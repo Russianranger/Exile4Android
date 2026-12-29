@@ -15,7 +15,9 @@ final class WinlatorCheck {
     /** What one core of a Steam Deck gets done of the work in native/speed.c. Worked out from PCs: nobody has run it there. */
     private static final int DECK=9000;
     private final Map<String,String> facts=new HashMap<>();
-    private WinlatorCheck(){}
+    /** Whether the game in this folder is one archive. A game in many files leaves the test nothing to open. */
+    private final boolean archive;
+    private WinlatorCheck(boolean archive){this.archive=archive;}
     static File shortcut(File client){return new File(ClientFolder.own(client),"Check.desktop");}
     /**
      * Takes the place of the servers during the test. The game has to reach them over the device's own network, so the test
@@ -45,7 +47,7 @@ final class WinlatorCheck {
     }
     /** The last result, or null. */
     static WinlatorCheck read(File client){
-        WinlatorCheck check=new WinlatorCheck();
+        WinlatorCheck check=new WinlatorCheck(new File(client,"Content.ggpk").isFile());
         try{
             File file=new File(ClientFolder.own(client),RESULT);
             if(file.length()>8192)return null;
@@ -65,15 +67,22 @@ final class WinlatorCheck {
     private static String name(String chip){return chip.replaceFirst(", Vulkan .*","").replaceFirst("^Wrapper\\((.*)\\)$","$1");}
     /** Whether there is nothing more to come. */
     boolean over(){return fact("stage").equals("done")||!fact("end").isEmpty();}
+    /** Whether everything was tried and has worked. What nobody has tried is not good. */
     boolean good(){return draws()&&connects()&&opens();}
     /** Whether it has come to the end of its first part. What it measures after that is an extra. */
     private boolean through(){return fact("stage").matches("speed|done");}
     /** Whether the graphics chip has drawn what it should. */
     boolean draws(){return through()&&fact("picture").equals("right")&&rate()>0;}
     /** Also true for a game in many files. */
-    private boolean opens(){return fact("data").isEmpty()||fact("data").equals("0");}
-    /** Also true when nobody was there to answer. */
-    private boolean connects(){return fact("net").isEmpty()||fact("net").equals("0");}
+    private boolean opens(){return !archive||fact("data").equals("0");}
+    private boolean connects(){return fact("net").equals("0");}
+    /** What the test did not come to, for the player. That is no failure of the game, and no good sign either. */
+    private String open(){
+        List<String> open=new ArrayList<>();
+        if(fact("net").isEmpty()||fact("net").equals("no port"))open.add("whether the game can reach the servers on this device");
+        if(archive&&fact("data").isEmpty())open.add("whether the game can open its archive Content.ggpk");
+        return String.join(" and ",open);
+    }
     /** For the player: what he can count on, or what is wrong and what to try. */
     String text(){
         String last=chip()?"Vulkan finds "+name(fact("vulkan"))+".":"Vulkan finds no graphics chip either. Look at the graphics driver of the container.";
@@ -86,8 +95,9 @@ final class WinlatorCheck {
         }
         if(!fact("device").equals("0"))return "DirectX 11 does not start"+(fact("device").isEmpty()?"":", error "+fact("device"))+"."+other;
         if(!draws())return "DirectX 11 starts, but the picture comes out wrong."+other;
+        if(!open().isEmpty())return "The graphics work, but the test did not find out "+open()+". Close Winlator completely and test again.";
         if(!connects())return "The graphics work, but the game could not reach the servers on this device: "+(fact("net").equals("silence")?"no answer":"error "+fact("net"))+". Switch off any VPN or firewall app, close Winlator completely and test again.";
-        if(!opens())return "The graphics work, but the game could not open its archive Content.ggpk as a whole: error "+fact("data")+". If the game is on a memory card, move it to the internal storage and test again.";
+        if(!opens())return "The graphics work, but the game could not open its archive Content.ggpk as a whole: "+(fact("data").equals("none")?"Winlator does not see it":"error "+fact("data"))+". If the game is on a memory card, move it to the internal storage and test again.";
         return String.format(Locale.US,"%s draws %.0f pictures a second. ",fact("chip").isEmpty()?"The graphics chip":name(fact("chip")),rate())
             // Winlator can pretend that there is a controller. Only a button says that it works.
             +(fact("used").equals("1")?"The controller works.":fact("pad").equals("1")?"No button of the controller was pressed.":"No controller was seen.")
