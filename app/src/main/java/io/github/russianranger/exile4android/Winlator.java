@@ -92,6 +92,25 @@ final class Winlator {
             return mark.length()<64?new String(Files.readAllBytes(mark.toPath()),StandardCharsets.US_ASCII).trim():null;
         }catch(IOException none){return null;}
     }
+    /**
+     * Some of the game's own settings, as it has left them last: "limit" in frames per second, 0 for none, and "resolution".
+     * The helper beside the game writes them down. Nothing about what nobody knows.
+     */
+    static Map<String,String> own(File folder){
+        Map<String,String> all=new HashMap<>(),own=new HashMap<>();
+        File file=new File(ClientFolder.own(folder),"game.settings");
+        try{
+            if(file.length()<1<<16)for(String line:new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8).split("\\R")){
+                int at=line.indexOf('=');
+                if(at>0)all.putIfAbsent(line.substring(0,at).trim(),line.substring(at+1).trim());
+            }
+        }catch(IOException none){/* No game has ended yet that said how it was set. */}
+        String limited=all.getOrDefault("framerate_limit_enabled",""),limit=all.getOrDefault("framerate_limit",""),size=all.getOrDefault("resolution_width","")+"x"+all.getOrDefault("resolution_height","");
+        if(limited.equals("false"))own.put("limit","0");
+        else if(limited.equals("true")&&limit.matches("[0-9]{1,4}"))own.put("limit",limit);
+        if(size.matches("[0-9]{3,5}x[0-9]{3,5}"))own.put("resolution",size);
+        return own;
+    }
     static File file(File folder){return new File(ClientFolder.own(folder),"LocalExile.desktop");}
     /** While this is there, the next start with these settings puts the first ones in place again. The script then deletes it. */
     static File again(File folder,String settings){return new File(ClientFolder.own(folder),settings+".again");}
@@ -112,7 +131,8 @@ final class Winlator {
         Map<String,String> extras=extras(choice,again(folder,settings).exists()?new LinkedHashMap<>():kept(shortcut));
         // With a byte order mark, as the game itself writes this file.
         if(!settings.equals(KEEP))
-            write(new File(own,"settings.ini"),"\uFEFF"+text(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11").replace("\n","\r\n"));
+            write(new File(own,"settings.ini"),"\uFEFF"+text(assets,"settings.ini").replace("@RENDERER@",settings.equals(VULKAN)?"Vulkan":"DirectX11")
+                .replace("@LIMITED@",String.valueOf(choice.limit>0)).replace("@LIMIT@",String.valueOf(choice.limit>0?choice.limit:60)).replace("\n","\r\n"));
         write(new File(own,FIRST),text(assets,FIRST));
         helper(assets,own);
         write(shortcut,shortcut(windows+"\\"+ClientFolder.OWN,FIRST,choice.container,extras));
@@ -135,7 +155,8 @@ final class Winlator {
     /** Adds our own settings for Winlator to those that the player has made there. */
     private static Map<String,String> extras(Choice choice,Map<String,String> extras){
         // Wine says how fast the game draws, see FrameRate. The player can have variables of his own there.
-        String own=extras.getOrDefault("envVars","");
+        String own=extras.getOrDefault("envVars","").replace(FrameRate.OLDER,FrameRate.CHANNELS);
+        if(own.contains(FrameRate.CHANNELS))extras.put("envVars",own);
         if(!own.contains("WINEDEBUG="))extras.put("envVars",(own+" "+FrameRate.CHANNELS).trim());
         // Winlator's overlay shows the frame rate and the power. Its own menu switches it off for good.
         extras.putIfAbsent("hudMode","2");

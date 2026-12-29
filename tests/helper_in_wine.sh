@@ -107,6 +107,12 @@ for trouble in 'crash=*(volatile int *)self = 0' 'silence=Sleep(INFINITE)'; do
         x86_64-w64-mingw32-gcc -include windows.h -shared -s -o "$own/d3d11.dll" -x c -
     check "start watch.exe check 6" "end=${trouble%%=*}" stage=graphics data=0 net=10061   # Nobody is there any more.
 done
+# A game in many files has no archive, and one that cannot be opened is something else. The app may not have left a port.
+rm "$game/Content.ggpk" "$own/check.port"
+check "start watch.exe check 6" "end=silence" net='no port' data=none
+mkdir "$game/Content.ggpk"
+check "start watch.exe check 6" "end=silence" net='no port' data=5
+rmdir "$game/Content.ggpk"
 rm "$own/d3d11.dll"
 echo "There is no game"
 mv "$game/Game.patched.exe" "$game/gone.exe"; begin ''; await none 50; gone

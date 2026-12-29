@@ -1,7 +1,8 @@
 package io.github.russianranger.exile4android;
 
 import java.io.*;
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.*;
 
 /** The player's own folder with the Windows game. The app works in it where it is. */
@@ -11,6 +12,16 @@ final class ClientFolder {
     /** Any game program is far larger. Files under the same names can be a small launcher. */
     private static final long PROGRAM=16L<<20;
     private static final String[] ORIGINALS={"PathOfExile.exe","PathOfExileSteam.exe"};
+    /** What LocalExile makes of the program, the one with the player's own keys last. A LocalExile on a PC uses the same names. */
+    private static final String COPY="Game.exe",PATCHED="Game.patched.exe";
+    private static final String[] COPIES={COPY,PATCHED};
+    /**
+     * Which of the two are from this app, one in each line: its name, its size and its checksum. While setup is at work there
+     * is only a dash behind the name. The file stays after undo, without any names.
+     */
+    private static final String MADE="made.txt",WORKING="-";
+    /** Holds files of the same names that were there before. */
+    private static final String KEPT="kept";
 
     /** Refuses folders that LocalExile would take, or explain badly, although the game cannot run from them. */
     static void look(File folder)throws Stop {
@@ -51,29 +62,125 @@ final class ClientFolder {
         for(String name:ORIGINALS)size=Math.max(size,new File(folder,name).length());
         return size;
     }
-    /** How much of the two copies is not there yet. */
+    /** How much space setup needs: for each of the two copies that is not there yet, or that is not from this app. */
     static long missing(File folder){
-        return Math.max(0,2*program(folder)-new File(folder,"Game.exe").length()-new File(folder,"Game.patched.exe").length());
+        Map<String,String> made=made(folder);
+        long needed=0,size=program(folder);
+        for(String name:COPIES){
+            long there=new File(folder,name).length();
+            // The only program of a folder is not copied under its own name.
+            if(!name.equals(COPY)||original(folder)>=PROGRAM)needed+=older(folder,made)||made!=null&&made.containsKey(name)?Math.max(0,size-there):size;
+        }
+        return needed;
     }
 
     static File own(File folder){return new File(folder,OWN);}
-    /** Whether there is anything in this folder that undo takes out, also after a setup that was cut off. */
-    static boolean changed(File folder){
-        return LoginList.kept(folder).isFile()||new File(folder,"Game.patched.exe").isFile()
-            ||new File(folder,"Game.exe").isFile()&&original(folder)>=PROGRAM||GameData.kept(folder)
-            ||Winlator.file(folder).isFile()||WinlatorCheck.shortcut(folder).isFile();
+    /** The files that this app has made, or null in a folder that no version since 0.7.0 has prepared. */
+    private static Map<String,String> made(File folder){
+        File list=new File(own(folder),MADE);
+        if(!list.isFile())return null;
+        Map<String,String> made=new TreeMap<>();
+        try{
+            if(list.length()<4096)for(String line:new String(Files.readAllBytes(list.toPath()),StandardCharsets.UTF_8).split("\n")){
+                int end=line.indexOf(' ');
+                if(end>0&&Arrays.asList(COPIES).contains(line.substring(0,end)))made.put(line.substring(0,end),line.substring(end+1).trim());
+            }
+        }catch(IOException unreadable){/* Then nothing here is ours, and undo leaves it alone. */}
+        return made;
+    }
+    private static void write(File folder,Map<String,String> made)throws IOException {
+        StringBuilder text=new StringBuilder("# Made by Exile4Android. Undo deletes these files as long as they are the same.\n");
+        made.forEach((name,state)->text.append(name).append(' ').append(state).append('\n'));
+        ProfileStore.mkdir(own(folder));
+        File next=new File(own(folder),MADE+".new");
+        try(FileOutputStream out=new FileOutputStream(next)){out.write(text.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+        Files.move(next.toPath(),new File(own(folder),MADE).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+    }
+    /** Versions before 0.7.0 kept no list, and replaced whatever had these names. What tells their folders is what they kept. */
+    private static boolean older(File folder,Map<String,String> made){return made==null&&(LoginList.kept(folder).isFile()||GameData.kept(folder));}
+    private static String state(File file)throws IOException {return file.length()+" "+GameData.sum(file);}
+    private static boolean ours(File file,Map<String,String> made)throws IOException {
+        String state=made==null?null:made.get(file.getName());
+        return state!=null&&(state.equals(WORKING)||state.equals(state(file)));
+    }
+    /** Whether files are in the way that setup would put aside. Without a look into them, because that takes a second. */
+    static boolean occupied(File folder){
+        Map<String,String> made=made(folder);
+        if(older(folder,made))return false;
+        for(String name:COPIES)if(new File(folder,name).isFile()&&(made==null||!made.containsKey(name))&&(!name.equals(COPY)||original(folder)>=PROGRAM))return true;
+        return false;
     }
     /**
-     * Takes out what setup has put in. The patched copy goes first: if this is cut off, no game starts any more, and it can
-     * be repeated. Returns false if the login list stays, because it is not the one that setup has put there.
+     * Before setup, which would replace them without a word: puts files aside that have the names of LocalExile's copies and
+     * are not from this app, or that somebody has changed since. Undo brings them back.
+     *
+     * @param program the file that LocalExile makes its copies of
      */
-    static boolean undo(File folder)throws IOException {
-        Files.deleteIfExists(new File(folder,"Game.patched.exe").toPath());
-        boolean whole=LoginList.restore(folder);
-        // This is LocalExile's copy only where the game's own program is beside it.
-        if(original(folder)>=PROGRAM)Files.deleteIfExists(new File(folder,"Game.exe").toPath());
-        GameData.drop(folder);Winlator.clean(folder);
-        return whole;
+    static void claim(File folder,String program)throws IOException {
+        Map<String,String> made=made(folder),next=new TreeMap<>();
+        boolean older=older(folder,made);
+        for(String name:COPIES){
+            // The player's only program. LocalExile reads that one and leaves it where it is.
+            if(name.equals(program))continue;
+            File file=new File(folder,name);
+            // Also if it is the very same as ours will be. A setup that is cut off would leave only half of it.
+            if(file.isFile()&&!older&&!ours(file,made)){
+                File kept=new File(own(folder),KEPT);
+                ProfileStore.mkdir(kept);
+                File to=new File(kept,name);
+                for(int i=2;to.exists();i++)to=new File(kept,name+"."+i);
+                if(!file.renameTo(to))throw new IOException("Not put aside");
+            }
+            next.put(name,WORKING);
+        }
+        write(folder,next);
+    }
+    /** After setup: what these files are like now. */
+    static void claimed(File folder)throws IOException {
+        Map<String,String> made=made(folder);
+        if(made==null)return;
+        for(String name:new ArrayList<>(made.keySet())){
+            File file=new File(folder,name);
+            if(file.isFile())made.put(name,state(file));else made.remove(name);
+        }
+        write(folder,made);
+    }
+    /** Whether there is anything in this folder that undo takes out, also after a setup that was cut off. */
+    static boolean changed(File folder){
+        Map<String,String> made=made(folder);
+        if(made!=null&&!made.isEmpty()||LoginList.kept(folder).isFile()||GameData.kept(folder)||Winlator.file(folder).isFile()||WinlatorCheck.shortcut(folder).isFile())return true;
+        for(String name:COPIES)if(new File(own(folder),KEPT+"/"+name).isFile())return true;
+        return false;
+    }
+    /**
+     * Takes out what setup has put in, and only that. The patched copy goes first: if this is cut off, no game starts any
+     * more, and it can be repeated. Returns what stays all the same, for the player, or nothing.
+     */
+    static String undo(File folder)throws IOException {
+        Map<String,String> made=made(folder);
+        boolean older=older(folder,made);
+        List<String> stays=new ArrayList<>();
+        for(String name:new String[]{PATCHED,COPY}){
+            File file=new File(folder,name);
+            if(!file.isFile())continue;
+            // An older version did not say so, but this is LocalExile's copy only where the game's own program is beside it.
+            if(older?name.equals(PATCHED)||original(folder)>=PROGRAM:ours(file,made))Files.delete(file.toPath());
+            else if(made!=null&&made.containsKey(name))stays.add(name+" stays, because somebody has changed it since it was made.");
+        }
+        if(!LoginList.restore(folder))stays.add("The login list stays as it is, because it is not the one that this app has put there.");
+        GameData.drop(folder);
+        // From here on nothing in this folder counts as ours, also if the rest has to be repeated.
+        if(made!=null||older)write(folder,Collections.emptyMap());
+        for(String name:COPIES){
+            File aside=new File(own(folder),KEPT+"/"+name),place=new File(folder,name);
+            if(aside.isFile()&&!place.exists()&&!aside.renameTo(place))throw new IOException("Not put back");
+        }
+        // Works only if it is empty.
+        File kept=new File(own(folder),KEPT);
+        String[] left=kept.delete()?null:kept.list();
+        if(left!=null){Arrays.sort(left);stays.add("LocalExile/kept still holds "+String.join(" and ",left)+", because another file has that place.");}
+        Winlator.clean(folder);
+        return String.join(" ",stays);
     }
 
     /**

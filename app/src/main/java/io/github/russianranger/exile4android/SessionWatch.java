@@ -26,6 +26,8 @@ final class SessionWatch {
     private static final long PATIENCE=25000,BRIEF=8000;
     /** The helper counts on every ten seconds. After this long without a sign the game is frozen or gone. */
     private static final long SILENCE=25000;
+    /** Ten seconds, and five until this looks again. */
+    private static final long QUIET=16000;
     /** Between the end of the game and that of the servers. Enough to see what has happened. */
     private static final long GRACE=6000;
     /** So long the servers wait for a player. */
@@ -101,6 +103,8 @@ final class SessionWatch {
         if(now-active>=IDLE&&reason.isEmpty())reason="Nobody played for "+IDLE/60000+" min";
         if(game.runs()&&now-signed>=STILL&&reason.isEmpty())reason="The game stood still for "+STILL/60000+" min";
     }
+    /** Whether the helper has been silent for longer than usual. It stands still together with the game when Winlator is not in front. */
+    boolean quiet(long now){return now-signed>=QUIET;}
     /** Whether the game is being closed at the moment. */
     boolean closing(){return closing>=0;}
     /** For the player, after the servers have stopped, or empty if it was his own wish. */

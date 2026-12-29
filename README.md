@@ -2,7 +2,7 @@
 
 An Android launcher project for running LocalExile and a matching Path of Exile 1 client on one handheld. The primary target is the AYN Thor Max with Android 13, Snapdragon 8 Gen 2, Adreno 740 and 16 GB of RAM.
 
-**0.6.1 · December 27, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. It measures frame rate, heat and power while you play, and saves and stops when you close the game or when the device gets too hot. A short test inside Winlator estimates beforehand how fast the game will run. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 with an ARM64 processor, with the real servers, the real Winlator and a stand-in for the game. **It has not run with the real game yet**, so all performance targets stay open. New versions of the test app install over the old one, and all of them beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
+**0.7.0 · December 29, 2026.** Choose the folder with your own client. The app prepares it right there, starts the login, patch and game servers on the device and opens the game in Winlator. It measures frame rate, heat and power while you play, and saves and stops when you close the game or when the device gets too hot. A short test inside Winlator estimates beforehand how fast the game will run. Every copy of your characters is checked by the servers' own database program, and one can go to a place of your choice. [Play on the Thor](docs/PLAY.md) has the steps. The whole path passed on Android 13 with an ARM64 processor, with the real servers, the real Winlator and a stand-in for the game. **It has not run with the real game yet**, so all performance targets stay open. New versions of the test app install over the old one, and all of them beside the [signed 0.1.2](https://github.com/Russianranger/Exile4Android/releases/tag/v0.1.2-foundation).
 
 [![The Play page with a prepared game folder](docs/screens/play.jpg)](docs/PLAY.md)
 
@@ -27,12 +27,12 @@ The first performance target is a stable **30 FPS** during the campaign at the l
 
 ## Verify the checkout
 
-Use Python 3.11 or newer and Git. The default checks work offline and need no signing secrets, game files, Android SDK or submodule downloads.
+Use Python 3.11 or newer and Git. The default checks work offline and need sqlite3, but no signing secrets, game files, Android SDK or submodule downloads.
 
 ```sh
 python3 -B tools/check_baseline.py
 python3 -B -m unittest discover -s tests -v
-# With JDK 17+ installed, also test the app classes that need no Android
+# With JDK 17+, sqlite3 and strace installed, also test the app classes that need no Android
 bash tests/profile.sh
 ```
 
@@ -40,4 +40,4 @@ The checks cover the report, source pins, public signing identity, runtime archi
 
 ## Scope and distribution
 
-Exile4Android is independent of Grinding Gear Games. No retail client, extracted game data, login credentials, player database or private signing key is included. The linked projects retain their own terms. Setup changes the client folder that you choose: it adds two copies of the game program and a folder of its own, and edits the login list. Undo takes that out again, except the copies of your characters and the table of your sessions. Review [section 7 of the game terms](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) and obtain the applicable permission before client modification. Synthetic runtime and save tests can run independently.
+Exile4Android is independent of Grinding Gear Games. No retail client, extracted game data, login credentials, player database or private signing key is included. The linked projects retain their own terms. Setup changes the client folder that you choose: it adds two copies of the game program and a folder of its own, and edits the login list. Undo takes that out again, except the copies of your characters and the table of your sessions, and brings back files of the same names that were there before. Review [section 7 of the game terms](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) and obtain the applicable permission before client modification. Synthetic runtime and save tests can run independently.

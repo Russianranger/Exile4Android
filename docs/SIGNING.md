@@ -64,6 +64,8 @@ Test releases have the application ID `io.github.russianranger.exile4android.deb
 
 Only the job `publish` in the [Android workflow](../.github/workflows/foundation.yml) gets the key. It runs after a push to main, when all other jobs have passed, and takes the very APK that they have tried. [sign_test.py](../tools/sign_test.py) checks that the key belongs to the certificate, signs, and checks the signer and the contents before anything goes out. Without the secret, or with another key, the job stops and publishes nothing. When the workflow is started by hand on a branch, the job only tries the signature.
 
+An update needs more than the signature, so the job `winlator` installs every new build over the last published one, with a player's folder, account and copies, and plays. The key is not there for that. The job `android` checks that the published app has the permanent signature, and then gives it and the new build the same one-time key.
+
 To add the key, open the repository on GitHub, then **Settings → Secrets and variables → Actions → New repository secret**. The name is `TEST_SIGNING_KEY`, and the secret is the whole line from the key file. GitHub never shows it again, so keep the file in a safe place. Whoever has it can sign something that passes for an update of the test app.
 
 If the key gets lost, make a new one, replace the certificate and tell the owner that he has to uninstall once. Do not put the identity of the app itself in its place.
@@ -77,7 +79,7 @@ openssl pkcs8 -topk8 -nocrypt -in test-key.pem -outform DER | base64 -w0 > TEST_
 
 ## Foundation delivery
 
-Version codes **1–3** are published with the identity of the app. **4 to 10** belong to 0.2.0 to 0.6.1, which exist only as test releases. Use **11** or greater after them. The [0.1.2 record](../delivery/wine-startup.json) covers only the new update. The [0.1.2 workflow](../.github/workflows/wine-startup.yml) uses the preceding published APK by checksum to test the signed upgrade. The Gradle `first` variant is a test fixture and must never replace a previously published APK.
+Version codes **1–3** are published with the identity of the app. **4 to 11** belong to 0.2.0 to 0.7.0, which exist only as test releases. Use **12** or greater after them. The [0.1.2 record](../delivery/wine-startup.json) covers only the new update. The [0.1.2 workflow](../.github/workflows/wine-startup.yml) uses the preceding published APK by checksum to test the signed upgrade. The Gradle `first` variant is a test fixture and must never replace a previously published APK.
 
 ### Original release pair
  The [build record](../delivery/foundation.json) contains public APK v2 signature blocks for two exact zipaligned inputs. The private signing operation ran outside GitHub. The [verification workflow](../.github/workflows/publish.yml) checks the build run and commit, reattaches the matching block, verifies the final checksum, then runs the Android SDK's `apksigner`, `zipalign` and `aapt2`. The upgrade job installs both verified releases on an emulator that accepts ARM64, checks recovery and reads the exported diagnostics ZIP. A signature block cannot sign a changed APK. Keep using the original private identity for every update.

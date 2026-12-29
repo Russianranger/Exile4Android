@@ -1,12 +1,16 @@
 """A player's path on an Android 13 emulator: the permission, the system's folder picker, setup in the chosen folder, Play
 through Winlator's shortcut, and a confirmed save. LocalExile, the servers, the game and Winlator are stand-ins; the real
 programs take the same path in GameRehearsal."""
+import io
 import json
 from pathlib import Path
 import re
+import sqlite3
 import struct
 import subprocess
+import tempfile
 import time
+import zipfile
 
 import android_servers as servers
 import android_smoke as ui
@@ -48,7 +52,9 @@ def scroll_to(text):
 
 
 def result(text):
-    servers.until(text, lambda: servers.pref('last') == text and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml'))
+    """The app has ended its task with these words, or with some that this pattern describes."""
+    fits = text.fullmatch if isinstance(text, re.Pattern) else text.__eq__
+    servers.until(str(text), lambda: fits(servers.pref('last')) and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml', False))
     assert not servers.guests(), servers.guests()
     assert not servers.awake(), 'wake lock kept'
 
@@ -119,8 +125,57 @@ def in_own(name):
     return name in shell("ls '%s/LocalExile'" % GAME).split()
 
 
+def copies(kind='saves'):
+    """The copies of the characters in the game folder, oldest first."""
+    return [name for name in sorted(shell("ls '%s/LocalExile/saves'" % GAME).split()) if name.startswith(kind + '-')]
+
+
 def saves():
-    return len(shell("ls '%s/LocalExile/saves'" % GAME).split())
+    return len(copies())
+
+
+DATA = 'no_backup/localexile/data'
+
+
+def progress(files=None):
+    """What the sessions have left in the characters' database: of the app's own profile, or of the files of a copy."""
+    if files is None:
+        there = servers.inside('ls ' + DATA).split()
+        assert not {'check', 'restore', 'restore.ready'} & set(there), there
+        files = {name: ui.adb('exec-out', 'run-as', ui.id, 'cat', DATA + '/' + name) for name in ('auth.db', 'auth.db-wal', 'characters.db', 'characters.db-wal') if name in there}
+    with tempfile.TemporaryDirectory() as folder:
+        for name, content in files.items():
+            Path(folder, name).write_bytes(content)
+        db = sqlite3.connect(folder + '/characters.db')
+        db.execute('ATTACH ? AS auth', (folder + '/auth.db',))
+        assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+        assert db.execute('SELECT a.name FROM auth.accounts a JOIN account_characters c ON c.account_id = a.id').fetchall() == [('exile',)]
+        rows = [row[0] for row in db.execute('SELECT what FROM sessions ORDER BY rowid')]
+        db.close()
+    return rows
+
+
+def content(name):
+    """The files in a copy of the characters."""
+    with zipfile.ZipFile(io.BytesIO(ui.adb('exec-out', "cat '%s/LocalExile/saves/%s'" % (GAME, name)))) as copy:
+        return {name: copy.read(name) for name in copy.namelist()}
+
+
+def task(name, data):
+    """Starts one of the app's tasks with the app's own rights, without its screen."""
+    servers.inside('am start-foreground-service --user 0 -n %s/io.github.russianranger.exile4android.Session -a %s -d "%s"' % (ui.id, name, data))
+
+
+def choose_copy(which):
+    """Goes back to one of the copies in the list, which has the newest first."""
+    ui.click('Backups')
+    ui.click('Go back to a copy')
+    places = re.findall(r'resource-id="android:id/text1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shown('Go back to which copy?'))
+    left, top, right, bottom = map(int, places[which])
+    ui.save('copies')
+    ui.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+    ui.click('Continue')
+    return len(places)
 
 
 def kill_app():
@@ -207,8 +262,11 @@ def play():
     files = shell("cd '%s' && find . -type f | sort" % GAME).splitlines()
     print(files)
     kept = ['./LocalExile/extracted/' + name for name in ('client-constants.json', 'contents.txt', 'extract-stamps.json', 'game-files.zip')]
-    assert files[:8] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', *kept, './LocalExile/login-list.original'], files
-    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[8]) and files[9:] == ['./PathOfExile.exe'], files
+    assert files[:9] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', *kept, './LocalExile/login-list.original', './LocalExile/made.txt'], files
+    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[9]) and files[10:] == ['./PathOfExile.exe'], files
+    # The servers' own database program has read that copy before it counted.
+    assert 'Characters checked · sound' in servers.pref('history'), servers.pref('history')
+    assert progress() == ['played', 'saved'] == progress(content(copies()[0])), progress()
     changed = in_folder()
     different = [i for i, (a, b) in enumerate(zip(original, changed)) if a != b]
     assert len(changed) == len(original) and servers_in(changed) == ['127.0.0.1:20493'] * 14, servers_in(changed)
@@ -296,7 +354,7 @@ def play():
         game = json.loads(report.read('device.json'))['game']
         print(game)
         assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
-        assert game['loginList'].endswith(', 14 servers, 14 lead here, original kept'), game
+        assert re.search(', 14 servers, 14 lead here, original kept, checksum of the archive [0-9a-f]{8}$', game['loginList']), game
         assert not any(b'secret99' in report.read(n) for n in names), 'the report holds the password'
     shell("rm -rf '%s/logs' '%s'/Exile4Android-diagnostics-*" % (GAME, GAME))
 
@@ -325,6 +383,7 @@ def play():
     ui.click('Copy now')
     result('Your characters are copied into the game folder.')
     assert saves() == 4, 'a second copy of the same'
+    characters()
 
     # The player closes the game in its own menu. The servers save and stop by themselves.
     press_play()
@@ -338,12 +397,21 @@ def play():
     time.sleep(6)
     status('run 1210 3000000 2048 96')
     said = False
-    for _ in range(14):   # The notification follows every half minute.
-        shell("for i in 1 2 3 4; do echo '0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 21.97fps, total 22.10fps'; done >> /sdcard/Winlator/logs/start_2026-12-26_12-00-00.txt")
+    for turn in range(14):   # The notification follows every half minute.
+        lines = ['%7.3f:0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 21.97fps, total 22.10fps' % (3000 + (4 * turn + i) * 1.51) for i in range(4)]
+        shell("printf '%s\\n' '{}' >> /sdcard/Winlator/logs/start_2026-12-26_12-00-00.txt".format("' '".join(lines)))
         time.sleep(3)
         said = said or '22 FPS' in shell('dumpsys notification --noredact')
     assert said, 'no word about the frame rate'
     assert 'ticket' in servers.inside('cat no_backup/game/gateway-1.log'), 'no player'
+    # The lid closes. The device stays awake until the server has written into the characters' database once more.
+    shell('input keyevent KEYCODE_SLEEP')
+    servers.until('the time for a last save', lambda: servers.awake('save'), 10)
+    time.sleep(12)
+    assert servers.awake('save'), 'the device may sleep before anything was saved'
+    servers.inside('touch %s/characters.db-wal' % DATA)
+    servers.until('the end of that', lambda: not servers.awake('save'), 12)
+    shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
     player.kill()
     shell('pkill -x nc')
     status('end 1230 3000000 2048 00000000')
@@ -351,7 +419,8 @@ def play():
     assert 'The game closed after 21 min' in shell('dumpsys notification --noredact')
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The game closed after 21 min')
-    ui.reach('Last session   ·   22 FPS, at worst 22')
+    assert 'lid closed 1×, saved each time' in servers.pref('sessionResult') and 'Lid closed · saved after 1' in servers.pref('history'), servers.pref('history')
+    ui.reach('Last session   ·   22 FPS, slowest 5 %: 22')
     ui.save('closed')
     scroll_to('Try full speed, under Setup.')
     ui.click('Setup')
@@ -530,9 +599,10 @@ def play():
     shown('The test left no result')
     ui.save('winlator-no-result')
     ui.click('Cancel')
+    works = 'stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1 flops=1500 texels=40000 ordered=1 one=5950 swapped=6160 full=8800'
     for facts, answer in (('stage=done device=80070057 vulkan=none', 'DirectX 11 does not start, error 80070057'),
-                          ('stage=done device=0 layer=native chip=Adreno picture=right frames=330 ms=11000 sound=1 pad=1 used=1 flops=1500 texels=40000 ordered=1 one=5950 swapped=6160 full=8800',
-                           'Adreno draws 30 pictures a second. The controller works.')):
+                          (works + ' net=0', 'The graphics work, but the test did not find out whether the game can open its archive Content.ggpk.'),
+                          (works + ' net=0 data=0', 'Adreno draws 30 pictures a second. The controller works.')):
         ui.reach('Open Winlator')
         ui.click('Test')
         ui.click('Start')
@@ -552,12 +622,45 @@ def play():
     ui.save('undo')
     ui.click('Undo')
     result('Changes taken out of the game folder')
-    assert sorted(shell("ls '%s/LocalExile'" % GAME).split()) == ['saves', 'sessions.csv'], shell("ls '%s/LocalExile'" % GAME)
+    assert sorted(shell("ls '%s/LocalExile'" % GAME).split()) == ['made.txt', 'saves', 'sessions.csv'], shell("ls '%s/LocalExile'" % GAME)
     assert in_folder() == original, 'not the original archive'
     left = shell("cd '%s' && find . -type f -not -path './LocalExile/*' | sort" % GAME).split()
     assert left == ['./Content.ggpk', './PathOfExile.exe'], left
+
+    # LocalExile on a PC has used this folder. Its files have the same names, and they are his. Nobody offers to undo them.
+    shell("cd '%s' && echo 'of a PC' > Game.exe && truncate -s 17M Game.exe && echo 'with the keys of a PC' > Game.patched.exe" % GAME)
+    ui.click('Play')
+    ui.click('Setup')
     ui.reach('Prepare')
     assert 'text="Undo"' not in shown('Not prepared')
+    ui.click('Prepare')
+    shown('They go to the folder LocalExile/kept, and Undo puts them back.')
+    ui.save('prepare-occupied')
+    ui.click('Prepare')
+    result('Ready to play')
+    assert shell("cat '%s/LocalExile/kept/Game.patched.exe'" % GAME).strip() == 'with the keys of a PC'
+    ui.reach('Undo')
+    ui.click('Undo')
+    ui.click('Undo')
+    result('Changes taken out of the game folder')
+    assert shell("cat '%s/Game.patched.exe'; head -c 7 '%s/Game.exe'" % (GAME, GAME)) == 'with the keys of a PC\nof a PC' and not in_own('kept')
+    shell("cd '%s' && rm Game.exe Game.patched.exe" % GAME)
+    ui.click('Play')
+    ui.click('Setup')
+    ui.reach('Prepare')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    result('Ready to play')
+
+    # Somebody has changed the game without changing its size. Version 0.6.1 did not notice that.
+    ui.click('Play')
+    shell("printf x | dd of='%s/PathOfExile.exe' bs=1 seek=9000000 conv=notrunc" % GAME)
+    press_play()
+    result('PathOfExile.exe is not the same as when the folder was prepared. Prepare the folder again, under Setup.')
+    shown('Step 2 of 3: prepare your game folder again')
+    ui.save('changed')
+    ui.click('Open setup')
+    ui.reach('Prepare')
     ui.click('Prepare')
     ui.click('Prepare')
     result('Ready to play')
@@ -598,6 +701,80 @@ def play():
     shown('Under Storage add G: with the path /storage/emulated/0/Games')
     ui.click('Copy path')
     print('Setup and Play worked in the chosen folder on Android', shell('getprop ro.build.version.release').strip())
+
+
+def characters():
+    """Back to a copy, with one that is damaged, with one from another place, and after the power went out in the middle."""
+    now, first = progress(), progress(content(copies()[0]))
+    assert len(now) > len(first) and first == now[:len(first)], (now, first)
+    assert choose_copy(-1) == 4
+    result(re.compile('Your characters are those of .* again'))
+    ui.save('went-back')
+    # The newest copy is always of the present state, and the replaced one keeps its own. The same state takes no two places.
+    assert progress() == first and [progress(content(name)) for name in copies()[-2:]] == [now, first] and saves() == 4, copies()
+    assert 'Characters checked · sound' in servers.pref('history'), servers.pref('history')
+
+    # The newest one has been damaged on the card. It loses its place in the list, and nothing else happens.
+    before, damaged = copies(), copies()[-1]
+    place = '%s/LocalExile/saves/%s' % (GAME, damaged)
+    shell("printf '\\377\\377' | dd of='%s' bs=1 seek=%d conv=notrunc" % (place, int(shell("stat -c %%s '%s'" % place)) // 2))
+    choose_copy(0)
+    result('This copy cannot be used. It cannot be read. Nothing has changed. Choose an older one.')
+    ui.save('damaged')
+    assert progress() == first and copies() == before[:-1] and copies('damaged') == [damaged.replace('saves', 'damaged')], shell("ls '%s/LocalExile/saves'" % GAME)
+    # This one is sound as a file, but its database is not.
+    broken = {name: data[:300] if name == 'characters.db' else data for name, data in content(copies()[-1]).items()}
+    with zipfile.ZipFile(ui.out / 'broken.zip', 'w') as copy:
+        for name, data in broken.items():
+            copy.writestr(name, data)
+    ui.adb('push', str(ui.out / 'broken.zip'), place)
+    choose_copy(0)
+    result('This copy cannot be used. The database is damaged. Nothing has changed. Choose an older one.')
+    assert progress() == first and copies() == before[:-1], copies()
+    shell("rm '%s'/LocalExile/saves/damaged-*" % GAME)
+
+    # A copy in a place of the player's choice, outside the game folder, and back from there.
+    ui.click('Save elsewhere')
+    ui.click('Save')
+    result(re.compile('The copy of .* is there too, and it can be read[.] But that is on the same storage as the game[.] Another one would be safer[.]'))
+    ui.save('elsewhere')
+    name, = [line for line in shell('ls /sdcard/Documents').splitlines() if line.startswith('Exile4Android-characters-')]
+    place = 'content://com.android.externalstorage.documents/document/primary%3A' + (GAME.split('/sdcard/')[1] + '/copy.zip').replace('/', '%2F').replace(' ', '%20')
+    task('saves-export', place)
+    result('This is the game folder, which has these copies already. Choose a place outside of it.')
+    assert progress(content(copies()[-1])) == first
+    choose_copy(1)
+    result(re.compile('Your characters are those of .* again'))
+    assert progress() == now, progress()
+    ui.click('Use a saved file')
+    shown(name)
+    ui.save('saved-file')
+    ui.click(name)
+    shown('Go back to the characters in this file?')
+    ui.click('Continue')
+    result('Your characters are those of the file now')
+    assert progress() == first and progress(content(copies()[-1])) == first, progress()
+    # The report is no copy of characters, and neither is anything else.
+    task('saves-import', 'file:///system/etc/hosts')
+    result('This copy cannot be used. It cannot be read. Nothing has changed.')
+
+    # The battery was empty just when the databases were being exchanged. One was in its place already, the other was not.
+    ui.adb('shell', 'am', 'force-stop', ui.id)
+    fresh = content(copies()[-2])
+    want = progress(fresh)
+    assert want != first
+    servers.inside('mkdir %s/restore.ready && rm %s/characters.db*' % (DATA, DATA))
+    fresh['files.txt'] = '\n'.join(name for name in fresh if name != 'account.txt').encode()
+    for name, data in fresh.items():
+        (ui.out / 'part').write_bytes(data)
+        ui.adb('push', str(ui.out / 'part'), '/data/local/tmp/part')
+        servers.inside('cat /data/local/tmp/part > %s/%s' % (DATA, name if name == 'auth.db' else 'restore.ready/' + name))
+    servers.inside('sed -i -e "s#name=.interrupted. value=.false.#name=\\"interrupted\\" value=\\"true\\"#" -e "s#name=.lastOp.>[^<]*#name=\\"lastOp\\">saves-restore#" shared_prefs/foundation.xml')
+    ui.adb('shell', 'am', 'start', '-n', ui.id + '/io.github.russianranger.exile4android.Home')
+    result('Going back to a copy was interrupted. It is complete now. Your characters are copied into the game folder.')
+    ui.save('completed')
+    assert progress() == want and progress(content(copies()[-1])) == want, progress()
+    ui.click('Play')
 
 
 if __name__ == '__main__':

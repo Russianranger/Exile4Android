@@ -1,5 +1,6 @@
 """The whole path on Android 13 with an ARM64 processor: this app, the real servers, and the real Winlator with a small
 Windows program in the game's place. Only the game itself and the Thor's graphics card are missing."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -32,7 +33,7 @@ def front():
 def result(text, limit=150):
     """The app has ended its task with these words, and nothing of it is left running."""
     pattern = re.compile(text)
-    servers.until(text, lambda: pattern.fullmatch(servers.pref('last')) and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml'), limit)
+    servers.until(text, lambda: pattern.fullmatch(servers.pref('last')) and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml', False), limit)
     rows = [row.split(None, 2) for row in shell('ps -A -o USER,PID,ARGS').splitlines()]
     user, = [row[0] for row in rows if row[-1] == ui.id]
     assert [row[-1] for row in rows if row[0] == user] == [ui.id], [row for row in rows if row[0] == user]
@@ -62,6 +63,14 @@ def seconds():
     """How long the game has been running, as the helper beside it says."""
     line = shell("cat '%s/LocalExile/game.status' 2>/dev/null || true" % GAME).split()
     return int(line[1]) if line[:1] == ['run'] else -1
+
+
+def replace(program):
+    """The program that setup has made cannot run here, so one that can takes its place, also in the app's note about it.
+    Without that the app would see that it is another one, and not start it."""
+    ui.adb('push', program, GAME + '/Game.patched.exe')
+    data = Path(program).read_bytes()
+    servers.inside('sed -i "s#^.* Game.patched.exe#%s %d 0 Game.patched.exe#" no_backup/localexile/prepared.txt' % (hashlib.sha256(data).hexdigest(), len(data)))
 
 
 def started():
@@ -294,9 +303,12 @@ def whole():
     time.sleep(30)
     ui.save('preparing')
     result('Ready to play', 1800)
-    # From here on something has to run, so the program that setup has made gives way to one that can. This one shows its
-    # pictures the way the game does, and as many as it may. On its own that would be a hundred in a second.
-    ui.adb('push', frames, GAME + '/Game.patched.exe')
+    # The servers' own database program has read what they have made, before the copy of it counted.
+    say(servers.pref('history').split('\n\n')[0])
+    assert 'Characters checked · sound' in servers.pref('history') and game.saves() == 1, game.copies()
+    # From here on something has to run. This one shows its pictures the way the game does, and as many as it may. On its
+    # own that would be a hundred in a second.
+    replace(frames)
 
     # The player closes the game himself.
     play('rush 75', 'playing')
@@ -309,6 +321,7 @@ def whole():
     print(log)
     say('The app says', rate, 'FPS, and Wine', re.findall(r'approx ([\d.]+)fps', log))
     assert 28 <= rate <= 32, 'the limit of 30 does not hold'
+    assert re.search(r'(?m)^ *\d+[.]\d{3}:\w+:trace:fps:', log), 'Wine does not print the time'
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
     # It can talk to the real servers, and the patch server answers it as it answers the game.
@@ -322,7 +335,7 @@ def whole():
     ui.save('closed')
     assert '[DISPLAY]' in shell("cat '%s/LocalExile/game.settings'" % GAME), 'the settings of the game did not come out'
     # The others have a plain window with words in it.
-    ui.adb('push', stand_in, GAME + '/Game.patched.exe')
+    replace(stand_in)
     # The graphics layer has written its log where the app looks for it.
     assert 'DXVK: ' in shell("cd '%s/LocalExile' && cat Game.patched_*.log" % GAME), 'no log of the graphics layer'
 
@@ -332,8 +345,8 @@ def whole():
     ui.reach('Careful translation  ·  Change')
     ui.click('Careful translation  ·  Change')
 
-    # The lid closes. Winlator freezes the game, the app gives the server time for one more save, and then everything may
-    # sleep. When the lid opens, the game goes on.
+    # The lid closes. Winlator freezes the game, the app waits for one more save, and then everything may sleep. Nobody is
+    # in the world here, so there is nothing to save, and it finds that out. When the lid opens, the game goes on.
     play('')
     servers.until('some time in the game', lambda: seconds() >= 20, 60)
     assert started()['ordered'] == '0' and started()['sound'] == '0', started()
@@ -343,7 +356,7 @@ def whole():
     assert 'memfd:ashmem' in held and 'sysvshm' not in held, held
     shell('input keyevent KEYCODE_SLEEP')
     servers.until('the time for a last save', lambda: servers.awake('save'), 10)
-    time.sleep(25)
+    servers.until('the end of that', lambda: not servers.awake('save'), 60)
     still = seconds()
     # The sound of the frozen game does not count either, at least not where Android mixes it in the ordinary way.
     assert not servers.kept_awake(), servers.kept_awake()
@@ -366,6 +379,7 @@ def whole():
     ui.click('Save and stop')
     result('Progress saved[.] Servers stopped')
     closed()
+    assert 'Lid closed · nothing new to save' in servers.pref('history') and 'lid closed 1×' in servers.pref('sessionResult'), servers.pref('history')
     ui.click('Setup')
     ui.reach('Fast translation  ·  Change')
     ui.click('Fast translation  ·  Change')
@@ -433,7 +447,9 @@ def whole():
     table = shell("cat '%s/LocalExile/sessions.csv'" % GAME)
     print(table, shell("ls -la '%s' '%s/LocalExile'" % (GAME, GAME)))
     rows = [line.split(',') for line in table.splitlines()]
-    assert dict(zip(rows[0], rows[2]))['screen_off'] == '1', 'the time with a closed lid: %s' % rows[2]
+    first, second = (dict(zip(rows[0], row)) for row in rows[1:3])
+    assert first['limit'] == first['game_limit'] == '30' and first['resolution'] == '1280x720', 'both limits: %s' % first
+    assert second['screen_off'] == '1', 'the time with a closed lid: %s' % second
     print('This app, the real servers and Winlator', shell('dumpsys package %s | grep versionName' % WINLATOR).strip(), 'worked together')
 
 

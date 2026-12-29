@@ -241,30 +241,55 @@ public final class VitalsTest {
         try{
             long began=System.currentTimeMillis()-1000;
             FrameRate rate=new FrameRate(storage,"start",began);
-            rate.look(true);check(rate.live().isEmpty()&&!rate.known()&&!FrameRate.on(storage,"start",began),"no folder");
+            rate.look(true,false);check(rate.live().isEmpty()&&!rate.known()&&!FrameRate.on(storage,"start",began),"no folder");
             ProfileStore.mkdir(logs);
             File old=new File(logs,"start_2026-12-25_10-00-00.txt"),log=new File(logs,"start_2026-12-26_04-18-22.txt");
             line(old,60,20);check(old.setLastModified(began-60000),"date");
             line(new File(logs,"check_2026-12-26_05-00-00.txt"),60,20);line(new File(logs,"start_winlator_2026-12-26_05-00-00.txt"),60,20);
-            rate.look(true);check(rate.live().isEmpty(),"another file: "+rate.live());
+            rate.look(true,false);check(rate.live().isEmpty(),"another file: "+rate.live());
             // The first line covers the time before the first picture. Menus only count for the screen.
             write(log,"wine: something\n0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 0.00fps, total 0.00fps\n");line(log,30.02,4);
-            rate.look(false);check(rate.live().equals("30 FPS")&&!rate.known()&&FrameRate.on(storage,"start",began),"menu: "+rate.live());
+            rate.look(false,false);check(rate.live().equals("30 FPS")&&!rate.known()&&FrameRate.on(storage,"start",began),"menu: "+rate.live());
             // A line that is only half there is read when it is complete.
-            write(log,"0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 2");rate.look(true);
-            write(log,"5.00fps, total 29.00fps\n");rate.look(true);
-            // The one after a while without any line is left out: the game was frozen.
-            check(rate.live().isEmpty(),"after a gap "+rate.live());
-            for(int i=0;i<30;i++){line(log,29.97,3);if(i%5==0)line(log,14,1);rate.look(true);}
-            check(rate.known()&&Math.round(rate.usual())==30&&Math.round(rate.low())==14&&rate.summary().equals("30 FPS, at worst 14"),rate.summary());
+            write(log,"0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 2");rate.look(true,false);
+            write(log,"5.00fps, total 29.00fps\n");rate.look(true,true);
+            // The first one after the game was frozen is left out. Nobody could play in that time.
+            check(rate.live().isEmpty()&&rate.stalls()==0,"after a gap "+rate.live());
+            for(int i=0;i<30;i++){line(log,29.97,3);if(i%5==0)line(log,14,1);rate.look(true,false);}
+            check(rate.known()&&Math.round(rate.usual())==30&&Math.round(rate.low())==14&&rate.summary().equals("30 FPS, slowest 5 %: 14"),rate.summary());
+            // Without the time in the lines a stall only shows if no picture comes for a while, or fewer than one in a second.
+            rate.look(true,false);line(log,29.97,2);rate.look(true,false);line(log,.4,1);line(log,29.97,2);rate.look(true,false);
+            check(rate.stalls()==2&&rate.live().equals("30 FPS"),"stalls "+rate.stalls());
             // The game is opened once more in the same session.
-            line(new File(logs,"start_2026-12-26_04-40-00.txt"),60,3);rate.look(true);
+            line(new File(logs,"start_2026-12-26_04-40-00.txt"),60,3);rate.look(true,false);
             check(rate.live().equals("60 FPS"),"new file "+rate.live());
             // Megabytes of something else must not cost anything, and what is in between is not missed.
             byte[] much=new byte[3<<20];Arrays.fill(much,(byte)'x');
             Files.write(new File(logs,"start_2026-12-26_04-40-00.txt").toPath(),much,StandardOpenOption.APPEND);
-            write(new File(logs,"start_2026-12-26_04-40-00.txt"),"\n");line(new File(logs,"start_2026-12-26_04-40-00.txt"),20,9);rate.look(true);
+            write(new File(logs,"start_2026-12-26_04-40-00.txt"),"\n");line(new File(logs,"start_2026-12-26_04-40-00.txt"),20,10);rate.look(true,false);
             check(rate.live().equals("24 FPS"),"after much text "+rate.live());
+
+            // As Wine prints it now, with the time in front. So the length of every turn is known.
+            File timed=new File(logs,"start_2026-12-29_10-00-00.txt");
+            rate=new FrameRate(storage,"start",began);
+            double[] clock={3456.699};
+            turn(timed,clock,0,0);
+            // Half a minute in town, a fight for five seconds, an area that loads for twelve, and a hitch of 1.2 seconds.
+            for(int i=0;i<20;i++)turn(timed,clock,1.51,30.1);
+            for(int i=0;i<2;i++)turn(timed,clock,2.4,11.5);
+            turn(timed,clock,12+1.5,.8);turn(timed,clock,1.5+1.2,17);
+            for(int i=0;i<20;i++)turn(timed,clock,1.51,29.9);
+            rate.look(true,false);
+            check(rate.stalls()==2&&rate.summary().equals("30 FPS, slowest 5 %: 12 · stood still 2×, loading included"),"with the time: "+rate.summary());
+            // Winlator froze it for a minute. That is neither a stall nor a slow time. The same without a lid is a stall.
+            rate.look(true,true);turn(timed,clock,60,.5);turn(timed,clock,1.51,30);rate.look(true,false);
+            check(rate.stalls()==2&&rate.live().equals("30 FPS"),"frozen: "+rate.stalls());
+            rate.look(true,false);turn(timed,clock,60,.5);rate.look(true,false);
+            check(rate.stalls()==3,"a long stall: "+rate.stalls());
+            // In the menu nobody counts them. A clock that starts anew does not either.
+            turn(timed,clock,8,2);rate.look(false,false);
+            clock[0]=5;turn(timed,clock,0,30);turn(timed,clock,1.51,30);rate.look(true,false);
+            check(rate.stalls()==3&&rate.live().equals("30 FPS"),"menu and clock: "+rate.stalls()+" "+rate.live());
         }finally{ProfileStore.remove(storage);}
         // Only from the world itself, and every line of the helper once.
         Stage s=new Stage(true);
@@ -277,10 +302,17 @@ public final class VitalsTest {
         String[][] cases={{"30","99","30","yes","careful","dx11",""},{"22","97","30","yes","careful","dx11","full speed"},{"22","97","30","no","careful","dx11","Vulkan"},{"22","97","30","no","careful","vulkan","Fast translation"},
             {"22","97","30","no","fast","vulkan","on already"},{"22","40","30","yes","careful","dx11","graphics chip"},{"22","75","30","yes","careful","dx11",""},{"22","","30","yes","careful","dx11",""},{"","97","30","yes","careful","dx11",""},
             {"45","97","0","yes","careful","dx11","full speed"}};
-        for(String[] one:cases){
+        List<String[]> all=new ArrayList<>(Arrays.asList(cases));
+        // The game's own limit, as its menu has it. The lower of the two counts, and only a slower game has a reason.
+        String mine="own limit of 30 FPS";
+        all.addAll(Arrays.asList(new String[][]{{"30","50","60","yes","careful","dx11",mine,"30"},{"29","50","0","yes","careful","dx11",mine,"30"},{"22","50","60","yes","careful","dx11","graphics chip","30"},{"22","97","60","yes","careful","dx11","full speed","30"},
+            {"30","50","60","yes","careful","dx11","graphics chip","60"},{"30","50","60","yes","careful","dx11","graphics chip","0"},{"30","50","60","yes","careful","dx11","",""},{"45","50","60","yes","careful","dx11","graphics chip","30"},
+            {"40","50","40","yes","careful","dx11","","60"},{"30","50","30","yes","careful","dx11","","30"},{"30","99","30","yes","careful","dx11","","20"}}));
+        for(String[] one:all){
             Map<String,String> row=new HashMap<>();
             String[] names={"fps","game_thread","limit","cool","translation","settings"};
             for(int i=0;i<names.length;i++)row.put(names[i],one[i]);
+            if(one.length>7)row.put("game_limit",one[7]);
             String advice=SessionList.advice(row);
             check(one[6].isEmpty()?advice.isEmpty():advice.contains(one[6]),String.join(",",one)+": "+advice);
             row.put("screen_off","40");row.put("asleep","3");
@@ -295,6 +327,10 @@ public final class VitalsTest {
     }
     private static void line(File log,double rate,int times)throws IOException {
         for(int i=0;i<times;i++)write(log,String.format(Locale.US,"0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx %.2ffps, total 28.50fps\r\n",rate));
+    }
+    /** One turn of Wine's counter: how long it was, and how many pictures a second. */
+    private static void turn(File log,double[] clock,double took,double rate)throws IOException {
+        write(log,String.format(Locale.US,"%7.3f:0134:trace:fps:win32u_vkQueuePresentKHR 0x55db1223e300 @ approx %.2ffps, total 28.50fps\r\n",clock[0]+=took,rate));
     }
     private static void write(File file,String text)throws IOException {Files.write(file.toPath(),text.getBytes(StandardCharsets.UTF_8),StandardOpenOption.CREATE,StandardOpenOption.APPEND);}
 
@@ -316,8 +352,39 @@ public final class VitalsTest {
             world.look();world.look();
             check(world.players()==players[i],"players after part "+i+": "+world.players());
         }
-        check(world.slow()==1,"slow steps "+world.slow());
+        check(world.slow()==1&&world.troubles()==0,"slow steps "+world.slow());
+        write(log,"10:06:00.000 [gateway] periodic save checkpoint failed: IOException: disk full\n");world.look();
+        check(world.troubles()==1,"troubles "+world.troubles());
         Files.delete(log.toPath());
+    }
+    /** After the lid is closed the server gets the time for one more save. Nobody says that it has saved, but its database shows it. */
+    private static void lid()throws Exception {
+        File data=new File(client,"data"),wal=new File(data,"characters.db-wal"),all=new File(data,"characters.db");
+        ProfileStore.mkdir(data);
+        write(all,"all");write(wal,"old");
+        LastSave last=new LastSave(data);
+        check(!last.waiting()&&last.look(0,0)==null&&last.summary().isEmpty(),"before");
+        // Seconds after the lid was closed: when something is written, when the server says that it failed, and what comes of it.
+        Object[][] cases={{new int[]{9},new int[]{},11,"saved after 9 s"},{new int[]{4,5,6},new int[]{},8,"saved after 6 s"},{new int[]{},new int[]{},34,"nothing new to save"},
+            {new int[]{12,27},new int[]{12},29,"saved after 27 s"},{new int[]{12},new int[]{13,28,43,58,73,88},90,"no save within 90 s"},{new int[]{},new int[]{14},90,"no save within 90 s"}};
+        int failed=5;
+        for(Object[] one:cases){
+            last.begin(1000000);
+            String end=null;
+            for(int s=0;s<=100&&end==null;s++){
+                int now=s;
+                if(Arrays.stream((int[])one[0]).anyMatch(at->at==now)){write(wal,"more");check(wal.setLastModified(wal.lastModified()+1000),"date");}
+                if(Arrays.stream((int[])one[1]).anyMatch(at->at==now))failed++;
+                end=last.look(1000000+s*1000L,failed);
+                check(last.waiting()==(end==null),"waiting");
+                if(end!=null)check(end.equals(one[3])&&s==(int)one[2],end+" at "+s+" instead of "+one[3]);
+            }
+            check(end!=null,"no end");
+        }
+        check(last.summary().equals("lid closed 6×, saved 4×"),last.summary());
+        last=new LastSave(data);
+        last.begin(0);last.look(40000,0);
+        check(last.summary().equals("lid closed 1×, saved each time"),last.summary());
     }
     private static void table()throws Exception {
         check(SessionList.read(client).isEmpty(),"no table yet");
@@ -330,8 +397,8 @@ public final class VitalsTest {
         SessionList.add(client,row);row.remove("screen_off");
         row.put("date","2026-12-26 09:00");row.put("settings","vulkan");row.put("cool","no");row.put("translation","fast");row.put("slow_steps","7");row.remove("watts");row.remove("fps");row.remove("game_thread");row.put("end","");
         SessionList.add(client,row);
-        row.put("limit","40");SessionList.add(client,row);
-        check(SessionList.line(SessionList.read(client).get(2)).contains(" · limit 40 · "),SessionList.line(SessionList.read(client).get(2)));
+        row.put("limit","40");row.put("game_limit","30");row.put("resolution","1280x720");row.put("fps","28");row.put("stalls","3");SessionList.add(client,row);
+        check(SessionList.line(SessionList.read(client).get(2)).startsWith("2026-12-26 09:00 · 34 min · Vulkan, 1280 × 720, fast translation · 28 FPS, slowest 5 %: 21 · stood still 3×, loading included · limit 40 · the game's own limit 30 · "),SessionList.line(SessionList.read(client).get(2)));
         SessionList.note(client,"30 FPS in town, \"22\"\nin fights");
         List<Map<String,String>> rows=SessionList.read(client);
         check(rows.size()==3&&rows.get(2).get("note").startsWith("30 FPS in town; '22'"),"rows "+rows);
@@ -347,7 +414,7 @@ public final class VitalsTest {
         try{SessionList.add(client,row);throw new AssertionError("written over an unreadable table");}catch(IOException expected){}
         check(table.isDirectory()&&SessionList.read(client).isEmpty(),"unreadable table");
         Files.delete(table.toPath());Files.write(table.toPath(),all);
-        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 29 FPS, at worst 21 · 6.1 W · battery 31 to 39 °C · game 2.4 cores · busiest thread 88% · servers 21% of a core · screen off for 35 min, asleep for 34 · The game closed after 34 min"),SessionList.line(rows.get(0)));
+        check(SessionList.line(rows.get(0)).equals("2026-12-25 20:14 · 34 min · DirectX 11, cool mode · 29 FPS, slowest 5 %: 21 · 6.1 W · battery 31 to 39 °C · game 2.4 cores · busiest thread 88% · servers 21% of a core · screen off for 35 min, asleep for 34 · The game closed after 34 min"),SessionList.line(rows.get(0)));
         check(SessionList.line(rows.get(1)).equals("2026-12-26 09:00 · 34 min · Vulkan, fast translation · battery 31 to 39 °C · game 2.4 cores · servers 21% of a core · server late 7× · 30 FPS in town; '22' in fights"),SessionList.line(rows.get(1)));
         // The table of another version, with a column less, one more and a broken line.
         File file=new File(ClientFolder.own(client),SessionList.NAME);
@@ -448,7 +515,7 @@ public final class VitalsTest {
         if(args.length>0){hold(args[0]);return;}
         client=Files.createTempDirectory("e4-vitals").toFile();
         try{
-            measuring();states();lost();endings();frames();world();table();heat();sensors();cores();
+            measuring();states();lost();endings();frames();world();lid();table();heat();sensors();cores();
             System.out.println("Session watch passed: power, heat, every way a game ends, the server's log, the table of sessions, sensors and the kinds of cores");
         }finally{ProfileStore.remove(client);}
     }

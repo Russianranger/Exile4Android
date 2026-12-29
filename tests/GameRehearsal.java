@@ -32,6 +32,21 @@ public final class GameRehearsal {
         return new LocalGame(runner,profile,client);
     }
     private static File assets=new File("app/src/main/assets");
+    private static String account="";
+    /** The copies of the characters, checked by the servers' own database program. */
+    private static SaveCopies copies(File client){
+        return new SaveCopies(client,new SaveCopies.Host(){
+            public String check(File folder)throws Exception {
+                File own=new File(work,"check");
+                ProfileStore.remove(own);ProfileStore.mkdir(own);
+                Runner runner=new Runner(RuntimeRehearsal.device(assets),RuntimeRehearsal.events(0),proot,new File(System.getenv("PROOT_LOADER")),root,own,new File(work,"c"));
+                try{return SaveCheck.of(runner,folder,fast);}
+                finally{System.out.print(new String(Files.readAllBytes(new File(own,"saves.log").toPath()),StandardCharsets.UTF_8).replaceAll("(?m)^","  "));}
+            }
+            public void account(String name){account=name;}
+            public void sync(File folder){}
+        });
+    }
     private static volatile boolean stopEarly,stopBuilding;
     private static long seen;
     /** Two seconds into the first start, when the servers' database has its tables but not all of their rows. */
@@ -172,6 +187,9 @@ public final class GameRehearsal {
         File client=new File(args[3]).getCanonicalFile(),data=new File(profile,"data"),kept=LoginList.kept(client);
         boolean steam=!new File(client,"Content.ggpk").isFile();
         ProfileStore.remove(work);ProfileStore.mkdir(work);
+        String[] copied={"Game.exe","Game.patched.exe"};
+        // LocalExile on a PC has been here before. Its two files are of an older game, and made with other keys.
+        if(steam)for(String name:copied)Files.write(new File(client,name).toPath(),("of a PC: "+name).getBytes(StandardCharsets.UTF_8));
         Map<String,String> untouched=state(client);
         byte[] list=list(client,steam);
 
@@ -196,15 +214,20 @@ public final class GameRehearsal {
         catch(InterruptedIOException expected){}
         stopBuilding=false;
         check(first.account.equals("exile")&&ClientFolder.changed(client),"account "+first.account);
-        check(ClientFolder.undo(client)&&Arrays.equals(list,list(client,steam))&&!ClientFolder.changed(client),"undo after a cancel");
+        check(ClientFolder.undo(client).isEmpty()&&Arrays.equals(list,list(client,steam))&&!ClientFolder.changed(client),"undo after a cancel");
         System.out.println("Prepare it");
         long began=System.nanoTime();
         game(client).setup(fast,"exile","some secret");
         System.out.printf("  %.1f s, last shown: %s%n",(System.nanoTime()-began)/1e9,shown);
         Map<String,String> prepared=state(client);
-        Set<String> expected=new TreeSet<>(Arrays.asList("Game.exe","Game.patched.exe","LocalExile/"+kept.getName(),steam?"gateway_list.txt":"Content.ggpk",
+        Set<String> expected=new TreeSet<>(Arrays.asList("Game.exe","Game.patched.exe","LocalExile/made.txt","LocalExile/"+kept.getName(),steam?"gateway_list.txt":"Content.ggpk",
             "LocalExile/extracted/client-constants.json","LocalExile/extracted/contents.txt","LocalExile/extracted/extract-stamps.json","LocalExile/extracted/game-files.zip"));
+        if(steam)for(String name:copied){
+            expected.add("LocalExile/kept/"+name);
+            check(untouched.get(name).equals(prepared.get("LocalExile/kept/"+name)),"a file of the PC is lost: "+name);
+        }
         check(changed(untouched,prepared).equals(expected),"changed "+changed(untouched,prepared));
+        check(Prepared.changed(profile,client)==null,"it has changed since: "+Prepared.changed(profile,client));
         byte[] original=Files.readAllBytes(kept.toPath());
         if(!steam)onlyTheList(list,list(client,false));
         check(LoginList.describe(client).contains("14 servers, 14 lead here, original kept"),LoginList.describe(client));
@@ -213,9 +236,10 @@ public final class GameRehearsal {
         System.out.println("Play");
         String[] hash={""};
         play(client,()->hash[0]=greeting());
+        check(Prepared.changed(profile,client)==null,"a session has changed the game: "+Prepared.changed(profile,client));
         check(hash[0].equals(steam?"0".repeat(64):checksum(new File(client,"Content.ggpk"))),"checksum "+hash[0]);
-        SaveCopies copies=new SaveCopies(client);
-        copies.create(data,"exile");
+        SaveCopies copies=copies(client);
+        check(copies.create(data,"exile"),"nobody has checked the copy");
 
         System.out.println("Prepare it again, with a new password");
         LocalGame again=game(client);
@@ -227,7 +251,8 @@ public final class GameRehearsal {
 
         System.out.println("A new installation of the app, with the copy of the characters");
         ProfileStore.remove(profile);
-        check(copies.restore(copies.list()[0],data,"").equals("exile"),"account name");
+        copies.restore(copies.list()[0],data,"");
+        check(account.equals("exile"),"account name");
         game(client).setup(fast,null,null);
         check(notes.contains("Game data brought back from the game folder")&&notes.stream().noneMatch(note->note.contains("game-pack")),"the game was read again: "+notes);
         check(Arrays.equals(original,Files.readAllBytes(kept.toPath())),"original list lost");
@@ -237,12 +262,12 @@ public final class GameRehearsal {
         deaf(client);
 
         System.out.println("Undo, and prepare it once more");
-        check(ClientFolder.undo(client),"the original list is there");
+        check(ClientFolder.undo(client).isEmpty(),"the original list is there");
         Map<String,String> undone=state(client);
         Set<String> left=changed(untouched,undone);
         left.removeIf(name->name.startsWith("LocalExile/saves/"));
-        // Only its date differs.
-        check(left.equals(Collections.singleton(steam?"gateway_list.txt":"Content.ggpk")),"undo left "+left);
+        // Of the game's own files only the date of this one differs.
+        check(left.equals(new TreeSet<>(Arrays.asList(steam?"gateway_list.txt":"Content.ggpk","LocalExile/made.txt"))),"undo left "+left);
         check(Arrays.equals(list,list(client,steam)),"not the original list");
         check(!ClientFolder.changed(client)&&copies.list().length==1&&!GameData.kept(client),"copies of the characters");
         game(client).check(fast);
@@ -254,6 +279,7 @@ public final class GameRehearsal {
         refused("Prepare the folder again",()->play(client,()->{}));
         System.out.println("A game that has updated itself");
         resize(client,steam,4096);
+        check(Prepared.changed(profile,client).contains(" is not "),"nobody sees that: "+Prepared.changed(profile,client));
         Map<String,String> updated=state(client);
         refused("updated itself",()->game(client).check(fast));
         refused("updated itself",()->game(client).setup(fast,null,null));
@@ -263,7 +289,7 @@ public final class GameRehearsal {
         Files.delete(kept.toPath());
         byte[] local=list(client,steam);
         game(client).setup(fast,null,null);
-        check(!kept.exists()&&!ClientFolder.undo(client),"a changed list was taken for the original");
+        check(!kept.exists()&&ClientFolder.undo(client).startsWith("The login list stays"),"a changed list was taken for the original");
         check(Arrays.equals(local,list(client,steam))&&!ClientFolder.changed(client),"undo without the original list");
         System.out.println("Result: passed");
         check(RuntimeRehearsal.left()==0,"programs left running");

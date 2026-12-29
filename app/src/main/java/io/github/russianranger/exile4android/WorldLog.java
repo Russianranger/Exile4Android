@@ -15,7 +15,7 @@ final class WorldLog {
     private long read;
     private final ByteArrayOutputStream line=new ByteArrayOutputStream();
     private final Set<String> players=new HashSet<>();
-    private int slow;
+    private int slow,troubles;
     private boolean saved,failed;
     WorldLog(File log){this.log=log;}
 
@@ -39,11 +39,13 @@ final class WorldLog {
         // The server says so itself when one step has taken 100 ms or more. Normal are 33.
         else if(text.contains("[frames] slow frame "))slow++;
         else if(text.contains("unsaved progress saved (the Gateway stopped)"))saved=true;
-        else if(TROUBLE.matcher(text).find())failed=true;
+        else if(TROUBLE.matcher(text).find()){failed=true;troubles++;}
     }
     /** How many connections the game has at the moment. None in its menus before a character is in the world. */
     int players(){return players.size();}
     int slow(){return slow;}
+    /** How often the server has said that something was not saved. It tries again by itself. */
+    int troubles(){return troubles;}
     /** From here on it counts what the server says about its last save. That one makes good for any that failed before. */
     void ending(){look();saved=failed=false;}
     boolean saved(){return saved&&!failed;}

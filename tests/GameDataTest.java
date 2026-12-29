@@ -25,11 +25,16 @@ public final class GameDataTest {
     /** A new installation of the app. */
     private static File fresh()throws IOException {File data=Files.createTempDirectory(home.toPath(),"data").toFile();write(new File(data,"characters.db"),"mine");return data;}
 
+    /** One that has read the archive. */
+    private static File again(File client)throws IOException {File data=fresh();GameData.fit(data,client,"c");extract(data,"c");return data;}
+
     public static void main(String[] args)throws Exception {
         home=Files.createTempDirectory("e4-data").toFile();
         try{
             File client=new File(home,"game"),kept=new File(client,"LocalExile/extracted");
             write(new File(client,"Content.ggpk"),"archive");
+            File index=new File(client,"Bundles2/_.index.bin");
+            write(index,"index");
             File data=fresh();
             check(!GameData.fit(data,client,"c")&&names(data).equals(Arrays.asList("characters.db","game-version.txt")),"nothing to bring back");
             extract(data,"c");
@@ -57,7 +62,23 @@ public final class GameDataTest {
             check(!GameData.fit(cut,client,"d")&&names(cut).equals(Arrays.asList("characters.db","game-version.txt")),"data of a cut-off setup stayed: "+names(cut));
             Files.move(new File(client,"Content.ggpk").toPath(),new File(client,"other").toPath());
             check(!GameData.fit(fresh(),client,"c"),"the copy of another layout");
+            // Many files, and the same version with other contents. Their index tells that.
+            File many=fresh();
+            GameData.fit(many,client,"c");extract(many,"c");GameData.keep(many,client,"c");
+            check(!GameData.fit(many,client,"c")&&names(many).size()==5&&GameData.fit(fresh(),client,"c"),"the same files");
+            write(index,"another");
+            check(!GameData.fit(fresh(),client,"c"),"the copy of other files");
+            check(!GameData.fit(many,client,"c")&&names(many).size()==2,"data of other files stayed: "+names(many));
+            // Older versions did not note the index. What they have read stays, and from then on the index counts.
+            extract(many,"c");GameData.keep(many,client,"c");
+            String kind=read(new File(kept,"contents.txt")).split("\n")[0];
+            write(new File(many,"game-version.txt"),"c · files");write(new File(kept,"contents.txt"),read(new File(kept,"contents.txt")).replace(kind,"c · files"));
+            check(!GameData.fit(many,client,"c")&&names(many).size()==5&&GameData.fit(fresh(),client,"c"),"data of an older version was dropped");
+            GameData.keep(many,client,"c");write(index,"index");
+            check(!GameData.fit(many,client,"c")&&names(many).size()==2,"the index was not noted");
+            GameData.drop(client);
             Files.move(new File(client,"other").toPath(),new File(client,"Content.ggpk").toPath());
+            GameData.keep(data=again(client),client,"c");
 
             // From the version of the app that knew nothing about this. Its data stays.
             File before=fresh();extract(before,"c");

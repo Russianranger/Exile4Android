@@ -82,7 +82,7 @@ public final class LoginListTest {
     }
     private static byte[] noise(int size){byte[] data=new byte[size];RANDOM.nextBytes(data);return data;}
     /** @param last the list is the last thing in the archive, and otherwise a gap and another file follow */
-    private static byte[] archive(byte[] list,boolean last,long[] at)throws Exception {
+    static byte[] archive(byte[] list,boolean last,long[] at)throws Exception {
         Archive a=new Archive();
         long other=a.file("other.txt",noise(300+RANDOM.nextInt(500))),index=a.file("_.index.bin",noise(777));
         long bundles=a.folder("Bundles2","_.index.bin",index),root=a.folder("",LIST,(long)a.out.size()+48+2+3*12,"other.txt",other,"Bundles2",bundles);
@@ -126,7 +126,7 @@ public final class LoginListTest {
             around(before,after,at[0],length,list);
             ours(list,list(after,at[0]));
             check(Arrays.equals(Arrays.copyOfRange(after,(int)at[0]+12,(int)at[0]+44),sha(list(after,at[0]))),"checksum");
-            check(LoginList.describe(game).contains(" lead here, original kept"),LoginList.describe(game));
+            check(LoginList.describe(game).contains(" lead here, original kept, checksum of the archive "),LoginList.describe(game));
             LoginList.point(game);
             check(Arrays.equals(after,get()),"changed twice");
             check(LoginList.restore(game)&&Arrays.equals(before,get())&&!LoginList.kept(game).exists(),"not the original");

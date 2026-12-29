@@ -222,6 +222,27 @@ final class RuntimePack {
         LocalGame game=new LocalGame(SERVER.runner(ctx,events,work,"game"),profile(ctx),client);
         try{job.run(game);}finally{keepLogs(ctx,"game",work,new File(profile(ctx),"logs"));}
     }
+    /** Whether the servers could go on with the player databases in a folder: null, or what is wrong. Throws if nobody can tell. */
+    static String saves(Context ctx,File folder,boolean allowFast)throws Exception {
+        if(!SERVER.installed(ctx))throw new IOException("Package missing");
+        File work=new File(ctx.getNoBackupFilesDir(),"check");
+        boolean sound=false;
+        try{
+            // Nobody can cancel this. After a session the wish to stop is still there, and it was not meant for this.
+            String trouble=SaveCheck.of(SERVER.runner(ctx,new Events(){
+                public void status(String text){}
+                public void detail(String note){}
+                public void progress(String text,boolean frames){}
+                public void check(){}
+            },work,"check"),folder,allowFast);
+            sound=trouble==null;
+            return trouble;
+        }finally{
+            // Only what explains a trouble. The logs of the last sessions are worth more.
+            if(!sound)keepLogs(ctx,"check",work);
+            ProfileStore.remove(work);
+        }
+    }
     static RunLogs logs(Context ctx){return new RunLogs(new File(ctx.getFilesDir(),"logs"));}
     /** A full disk must not replace the reason why a test failed. */
     private static void keepLogs(Context ctx,String label,File... folders){

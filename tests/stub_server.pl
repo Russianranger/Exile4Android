@@ -7,8 +7,20 @@ use Socket;
 
 $| = 1;
 my $name = shift;
-# The patch program is also the tool that refreshes the checksum of the game's archive.
-exit($ENV{STUB_HASH} // 0) if @ARGV && $ARGV[0] eq 'root-hash';
+# The patch program is also the tool that refreshes the checksum of the game's archive, for the game to compare.
+if (@ARGV && $ARGV[0] eq 'root-hash') {
+    exit $ENV{STUB_HASH} if $ENV{STUB_HASH};
+    if (-e 'data/client-constants.json' && open(my $in, '<:raw', "$ARGV[1]/Content.ggpk")) {
+        my ($root, $hash) = ("\0" x 8, '');
+        seek($in, 12, 0);
+        read($in, $root, 8);
+        seek($in, unpack('Q<', $root) + 16, 0);
+        read($in, $hash, 32);
+        open(my $out, '>', 'data/client-constants.json') or exit 1;
+        print $out '{"HncMask":"00","GgpkRootHash":"', uc(unpack('H*', $hash)), "\"}\n";
+    }
+    exit 0;
+}
 if (@ARGV && $ARGV[0] eq 'passwd') {
     exit 1 if length($ARGV[2]) < 4;
     open(my $out, '>', 'data/password') or exit 1;
@@ -21,8 +33,7 @@ sub say_line { print "12:00:00.000 [$name] $_[0]\n" }
 # Something happens to the characters in every session.
 sub progress {
     return unless $name eq 'gateway' && -s 'data/characters.db';
-    open(my $out, '>>', 'data/characters.db') or return;
-    print $out "$_[0]\n";
+    system('sqlite3', 'data/characters.db', "INSERT INTO sessions VALUES('$_[0]')");
 }
 
 $SIG{INT} = sub {
