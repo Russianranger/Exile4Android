@@ -1,8 +1,8 @@
-# Play on the Thor · 0.6.1
+# Play on the Thor · 0.7.0
 
 Choose the folder with your Path of Exile client. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
 
-**The real game has not run this way yet.** Everything around it has: this app, the real servers and the real Winlator 5.1 went through the steps of this page on Android 13 with an ARM64 processor. A small program stood in for the game, and there was no Adreno graphics chip. So your first start is the real test. Keep the [diagnostics](#if-something-goes-wrong) of it, whether it works or not. Whether the Thor reaches 30 FPS is open too, but there is a [first estimate](#will-it-reach-30-fps).
+**The real game has not run this way yet.** Everything around it has: this app, the real servers and the real Winlator 5.1 went through the steps of this page on Android 13 with an ARM64 processor. A small program stood in for the game, and there was no Adreno graphics chip. So your first start is the real test. Begin with a character that you can lose, and with a copy of your client if you have the space for one. Keep the [diagnostics](#if-something-goes-wrong) of it, whether it works or not. Whether the Thor reaches 30 FPS is open too, but there is a [first estimate](#will-it-reach-30-fps).
 
 You need:
 
@@ -13,9 +13,13 @@ You need:
 
 ## Set it up once
 
-1. **App.** Install the APK from the [0.6.1 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.6.1). If you have an **Exile4Android test** app of version 0.5.1 or older, uninstall it first, this one last time. From 0.6.0 on every version has the same signature and [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
+1. **App.** Install the APK from the [0.7.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.7.0). From 0.6.0 on every version [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
+
+   An **Exile4Android test** app of version 0.5.1 or older has another signature and has to be uninstalled, this one last time. If you have played with it, save your characters **before** that: open **Backups**, press **Copy now** and look whether the newest copy is from today. Then copy the folder `LocalExile/saves` from your game folder to another place too, with a file manager. Uninstalling deletes everything that the app itself holds.
 2. **Local server.** Open **Setup** and download it, 335 MB. It is the same as in 0.5.1, so an `exile-server-arm64.zip` from that version still fits. Older ones do not.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
+
+   If LocalExile on a PC has used this folder before, there are two files with the same names as ours, **Game.exe** and **Game.patched.exe**. The app puts them aside and brings them back with **Undo**.
 
    Reading the game data is the longest part. LocalExile's own guide says a few minutes on a PC. [Cool mode](#heat-and-power) is on at first and does it on the small processor cores, so expect longer here. Nobody has timed it on the Thor yet. The screen may go dark. Leave the memory card in until it is done. If the Thor gets too hot, the app stops and says so. The data has to be read only once: a copy stays in your game folder, and later versions of the app use it. If **Prepare** or **Undo** ever gets cut off, just run it again.
 4. **Winlator.** Install [Winlator Ludashi 5.1](https://github.com/StevenMXZ/Winlator-Ludashi/releases/tag/5.1) from the file **bionic-vanilla.apk**, 603 MB. The file **bionic-ludashi.apk** calls itself a benchmark, for which some devices switch to full power. Other variants from version 4.1 on should work too, but only this one is tested.
@@ -30,7 +34,7 @@ You need:
 
    If the app's Winlator card asks for a drive, for example for a memory card, you find that behind the same pencil under **Storage → Add drive**. **Copy path** on the card copies the path to paste there.
 
-   Then press **Test** on the app's Winlator card. Winlator opens for less than a minute with a golden bar that moves and a short tone. Use the left stick and press a button: that moves the bar and changes its color. Meanwhile it opens the whole archive of the game and calls this app over the network, as the game will do with the servers. After twelve seconds the bar goes on in steps, while the test measures how fast the Thor does the kind of work that a game has. Then the app comes back by itself. The card names your graphics chip, the pictures per second and what else it found, or what to try if something failed, and gives a first estimate for the game. If it does not come back within two minutes, press Android's **Back** and then the red button. The game does not run, so the Thor hardly warms up.
+   Then press **Test** on the app's Winlator card. Winlator opens for less than a minute with a golden bar that moves and a short tone. Use the left stick and press a button: that moves the bar and changes its color. Meanwhile it opens the whole archive of the game and calls this app over the network, as the game will do with the servers. After twelve seconds the bar goes on in steps, while the test measures how fast the Thor does the kind of work that a game has. Then the app comes back by itself. The card names your graphics chip, the pictures per second and what else it found, or what to try if something failed or was not tested, and gives a first estimate for the game. If it does not come back within two minutes, press Android's **Back** and then the red button. The game does not run, so the Thor hardly warms up.
 
 5. **Play.** The servers start, which took about 10 seconds on GitHub's ARM64 machine, and then the game opens on the top screen.
 
@@ -38,8 +42,17 @@ You need:
 
 - **First login.** The game asks for an email. Type your account name there. Click into the password field, type the password and click **Log In**. Android's **Back** opens Winlator's menu. There the mouse symbol leads to **Show Keyboard**, further down. With **Save Login Details** ticked you do this only once. The game still lists its usual servers, such as Frankfurt or Texas. They all lead to your Thor now, so any of them will do. If you forget the password, press **Prepare again** and type a new one.
 - **Stop.** Quit in the game's own menu. Winlator closes, this app comes back, and a few seconds later the servers have saved and stopped. A notification says so too. You can also pull down the notifications during the game and press **Save and stop**, which closes the game first. The red button in Winlator's menu ends the game at once, and the servers save then as well.
-- **Close the lid** whenever you like. The game pauses, the servers save once more, and then the Thor may sleep. Open the lid and play on. Before a long break, better quit the game: nobody has seen yet how well the Thor sleeps with the game open. The app measures it, and says so after the session if the Thor stayed awake. If the game stands still for half an hour while the Thor is awake, the app saves and ends the session.
-- **Your characters** are copied into the game folder after every session, under `LocalExile/saves`. The last five copies stay, even when you uninstall the app. **Backups** can go back to one of them, and a new installation picks up the newest by itself. Before you uninstall the app, look there: the newest copy should be from your last session. If it is not, press **Copy now**.
+- **Close the lid** for a short break. The game pauses, and the app keeps the Thor awake until it sees that the server has saved once more. That usually takes less than 20 seconds. If saving fails, the server tries again, and after 90 seconds the Thor may sleep all the same. So this is no promise. The session's line under **Diagnostics** says whether it has worked. Open the lid and play on.
+- **Before a longer break** press **Save and stop**, or quit the game. Only then the server confirms that everything is saved. Nobody has seen yet how well the Thor sleeps with the game open. The app measures it, and says so after the session if the Thor stayed awake. If the game stands still for half an hour while the Thor is awake, the app saves and ends the session.
+
+## Your characters
+
+After every session a copy of your account and your characters goes into the game folder, under `LocalExile/saves`. The last five stay there, even when you uninstall the app, and a new installation picks up the newest one that works.
+
+- **Only a good copy counts.** The servers' own database program reads every new copy. If your characters' database is ever damaged, its copy gets another name, `damaged-…`, and pushes out none of the good ones. The app then tells you to go back to a copy instead of starting the game.
+- **Go back to a copy** is under **Backups**. The copy is checked first, and the present state gets a copy as well. If the power goes out in the middle, you have either the old state or the new one, and the app completes the rest at its next start.
+- **Save elsewhere** puts the newest copy wherever Android's file picker leads: a memory card, a USB stick, a cloud drive. The app reads it again from there, and says if that is the same storage as the game's. Do this now and then, because the five copies are gone when the storage with your game is. **Use a saved file** goes back to such a copy, also in a new installation.
+- **Before you uninstall the app,** look there: the newest copy should be from your last session. If it is not, press **Copy now**.
 
 ## Heat and power
 
@@ -55,13 +68,15 @@ Winlator's overlay shows frame rate, load, power and temperature during the game
 
 ### Find the best settings
 
-Change one thing at a time, and play the same area for five minutes each time. **Diagnostics → Game sessions** then compares frame rate, watts, temperatures and load. The frame rate counts only while a character is in the world: the usual one, and the one of the worst moments. With **Note about the last one** you can add what you saw. The table is `LocalExile/sessions.csv` in your game folder. It also has the frame limit and how each session ended.
+Change one thing at a time, and play the same area for five minutes each time. **Diagnostics → Game sessions** then compares frame rate, watts, temperatures and load. The frame rate counts only while a character is in the world. "30 FPS, slowest 5 %: 22" means that half of the time it was 30 or more, and that for a twentieth of the time it was 22 or less. That is no worst case. When a picture stands still for a second or more, it counts apart, and loading another area counts there as well. With **Note about the last one** you can add what you saw. The table is `LocalExile/sessions.csv` in your game folder. It also has the resolution, both frame limits and how each session ended.
 
 1. The settings as they come: DirectX 11, cool mode, 30 FPS
 2. **Play → Game settings → Change** switches to Vulkan. That leaves out one translation step, so it may need less power. Each renderer keeps settings, keys and a saved login of its own, so you log in once more
 3. Full speed instead of cool mode, if the game stutters or the table says that the server was late
 4. Fast translation
 5. If 30 FPS holds with room to spare: more details in the game's menu, `1920x1080` in the container, or a higher frame limit
+
+There are two limits, and the lower one counts: the one on the **Play** page, which Winlator keeps, and the one in the game's own menu under **Graphics**. The game starts with the one from the **Play** page. If you raise that later, raise the game's own too. The **Play** page says when that one is lower.
 
 What you change in the game's own menu stays. **Play → Game settings → Apply again** brings the first settings back.
 
@@ -89,11 +104,11 @@ If it is the graphics chip, try the other renderer or a lower resolution in the 
 
 ## Update the app
 
-Install the APK of a newer test release over the old one. Everything stays: the servers, your game folder, your account and your characters. Close the game before you do it.
+Install the APK of a newer test release over the old one. Everything stays: the servers, your game folder, your account and your characters. Before a version comes out, a test installs it over the last one and plays with what was there. Close the game before you do it.
 
 Some versions bring newer servers. Then the **Play** page says so. Download them under **Setup** and press **Prepare** once more. That usually goes faster than the first time, because the data of the game has been read already.
 
-If Android says that the app conflicts with another package, the installed one is 0.5.1 or older, or not from this project's release page. Look under **Backups** whether the newest copy is from your last session, and uninstall it. A new installation picks up the copy by itself.
+If Android says that the app conflicts with another package, the installed one is 0.5.1 or older, or not from this project's release page. Save your characters first, as in [step 1](#set-it-up-once), and only then uninstall it. A new installation picks up the newest copy by itself.
 
 ## If something goes wrong
 
@@ -111,6 +126,9 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 | No frame rate on the **Play** page after a session | **Enable Wine debug** is off in Winlator's **Settings**, or your character was in the world for less than half a minute |
 | The world runs in slow motion or jumps | **Setup → Heat and power → Use full speed** |
 | **This is another version of the game** | The folder does not hold 3.29.3c or 3.29.3d |
+| **… is not the same as when the folder was prepared**, or **The login list … does not lead to this device any more** | Something has changed the game since. The app looks before every start. Press **Prepare** once more. If the game has updated itself, the app says so then |
+| **The database of your characters is damaged** | **Backups → Go back to a copy**. The damaged state is kept as `damaged-…` in `LocalExile/saves`. If none of them works, **Play** starts with what is left. To begin anew, delete the app's storage in Android's settings and set it up again |
+| **The copy could not be checked** | The local server is missing, or does not run. Look under **Setup**, and run its test |
 | **Port … is in use** | Close the app that uses it, or restart the Thor |
 | A test or the servers fail in fast mode | **Setup → Runtime speed → Compatibility** |
 
@@ -119,8 +137,8 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 - **Game.exe** and **Game.patched.exe**, two copies of the game program, 159 MB together
 - the login list inside **Content.ggpk**, or **gateway_list.txt** in a Steam copy, points at the Thor. That is one place of a few kilobytes, and the original is kept
 - if **Content.ggpk** has no checksum of its own, the server fills it in, 32 bytes. Without one the game would try to update itself
-- a folder **LocalExile** with the original list, the start files for Winlator, the copies of your characters, the table of your sessions, and in **extracted** the data read from the game, about 120 MB
+- a folder **LocalExile** with the original list, the start files for Winlator, the copies of your characters, the table of your sessions, and in **extracted** the data read from the game, about 120 MB. **made.txt** there lists the two copies with their checksums. If files with the names of the two copies were there before, they are in **kept**
 
 One of the start files is **watch.exe**, a small program of this project. It runs beside the game inside Winlator and tells the app that the game runs, what it costs and how it ended. The game does not need it.
 
-**Setup → Game folder → Undo** puts the original list back, byte for byte, and deletes the two copies, the game data and the start files. The copies of your characters and the table of your sessions stay. If this copy of the game was already prepared by LocalExile on another computer, its original list is not known here. Undo then says so and leaves the list as it came.
+**Setup → Game folder → Undo** puts the original list back, byte for byte, and deletes the two copies, the game data and the start files. It deletes only what this app has made and nobody has changed since, and says what stays. Files that it had put aside come back. The copies of your characters and the table of your sessions stay. If this copy of the game was already prepared by LocalExile on another computer, its original list is not known here. Undo then says so and leaves the list as it came.

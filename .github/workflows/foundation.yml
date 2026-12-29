@@ -304,4 +304,4 @@ jobs:
           gh release create "test-$VERSION" --prerelease --latest=false --target "$GITHUB_SHA" --title "Exile4Android test app $VERSION" \
             --notes "Steps: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/PLAY.md
 
-          Installs over test app 0.6.0 or newer, and everything stays: the servers, your game folder and your characters. Version 0.5.1 and older had one-time signatures. Uninstall such a version first, this one last time. The signed app is separate and stays. Contains no game files." "$APK" "$APK.sha256"
+          Installs over test app 0.6.0 or newer, and everything stays: the servers, your game folder and your characters. Version 0.5.1 and older had one-time signatures and has to be uninstalled once. Save your characters before that, as step 1 of the guide says. The signed app is separate and stays. Contains no game files." "$APK" "$APK.sha256"
