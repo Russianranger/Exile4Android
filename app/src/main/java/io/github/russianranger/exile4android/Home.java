@@ -319,10 +319,14 @@ public final class Home extends Activity {
         card("First login","The game asks for an email. Type your account name there, click into the password field, type the password, then click Log In. Enter does nothing. With Save Login Details ticked you do this only once.");
         String settings=prefs.getString("settings",Winlator.DIRECTX);
         boolean keep=settings.equals(Winlator.KEEP),applied=!keep&&Winlator.applied(Session.client(this),settings);
+        int limit=limit();
+        String own=Winlator.own(Session.client(this)).getOrDefault("limit","0");
+        // The first settings take the limit from here. Later the game's own menu decides, and the lower limit counts.
+        boolean lower=(keep||applied)&&!own.equals("0")&&(limit==0||Integer.parseInt(own)<limit);
         LinearLayout look=card("Game settings   ·   "+(keep?"left as they are":(settings.equals(Winlator.VULKAN)?"Vulkan":"DirectX 11")+(applied?", in place":", with the next start")),
             keep?"The game keeps its own settings file. A new one starts with DirectX 12, which Winlator does not offer by default."
-                :"Low details, 1280 × 720, at most 30 FPS. The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black. Each has settings, keys and a saved login of its own.");
-        int limit=limit();
+                :"Low details, 1280 × 720, "+(limit==0?"no frame limit":"at most "+limit+" FPS")+". The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black. Each has settings, keys and a saved login of its own.");
+        if(lower){text(look,"The game's own limit is "+own+" FPS. Raise it in its menu, under Graphics.",13,GOLD,false);gap(look,12);}
         // These only matter for the next start of the game, so they work while the servers run.
         LinearLayout choice=row(look);
         button(choice,"Change",false,()->{
@@ -341,7 +345,7 @@ public final class Home extends Activity {
             int next=limit==30?40:limit==40?60:limit==60?0:30;
             prefs.edit().putInt("limit",next).apply();render(true);
             say(next==0?"Winlator no longer limits the game. The limit in the game's own menu stays."
-                :"From the next start Winlator holds the game at "+next+" FPS. "+(next==30?"":"The game's own menu has a limit too, which starts at 30."));
+                :"From the next start Winlator holds the game at "+next+" FPS."+(next==30?"":" The game's own menu has a limit too, and the lower one counts."));
         });
         if(!playing)lastSession();
     }
@@ -352,7 +356,7 @@ public final class Home extends Activity {
         Map<String,String> last=rows.get(rows.size()-1);
         String advice=SessionList.advice(last),fps=last.getOrDefault("fps","");
         if(fps.isEmpty()&&advice.isEmpty())return;
-        card("Last session"+(fps.isEmpty()?"":"   ·   "+fps+" FPS, at worst "+last.getOrDefault("fps_low","?")),SessionList.line(last)+(advice.isEmpty()?"":"\n"+advice));
+        card("Last session"+(fps.isEmpty()?"":"   ·   "+FrameRate.text(fps,last.getOrDefault("fps_low","?"))),SessionList.line(last)+(advice.isEmpty()?"":"\n"+advice));
     }
     /** Frames per second at most, or 0. Nothing saves more power than a low one. */
     int limit(){return prefs.getInt("limit",30);}

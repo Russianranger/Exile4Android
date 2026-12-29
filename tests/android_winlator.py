@@ -321,6 +321,7 @@ def whole():
     print(log)
     say('The app says', rate, 'FPS, and Wine', re.findall(r'approx ([\d.]+)fps', log))
     assert 28 <= rate <= 32, 'the limit of 30 does not hold'
+    assert re.search(r'(?m)^ *\d+[.]\d{3}:\w+:trace:fps:', log), 'Wine does not print the time'
     assert first['command'].endswith('--patching-server 127.0.0.1:12995') and first['folder'] == r'D:\My Games\PoE', first
     assert first['front'] == '1' and first['settings'] == 'yes' and first['device_type'] == 'DirectX11' and first['dxvk log'] == 'LocalExile', first
     # It can talk to the real servers, and the patch server answers it as it answers the game.
@@ -344,8 +345,8 @@ def whole():
     ui.reach('Careful translation  ·  Change')
     ui.click('Careful translation  ·  Change')
 
-    # The lid closes. Winlator freezes the game, the app gives the server time for one more save, and then everything may
-    # sleep. When the lid opens, the game goes on.
+    # The lid closes. Winlator freezes the game, the app waits for one more save, and then everything may sleep. Nobody is
+    # in the world here, so there is nothing to save, and it finds that out. When the lid opens, the game goes on.
     play('')
     servers.until('some time in the game', lambda: seconds() >= 20, 60)
     assert started()['ordered'] == '0' and started()['sound'] == '0', started()
@@ -355,7 +356,7 @@ def whole():
     assert 'memfd:ashmem' in held and 'sysvshm' not in held, held
     shell('input keyevent KEYCODE_SLEEP')
     servers.until('the time for a last save', lambda: servers.awake('save'), 10)
-    time.sleep(25)
+    servers.until('the end of that', lambda: not servers.awake('save'), 60)
     still = seconds()
     # The sound of the frozen game does not count either, at least not where Android mixes it in the ordinary way.
     assert not servers.kept_awake(), servers.kept_awake()
@@ -378,6 +379,7 @@ def whole():
     ui.click('Save and stop')
     result('Progress saved[.] Servers stopped')
     closed()
+    assert 'Lid closed · nothing new to save' in servers.pref('history') and 'lid closed 1×' in servers.pref('sessionResult'), servers.pref('history')
     ui.click('Setup')
     ui.reach('Fast translation  ·  Change')
     ui.click('Fast translation  ·  Change')
@@ -445,7 +447,9 @@ def whole():
     table = shell("cat '%s/LocalExile/sessions.csv'" % GAME)
     print(table, shell("ls -la '%s' '%s/LocalExile'" % (GAME, GAME)))
     rows = [line.split(',') for line in table.splitlines()]
-    assert dict(zip(rows[0], rows[2]))['screen_off'] == '1', 'the time with a closed lid: %s' % rows[2]
+    first, second = (dict(zip(rows[0], row)) for row in rows[1:3])
+    assert first['limit'] == first['game_limit'] == '30' and first['resolution'] == '1280x720', 'both limits: %s' % first
+    assert second['screen_off'] == '1', 'the time with a closed lid: %s' % second
     print('This app, the real servers and Winlator', shell('dumpsys package %s | grep versionName' % WINLATOR).strip(), 'worked together')
 
 

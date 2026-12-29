@@ -278,6 +278,7 @@ public final class GameFolderTest {
             check(start.contains("start.cmd")&&!start.contains("execArgs"),start);
             check(Arrays.equals(Files.readAllBytes(new File(own,GameState.PROGRAM).toPath()),new byte[]{'M','Z',0,(byte)200}),"helper");
             check(text(own,"settings.ini").startsWith("\uFEFF[DISPLAY]\r\n")&&text(own,"settings.ini").contains("device_type="+(kind.equals(Winlator.VULKAN)?"Vulkan":"DirectX11")+"\r\n")&&!text(own,"settings.ini").contains("@"),"renderer");
+            check(text(own,"settings.ini").contains("\r\nframerate_limit_enabled=true\r\nframerate_limit=30\r\n"),"limit");
             check(!text(own,Winlator.FIRST).replace("\r\n","").contains("\n"),"line ends");
             check(!Winlator.applied(client,kind),"counts as applied before the start");
             text(own,"settings.applied",text(own,"settings.id"));   // what the script does inside Winlator
@@ -292,6 +293,17 @@ public final class GameFolderTest {
             Files.delete(other.toPath());
         }
         check(!Winlator.applied(client,Winlator.DIRECTX),"another renderer counts as applied");
+        // The first settings have the limit that the player has chosen here. Without one the game has none either.
+        for(int limit:new int[]{40,0}){
+            Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,1,limit,"",false));
+            check(text(own,"settings.ini").contains("\r\nframerate_limit_enabled="+(limit>0)+"\r\nframerate_limit="+(limit>0?limit:60)+"\r\n"),"limit "+limit);
+        }
+        // What the game has made of them, as the helper writes it down.
+        check(Winlator.own(client).isEmpty(),"settings of no game");
+        text(own,"game.settings","[DISPLAY]\r\nresolution_width=1920\r\nresolution_height=1080\r\nframerate_limit_enabled=true\r\nframerate_limit=60\r\n[SOUND]\r\nmute=true\r\n");
+        check(Winlator.own(client).equals(Map.of("limit","60","resolution","1920x1080")),"own settings "+Winlator.own(client));
+        text(own,"game.settings","framerate_limit_enabled=false\nframerate_limit=30\nresolution_width=x\n");
+        check(Winlator.own(client).equals(Map.of("limit","0")),"own settings "+Winlator.own(client));
         // With the game's own settings the script still starts the game and the helper, only without any settings of ours.
         Files.delete(new File(own,"settings.ini").toPath());
         String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.KEEP,1,30,"",false)).getName());
@@ -314,7 +326,7 @@ public final class GameFolderTest {
         text(own,WinlatorCheck.RESULT,"stage=done");
         String shortcut=text(own,Winlator.check(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.VULKAN,2,40,"3,4,5,6",true),"ff full").getName());
         check(shortcut.contains("LocalExile\\\\\\\\check.cmd\n")&&shortcut.contains("\ncontainer_id:2\n"),shortcut);
-        check(extras(shortcut).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
+        check(extras(shortcut).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=+timestamp,fixme-all,+fps fexcorePreset=PERFORMANCE hudMode=2 nativeFpsLimit=40 performanceBoost=0"),extras(shortcut));
         check(text(own,WinlatorCheck.FIRST).endsWith("start \"\" watch.exe check\r\n")&&WinlatorCheck.read(client)==null,"the last result still counts");
         check(text(own,WinlatorCheck.CORES).equals("ff full"),"the other cores");
         String[][] results={
@@ -392,22 +404,25 @@ public final class GameFolderTest {
         ProfileStore.mkdir(client);
         Winlator.Assets assets=name->new ByteArrayInputStream("x".getBytes());
         String first=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
-        check(extras(first).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(first));
+        check(extras(first).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=+timestamp,fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(first));
         // As Shortcut.saveData leaves it: the empty lines are gone, the rest stands in any order.
         text(own,"LocalExile.desktop",first.substring(0,first.indexOf("[Extra Data]")).replaceAll("\n+","\n")+"\n[Extra Data]\nlastRunAt=1766690000000\nhudMode=0\nnativeFpsLimit=60\n"
             +"nativeFpsLimiterEnabled=0\ngraphicsFpsPreset=0\ncpuList=0,1\nsyncCpuTopology=1\nperformanceBoost=1\ncontrolsProfile=3\nexecArgs=--other\nenvVars=TU_DEBUG=noconform\ngraphicsSharpness=40\n broken\n=\n");
         String next=text(own,Winlator.prepare(assets,client,"F:\\Games\\PoE",new Winlator.Choice(Winlator.DIRECTX,2,40,"",false)).getName());
-        check(extras(next).equals("controlsProfile=3 envVars=TU_DEBUG=noconform WINEDEBUG=fixme-all,+fps graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
+        check(extras(next).equals("controlsProfile=3 envVars=TU_DEBUG=noconform WINEDEBUG=+timestamp,fixme-all,+fps graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=40"),extras(next));
         check(next.contains("\ncontainer_id:2\n")&&next.contains("Exec=wine F:\\\\\\\\Games"),next);
+        // An older version asked Wine for less. What else the player has there stays.
+        text(own,"LocalExile.desktop",next.replace(FrameRate.CHANNELS,FrameRate.OLDER));
+        check(extras(text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,2,40,"",false)).getName())).equals(extras(next)),"an older shortcut");
         String quick=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"",true)).getName());
         check(quick.contains("\nfexcorePreset=PERFORMANCE\n"),quick);
-        text(own,"LocalExile.desktop",quick.replace("WINEDEBUG=fixme-all,+fps","WINEDEBUG=+all"));
+        text(own,"LocalExile.desktop",quick.replace(FrameRate.CHANNELS,"WINEDEBUG=+all"));
         String keep=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.KEEP,1,0,"",false)).getName());
         check(extras(keep).equals("controlsProfile=3 envVars=TU_DEBUG=noconform WINEDEBUG=+all graphicsSharpness=40 hudMode=0 lastRunAt=1766690000000 nativeFpsLimit=0"),extras(keep));
         // Starting over covers the menu too.
         text(own,"dx11.again","");
         String again=text(own,Winlator.prepare(assets,client,"D:\\PoE",new Winlator.Choice(Winlator.DIRECTX,1,30,"3,4,5,6",false)).getName());
-        check(extras(again).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(again));
+        check(extras(again).equals("cpuList=3,4,5,6 envVars=WINEDEBUG=+timestamp,fixme-all,+fps hudMode=2 nativeFpsLimit=30 performanceBoost=0"),extras(again));
     }
     private static String extras(String shortcut){
         String[] lines=shortcut.substring(shortcut.indexOf("[Extra Data]\n")+13).trim().split("\n");

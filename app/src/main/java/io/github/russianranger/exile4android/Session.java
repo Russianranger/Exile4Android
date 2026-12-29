@@ -368,14 +368,13 @@ public final class Session extends Service {
         private final Gauges gauges=new Gauges(Session.this);
         private final String began=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date());
         private final boolean cool=cool(Session.this);
-        private long since,noticed,framed;
-        /**
-         * The lid is closed. Winlator has frozen the game, and nothing keeps the device awake any more. The server saves
-         * every 15 seconds, so it gets the time for one more. After that everything may sleep.
-         */
-        private final PowerManager.WakeLock last=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Exile4Android:save");
+        private long since,noticed,framed,thawed;
+        private final PowerManager power=getSystemService(PowerManager.class);
+        /** Keeps the device awake after the lid was closed, until the game server has saved once more. The time is a backstop. */
+        private final PowerManager.WakeLock last=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Exile4Android:save");
+        private final LastSave closing=new LastSave(new File(RuntimePack.profile(Session.this),"data"));
         private final BroadcastReceiver dark=new BroadcastReceiver(){
-            @Override public void onReceive(Context context,Intent intent){last.acquire(20000);}
+            @Override public void onReceive(Context context,Intent intent){last.acquire(LastSave.MOST+10000);closing.begin(SystemClock.uptimeMillis());}
         };
         private FrameRate rate;
         /** Null until the servers are up. */
@@ -398,7 +397,14 @@ public final class Session extends Service {
         public boolean over(boolean asked){
             long now=SystemClock.uptimeMillis();
             boolean end=watch.step(now,asked);
-            if(now-framed>=5000){framed=now;rate.look(watch.playing());}
+            // Winlator keeps the game frozen while something covers it or the lid is closed. Those are no stalls of the game.
+            if(covered||!power.isInteractive()||watch.quiet(now))thawed=now;
+            if(now-framed>=5000){framed=now;rate.look(watch.playing(),now-thawed<10000);}
+            if(closing.waiting()){
+                game.world.look();
+                String saved=closing.look(now,game.world.troubles());
+                if(saved!=null){record("Lid closed · "+saved);if(last.isHeld())last.release();}
+            }
             List<String> parts=new ArrayList<>(Arrays.asList(rate.live(),watch.vitals.live(),watch.game()));
             parts.removeIf(String::isEmpty);
             live=String.join(" · ",parts);
@@ -426,9 +432,9 @@ public final class Session extends Service {
             if(last.isHeld())last.release();
             Vitals vitals=watch.vitals;
             game.world.look();
-            String cost=watch.game(),heat=vitals.summary(),frames=rate.summary();
+            String cost=watch.game(),heat=vitals.summary(),frames=rate.summary(),lid=closing.summary();
             int slow=game.world.slow();
-            p.edit().putString("sessionResult",game.summary+(frames.isEmpty()?"":" · "+frames)+(heat.isEmpty()?"":" · "+heat)+(cost.isEmpty()?"":" · "+cost)+(slow==0?"":" · server late "+slow+"×")
+            p.edit().putString("sessionResult",game.summary+(frames.isEmpty()?"":" · "+frames)+(heat.isEmpty()?"":" · "+heat)+(cost.isEmpty()?"":" · "+cost)+(slow==0?"":" · server late "+slow+"×")+(lid.isEmpty()?"":" · "+lid)
                 +(watch.reason().isEmpty()?"":" · "+watch.reason())).apply();
             Map<String,String> row=new HashMap<>();
             row.put("date",began);row.put("app",BuildConfig.VERSION_NAME);
@@ -437,7 +443,11 @@ public final class Session extends Service {
             Winlator.Choice last=choice;
             if(last!=null){row.put("settings",last.settings);row.put("limit",String.valueOf(last.limit));row.put("translation",last.fast?"fast":"careful");}
             row.put("cool",cool?"yes":"no");
-            if(rate.known()){row.put("fps",String.format(Locale.US,"%.0f",rate.usual()));row.put("fps_low",String.format(Locale.US,"%.0f",rate.low()));}
+            if(rate.known()){row.put("fps",String.format(Locale.US,"%.0f",rate.usual()));row.put("fps_low",String.format(Locale.US,"%.0f",rate.low()));row.put("stalls",String.valueOf(rate.stalls()));}
+            if(last!=null){
+                Map<String,String> own=Winlator.own(client);
+                row.put("game_limit",own.getOrDefault("limit",""));row.put("resolution",own.getOrDefault("resolution",""));
+            }
             if(watch.thread()>=0)row.put("game_thread",String.valueOf(watch.thread()));
             if(vitals.watts()>0)row.put("watts",String.format(Locale.US,"%.1f",vitals.watts()));
             if(vitals.first()!=null&&vitals.first().temperature>0){

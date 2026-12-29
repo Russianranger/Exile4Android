@@ -397,12 +397,21 @@ def play():
     time.sleep(6)
     status('run 1210 3000000 2048 96')
     said = False
-    for _ in range(14):   # The notification follows every half minute.
-        shell("for i in 1 2 3 4; do echo '0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 21.97fps, total 22.10fps'; done >> /sdcard/Winlator/logs/start_2026-12-26_12-00-00.txt")
+    for turn in range(14):   # The notification follows every half minute.
+        lines = ['%7.3f:0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 21.97fps, total 22.10fps' % (3000 + (4 * turn + i) * 1.51) for i in range(4)]
+        shell("printf '%s\\n' '{}' >> /sdcard/Winlator/logs/start_2026-12-26_12-00-00.txt".format("' '".join(lines)))
         time.sleep(3)
         said = said or '22 FPS' in shell('dumpsys notification --noredact')
     assert said, 'no word about the frame rate'
     assert 'ticket' in servers.inside('cat no_backup/game/gateway-1.log'), 'no player'
+    # The lid closes. The device stays awake until the server has written into the characters' database once more.
+    shell('input keyevent KEYCODE_SLEEP')
+    servers.until('the time for a last save', lambda: servers.awake('save'), 10)
+    time.sleep(12)
+    assert servers.awake('save'), 'the device may sleep before anything was saved'
+    servers.inside('touch %s/characters.db-wal' % DATA)
+    servers.until('the end of that', lambda: not servers.awake('save'), 12)
+    shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
     player.kill()
     shell('pkill -x nc')
     status('end 1230 3000000 2048 00000000')
@@ -410,7 +419,8 @@ def play():
     assert 'The game closed after 21 min' in shell('dumpsys notification --noredact')
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     shown('The game closed after 21 min')
-    ui.reach('Last session   ·   22 FPS, at worst 22')
+    assert 'lid closed 1×, saved each time' in servers.pref('sessionResult') and 'Lid closed · saved after 1' in servers.pref('history'), servers.pref('history')
+    ui.reach('Last session   ·   22 FPS, slowest 5 %: 22')
     ui.save('closed')
     scroll_to('Try full speed, under Setup.')
     ui.click('Setup')

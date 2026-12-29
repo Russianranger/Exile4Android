@@ -8,7 +8,7 @@ import java.util.*;
 /** One line for each game session, as a table in the game folder. Shows what a change of the settings has brought. */
 final class SessionList {
     static final String NAME="sessions.csv";
-    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","fps","fps_low","game_thread","settings","limit","cool","translation","watts","processor_to","battery_from","battery_to","heat",
+    private static final List<String> FIELDS=Arrays.asList("date","app","minutes","fps","fps_low","stalls","game_thread","settings","resolution","limit","game_limit","cool","translation","watts","processor_to","battery_from","battery_to","heat",
         "servers_percent","servers_mb","game_cores","game_mb","slow_steps","screen_off","asleep","end","note");
     private static final int ROWS=500;
 
@@ -66,11 +66,15 @@ final class SessionList {
         parts.add(row.get("date"));
         add(parts,row,"minutes",""," min");
         String settings=row.getOrDefault("settings","");
-        parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":settings.isEmpty()?"game not opened":"own settings")+("yes".equals(row.get("cool"))?", cool mode":"")
+        parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":settings.isEmpty()?"game not opened":"own settings")
+            +(row.getOrDefault("resolution","").isEmpty()?"":", "+row.get("resolution").replace("x"," × "))+("yes".equals(row.get("cool"))?", cool mode":"")
             +("fast".equals(row.get("translation"))?", fast translation":""));
-        if(!row.getOrDefault("fps","").isEmpty())parts.add(row.get("fps")+" FPS, at worst "+row.getOrDefault("fps_low","?"));
+        if(!row.getOrDefault("fps","").isEmpty())parts.add(FrameRate.text(row.get("fps"),row.getOrDefault("fps_low","?")));
+        if(number(row,"stalls")>0)parts.add("stood still "+row.get("stalls")+"×, loading included");
         String limit=row.getOrDefault("limit","");
         if(!limit.isEmpty()&&!limit.equals("30"))parts.add(limit.equals("0")?"no limit":"limit "+limit);
+        int own=number(row,"game_limit");
+        if(own>0&&(limit.equals("0")||own<number(row,"limit")))parts.add("the game's own limit "+own);
         add(parts,row,"watts",""," W");
         add(parts,row,"processor_to","processor up to "," °C");
         if(!row.getOrDefault("battery_to","").isEmpty())parts.add("battery "+row.getOrDefault("battery_from","?")+" to "+row.get("battery_to")+" °C");
@@ -94,10 +98,17 @@ final class SessionList {
      * fills its core waits for the processor. If that thread has time to spare, it waits for the graphics chip.
      */
     private static String faster(Map<String,String> row){
-        int fps=number(row,"fps"),thread=number(row,"game_thread"),limit=number(row,"limit");
+        int fps=number(row,"fps"),thread=number(row,"game_thread"),limit=number(row,"limit"),own=number(row,"game_limit");
         if(fps<=0||limit<0)return "";
         int wanted=limit==0?60:limit;
+        // The game has a limit in its own menu, and the lower one counts. If it was faster than that, the number is an old one.
+        if(own>0&&own<wanted&&fps<=own*1.07){
+            if(fps>=own*.93)return "The game's own limit of "+own+" FPS keeps it there, and not this device. It is in the game's menu, under Graphics.";
+            wanted=own;
+        }
         if(fps>=wanted*.93)return "";
+        // Nobody knows the game's own limit. It is 30 at first, and then this is no sign of a weak chip.
+        if(own<0&&fps>=28&&fps<=32)return "";
         if(thread>=85)return "The processor holds the game back: its busiest thread needs a core almost for itself. "
             +("yes".equals(row.get("cool"))?"Try full speed, under Setup.":Winlator.DIRECTX.equals(row.get("settings"))?"Vulkan instead of DirectX 11 may leave it more time."
                 :"fast".equals(row.get("translation"))?"All that helps against it is on already.":"Fast translation, under Setup, may help a little.");
