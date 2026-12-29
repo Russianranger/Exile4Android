@@ -1,5 +1,6 @@
 """The whole path on Android 13 with an ARM64 processor: this app, the real servers, and the real Winlator with a small
 Windows program in the game's place. Only the game itself and the Thor's graphics card are missing."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -62,6 +63,14 @@ def seconds():
     """How long the game has been running, as the helper beside it says."""
     line = shell("cat '%s/LocalExile/game.status' 2>/dev/null || true" % GAME).split()
     return int(line[1]) if line[:1] == ['run'] else -1
+
+
+def replace(program):
+    """The program that setup has made cannot run here, so one that can takes its place, also in the app's note about it.
+    Without that the app would see that it is another one, and not start it."""
+    ui.adb('push', program, GAME + '/Game.patched.exe')
+    data = Path(program).read_bytes()
+    servers.inside('sed -i "s#^.* Game.patched.exe#%s %d 0 Game.patched.exe#" no_backup/localexile/prepared.txt' % (hashlib.sha256(data).hexdigest(), len(data)))
 
 
 def started():
@@ -294,9 +303,12 @@ def whole():
     time.sleep(30)
     ui.save('preparing')
     result('Ready to play', 1800)
-    # From here on something has to run, so the program that setup has made gives way to one that can. This one shows its
-    # pictures the way the game does, and as many as it may. On its own that would be a hundred in a second.
-    ui.adb('push', frames, GAME + '/Game.patched.exe')
+    # The servers' own database program has read what they have made, before the copy of it counted.
+    say(servers.pref('history').split('\n\n')[0])
+    assert 'Characters checked · sound' in servers.pref('history') and game.saves() == 1, game.copies()
+    # From here on something has to run. This one shows its pictures the way the game does, and as many as it may. On its
+    # own that would be a hundred in a second.
+    replace(frames)
 
     # The player closes the game himself.
     play('rush 75', 'playing')
@@ -322,7 +334,7 @@ def whole():
     ui.save('closed')
     assert '[DISPLAY]' in shell("cat '%s/LocalExile/game.settings'" % GAME), 'the settings of the game did not come out'
     # The others have a plain window with words in it.
-    ui.adb('push', stand_in, GAME + '/Game.patched.exe')
+    replace(stand_in)
     # The graphics layer has written its log where the app looks for it.
     assert 'DXVK: ' in shell("cd '%s/LocalExile' && cat Game.patched_*.log" % GAME), 'no log of the graphics layer'
 

@@ -496,6 +496,7 @@ public final class Home extends Activity {
             +"•  adds Game.exe and Game.patched.exe, "+String.format(Locale.US,"%.0f MB",2*ClientFolder.program(client)/1e6)+"\n"
             +"•  points the login list "+(steam?"gateway_list.txt":"inside Content.ggpk")+" at this device, a few KB. The original is kept\n"
             +"•  adds a folder LocalExile with that list, copies of your characters and the data read from the game, about 120 MB\n\n"
+            +(ClientFolder.occupied(client)?"Files with these names are here already, maybe from LocalExile on a PC. They go to the folder LocalExile/kept, and Undo puts them back.\n\n":"")
             +"Undo takes all of it out again, except the copies of your characters and the table of your sessions. Close the game first. Afterwards never start "+(steam?"PathOfExileSteam.exe":"PathOfExile.exe")+" from here: it would update the game past the version that the server runs."
             +(again?"":"\n\nThe first time also reads the game data. That can take many minutes"+(Session.cool(this)?", in cool mode even longer":"")+", and the screen may go dark."),13,DIM,false);
         about.setTextColor(0xffd8dfe4);
@@ -544,7 +545,7 @@ public final class Home extends Activity {
         job(buttons,client==null?"Choose folder":"Change folder",client==null&&server,this::chooseFolder);
         if(client==null||!ClientFolder.changed(client))return;
         gap(buttons,8);job(buttons,"Undo",false,()->confirm("Take the changes out again?",
-            "Close the game first. The original login list goes back into it. The copies of the game program and of the game data and the start files are deleted. Your characters stay, and so does the folder LocalExile with their copies and the table of your sessions. You can prepare the game again at any time.",
+            "Close the game first. The original login list goes back into it. The copies of the game program and of the game data and the start files are deleted, as far as they are from this app. Your characters stay, and so does the folder LocalExile with their copies and the table of your sessions. You can prepare the game again at any time.",
             "Undo",()->start("undo",null)));
     }
     void winlatorCard(){

@@ -262,8 +262,11 @@ def play():
     files = shell("cd '%s' && find . -type f | sort" % GAME).splitlines()
     print(files)
     kept = ['./LocalExile/extracted/' + name for name in ('client-constants.json', 'contents.txt', 'extract-stamps.json', 'game-files.zip')]
-    assert files[:8] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', *kept, './LocalExile/login-list.original'], files
-    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[8]) and files[9:] == ['./PathOfExile.exe'], files
+    assert files[:9] == ['./Content.ggpk', './Game.exe', './Game.patched.exe', *kept, './LocalExile/login-list.original', './LocalExile/made.txt'], files
+    assert re.fullmatch(r'\./LocalExile/saves/saves-\d{8}-\d{6}\.zip', files[9]) and files[10:] == ['./PathOfExile.exe'], files
+    # The servers' own database program has read that copy before it counted.
+    assert 'Characters checked · sound' in servers.pref('history'), servers.pref('history')
+    assert progress() == ['played', 'saved'] == progress(content(copies()[0])), progress()
     changed = in_folder()
     different = [i for i, (a, b) in enumerate(zip(original, changed)) if a != b]
     assert len(changed) == len(original) and servers_in(changed) == ['127.0.0.1:20493'] * 14, servers_in(changed)
@@ -351,7 +354,7 @@ def play():
         game = json.loads(report.read('device.json'))['game']
         print(game)
         assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
-        assert game['loginList'].endswith(', 14 servers, 14 lead here, original kept'), game
+        assert re.search(', 14 servers, 14 lead here, original kept, checksum of the archive [0-9a-f]{8}$', game['loginList']), game
         assert not any(b'secret99' in report.read(n) for n in names), 'the report holds the password'
     shell("rm -rf '%s/logs' '%s'/Exile4Android-diagnostics-*" % (GAME, GAME))
 
@@ -608,12 +611,45 @@ def play():
     ui.save('undo')
     ui.click('Undo')
     result('Changes taken out of the game folder')
-    assert sorted(shell("ls '%s/LocalExile'" % GAME).split()) == ['saves', 'sessions.csv'], shell("ls '%s/LocalExile'" % GAME)
+    assert sorted(shell("ls '%s/LocalExile'" % GAME).split()) == ['made.txt', 'saves', 'sessions.csv'], shell("ls '%s/LocalExile'" % GAME)
     assert in_folder() == original, 'not the original archive'
     left = shell("cd '%s' && find . -type f -not -path './LocalExile/*' | sort" % GAME).split()
     assert left == ['./Content.ggpk', './PathOfExile.exe'], left
+
+    # LocalExile on a PC has used this folder. Its files have the same names, and they are his. Nobody offers to undo them.
+    shell("cd '%s' && echo 'of a PC' > Game.exe && truncate -s 17M Game.exe && echo 'with the keys of a PC' > Game.patched.exe" % GAME)
+    ui.click('Play')
+    ui.click('Setup')
     ui.reach('Prepare')
     assert 'text="Undo"' not in shown('Not prepared')
+    ui.click('Prepare')
+    shown('They go to the folder LocalExile/kept, and Undo puts them back.')
+    ui.save('prepare-occupied')
+    ui.click('Prepare')
+    result('Ready to play')
+    assert shell("cat '%s/LocalExile/kept/Game.patched.exe'" % GAME).strip() == 'with the keys of a PC'
+    ui.reach('Undo')
+    ui.click('Undo')
+    ui.click('Undo')
+    result('Changes taken out of the game folder')
+    assert shell("cat '%s/Game.patched.exe'; head -c 7 '%s/Game.exe'" % (GAME, GAME)) == 'with the keys of a PC\nof a PC' and not in_own('kept')
+    shell("cd '%s' && rm Game.exe Game.patched.exe" % GAME)
+    ui.click('Play')
+    ui.click('Setup')
+    ui.reach('Prepare')
+    ui.click('Prepare')
+    ui.click('Prepare')
+    result('Ready to play')
+
+    # Somebody has changed the game without changing its size. Version 0.6.1 did not notice that.
+    ui.click('Play')
+    shell("printf x | dd of='%s/PathOfExile.exe' bs=1 seek=9000000 conv=notrunc" % GAME)
+    press_play()
+    result('PathOfExile.exe is not the same as when the folder was prepared. Prepare the folder again, under Setup.')
+    shown('Step 2 of 3: prepare your game folder again')
+    ui.save('changed')
+    ui.click('Open setup')
+    ui.reach('Prepare')
     ui.click('Prepare')
     ui.click('Prepare')
     result('Ready to play')

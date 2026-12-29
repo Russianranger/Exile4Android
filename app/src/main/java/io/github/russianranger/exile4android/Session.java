@@ -257,6 +257,7 @@ public final class Session extends Service {
     }
     private String setup(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
+        // What setup puts aside only moves. Its copies still need their full space beside it.
         long needed=ClientFolder.missing(client)+(32L<<20);
         if(client.getUsableSpace()<needed)throw new Stop("Free "+(needed/1000000+1)+" MB beside the game first.");
         if(getNoBackupFilesDir().getUsableSpace()<1L<<30)throw new Stop("Free 1 GB of internal storage first.");
@@ -293,17 +294,30 @@ public final class Session extends Service {
     private String undo(SharedPreferences p)throws Exception {
         File client=folder();
         p.edit().remove("prepared").apply();
-        boolean whole;
-        try{whole=ClientFolder.undo(client);}
+        String stays;
+        try{stays=ClientFolder.undo(client);}
         catch(IOException e){throw new Stop("The changes could not all be taken out. Close the game, check the memory card and press Undo again.");}
-        return whole?"Changes taken out of the game folder"
-            :"The copies of the game program are deleted. The login list stays as it is, because it is not the one that this app has put there.";
+        return stays.isEmpty()?"Changes taken out of the game folder":"The changes are taken out, but not all. "+stays;
+    }
+    /** Looks whether the game, its patched copy and its login list are still those of the preparation. */
+    private void same(SharedPreferences p,File client)throws Stop {
+        File profile=RuntimePack.profile(this);
+        reporter.status("Looking whether the game is still the same");
+        String trouble;
+        try{
+            trouble=Prepared.known(profile)||Prepared.adopt(profile,client)?Prepared.changed(profile,client)
+                :"The game folder is not as an older version of this app has left it";
+        }catch(IOException e){throw new Stop("The game folder cannot be read. Check its memory card.");}
+        if(trouble==null)return;
+        p.edit().remove("prepared").apply();
+        throw new Stop(trouble+". Prepare the folder again, under Setup.");
     }
     private String play(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
         if(!prepared(this))throw new Stop("Prepare the game folder first.");
         Vitals.Reading now=new Gauges(this).read();
         if(p.getBoolean("guard",true)&&Vitals.critical(now))throw new Stop("The device is too hot to play, "+Vitals.cause(now)+". Let it cool down first.");
+        same(p,client);
         SaveCopies copies=new SaveCopies(client,characters);
         settle(data);
         // The servers would make new ones, and the copies of those would push out the real ones.

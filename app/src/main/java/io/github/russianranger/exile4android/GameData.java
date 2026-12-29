@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
+import java.util.regex.*;
 
 /**
  * The data that LocalExile has read out of the game. That takes minutes at full load, so a copy stays in the game folder
@@ -19,15 +20,20 @@ final class GameData {
     /** What has to stay free beside the game after the copy, which takes about 120 MB. */
     private static final long SPACE=256L<<20;
 
-    /** What the files depend on: the version, and whether the game is one archive or many files. */
-    private static String origin(File client,String version){return version+(new File(client,"Content.ggpk").isFile()?" · archive":" · files");}
+    /** What the files depend on: the version, and whether the game is one archive or many files. Their index changes with them. */
+    private static String origin(File client,String version)throws IOException {
+        return version+(new File(client,"Content.ggpk").isFile()?" · archive":LOOSE+" "+sum(new File(client,"Bundles2/_.index.bin")));
+    }
+    private static final String LOOSE=" · files";
+    /** Versions before 0.7.0 did not note the index. */
+    private static boolean fits(String noted,String origin){return noted.equals(origin)||noted.endsWith(LOOSE)&&origin.startsWith(noted+" ");}
 
     /** Before setup: drops what belongs to another version, and brings back what an earlier installation has read. */
     static boolean fit(File data,File client,String version)throws IOException {
         ProfileStore.mkdir(data);
         String origin=origin(client,version);
         File mark=new File(data,ORIGIN);
-        if(mark.isFile()&&!text(mark).equals(origin))for(String name:FILES)Files.deleteIfExists(new File(data,name).toPath());
+        if(mark.isFile()&&!fits(text(mark),origin))for(String name:FILES)Files.deleteIfExists(new File(data,name).toPath());
         // Before the game is read. A setup that is cut off after that must not leave data of unknown origin.
         Files.write(mark.toPath(),origin.getBytes(StandardCharsets.UTF_8));
         for(String name:FILES)if(new File(data,name).isFile())return false;
@@ -61,7 +67,7 @@ final class GameData {
         File list=new File(home,LIST);
         if(!list.isFile()||list.length()>4096)return false;
         String[] lines=text(list).split("\n");
-        if(lines.length!=FILES.length+1||!lines[0].equals(origin))return false;
+        if(lines.length!=FILES.length+1||!fits(lines[0],origin))return false;
         List<File> staged=new ArrayList<>();
         try{
             for(int i=0;i<FILES.length;i++){
@@ -79,7 +85,14 @@ final class GameData {
     private static void copy(File from,File to)throws IOException {
         try(FileOutputStream out=new FileOutputStream(to)){Files.copy(from.toPath(),out);out.getFD().sync();}
     }
-    private static String sum(File file)throws IOException {
+    /** The checksum of the game's archive that the patch server tells the game, or nothing. */
+    static String checksum(File data){
+        try{
+            Matcher m=Pattern.compile("\"GgpkRootHash\"\\s*:\\s*\"([0-9A-Fa-f]{64})\"").matcher(text(new File(data,FILES[0])));
+            return m.find()?m.group(1).toLowerCase(Locale.ROOT):"";
+        }catch(IOException none){return "";}
+    }
+    static String sum(File file)throws IOException {
         MessageDigest sum;
         try{sum=MessageDigest.getInstance("SHA-256");}catch(NoSuchAlgorithmException impossible){throw new IOException(impossible);}
         try(InputStream in=new FileInputStream(file)){

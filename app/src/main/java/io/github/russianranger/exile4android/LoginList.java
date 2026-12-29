@@ -72,6 +72,22 @@ final class LoginList {
     }
     /** Holds the original while the game has another list. */
     static File kept(File client){return new File(ClientFolder.own(client),"login-list.original");}
+    /** Whether every row of the list leads to this device. With another list the game would talk to the servers of its maker. */
+    static boolean here(File client)throws IOException {
+        List<String> servers=servers(find(client));
+        return !servers.isEmpty()&&Collections.frequency(servers,HERE)==servers.size();
+    }
+    /**
+     * The checksum that an archive keeps for everything in it. The patch server has to tell the game the same one, or the game
+     * begins to update itself. Empty if it cannot be read, and null for a game in many files, which has none.
+     */
+    static String root(File client)throws IOException {
+        if(!new File(client,ARCHIVE).isFile())return null;
+        try(FileChannel archive=FileChannel.open(new File(client,ARCHIVE).toPath(),StandardOpenOption.READ)){
+            byte[] head=record(archive,0,"GGPK",LIMIT),root=head==null||head.length<28?null:record(archive,little(head).getLong(12),"PDIR",FOLDER);
+            return root==null||root.length<48?"":ProfileStore.hash(Arrays.copyOfRange(root,16,48));
+        }
+    }
     /** One line for the report. */
     static String describe(File client){
         try{
@@ -85,8 +101,11 @@ final class LoginList {
                 }
             }
             List<String> servers=servers(now);
+            String root=root(client);
             return now.file+(now.data==null?", nothing readable":", "+now.data.length+" bytes")+" at "+now.at+", "+servers.size()+" servers, "
-                +Collections.frequency(servers,HERE)+" lead here"+(original(client)==null?"":", original kept");
+                +Collections.frequency(servers,HERE)+" lead here"+(original(client)==null?"":", original kept")
+                // In the report of a setup and in a later one this tells whether the game changes it.
+                +(root==null?"":root.isEmpty()?", archive without a checksum":", checksum of the archive "+root.substring(0,8));
         }catch(IOException e){return e.getClass().getSimpleName();}
     }
 

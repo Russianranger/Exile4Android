@@ -66,6 +66,9 @@ final class LocalGame {
     SetupProgress setup(boolean allowFast,String account,String password)throws Exception {
         // LocalExile's setup does not say when it takes an old copy of the program, because it does not know the new one.
         SetupProgress found=check(allowFast);
+        Prepared.forget(profile);
+        try{ClientFolder.claim(client,found.program);}
+        catch(IOException e){throw new Stop("The game folder cannot be changed. Check the memory card, then try again.");}
         try{LoginList.point(client);}
         catch(Stop reason){throw reason;}
         catch(IOException e){throw new Stop("The login list of the game could not be changed. Check the memory card, then try again.");}
@@ -77,10 +80,25 @@ final class LocalGame {
         Guest guest=start("setup.log","setup",account==null?"":account);
         guest.send(password==null?"":password);
         prepare(guest,6*60*60*1000L);
+        String trouble=checksum();
+        if(trouble!=null)throw new Stop(trouble);
+        run.events.status("Noting what the game is like now");
+        ClientFolder.claimed(client);
+        Prepared.note(profile,client);
         run.events.status("Keeping a copy of the game data in the game folder");
         try{GameData.keep(data,client,found.version);}
         catch(IOException e){run.events.detail("No copy of the game data · "+e.getClass().getSimpleName());}
         return found;
+    }
+
+    /**
+     * Null if the patch server tells the game the right checksum of its archive. The script refreshes that with every start,
+     * and says so if it fails. But what was kept from before can be right all the same, and only this can tell.
+     */
+    private String checksum()throws IOException {
+        String archive=LoginList.root(client);
+        return archive==null||!archive.matches("0*")&&archive.equals(GameData.checksum(new File(profile,"data")))?null
+            :"The servers do not know the right checksum of the game's archive, and the game would try to update itself. Prepare the folder again.";
     }
 
     private SetupProgress prepare(Guest guest,long limit)throws Exception {
@@ -126,7 +144,7 @@ final class LocalGame {
         ServerProgress progress=new ServerProgress(run.device.now(),false);
         long[] end={0},direct={0,0};
         boolean[] up={false},lost={false};
-        String[] shown={""};
+        String[] shown={""},wrong={null};
         Guest guest=start("session.log","serve");
         int exit;
         try{
@@ -136,7 +154,7 @@ final class LocalGame {
                     boolean asked=false;
                     try{run.events.check();}catch(InterruptedIOException stop){asked=true;}
                     // Whatever goes wrong with the measuring, the servers must get to save.
-                    boolean over=asked;
+                    boolean over=asked||wrong[0]!=null;
                     if(up[0])try{over=phase.over(asked);}
                     catch(RuntimeException broken){if(!lost[0])run.events.detail("Session watch · "+broken);lost[0]=true;}
                     if(over){
@@ -163,7 +181,7 @@ final class LocalGame {
             },line->{
                 String note=progress.accept(line,run.device.now());
                 if(note!=null)run.events.detail(note);
-                if(progress.ready()&&!up[0]){
+                if(progress.ready()&&!up[0]&&wrong[0]==null&&(wrong[0]=checksum())==null){
                     up[0]=true;
                     guest.pace=1000;
                     phase.ready();
@@ -181,6 +199,7 @@ final class LocalGame {
             load=progress.load;
         }
         progress.finish(direct[0]>0&&progress.saved()?0:exit);
+        if(wrong[0]!=null)throw new Stop(wrong[0]);
     }
     /** A leftover that cannot be deleted now goes at the next start, and must not hide how this one ended. */
     private void discard(){try{run.clear();}catch(IOException later){}}

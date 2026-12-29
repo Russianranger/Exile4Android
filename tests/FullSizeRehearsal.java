@@ -69,7 +69,7 @@ public final class FullSizeRehearsal {
         });
         stop.set(false);
         say("Played · "+game.summary);
-        check(ClientFolder.undo(client)&&!ClientFolder.changed(client),"undo");
+        check(ClientFolder.undo(client).isEmpty()&&!ClientFolder.changed(client),"undo");
         say("Undone");
         System.out.println("Most memory in MB: "+peaks);
         System.out.println("Result: passed");
