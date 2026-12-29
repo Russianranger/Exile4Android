@@ -102,11 +102,14 @@ public final class Home extends Activity {
         // A dialog takes the sticks and buttons for itself, also on the lower screen.
         return dialog.setOnDismissListener(gone->{if(panel())front();}).show();
     }
-    void pick(String op,String name){
+    void pick(String op,String name){pick(op,name,null);}
+    /** @param where the picker should begin, or null for its own choice */
+    void pick(String op,String name,Uri where){
         pending=op;
         Intent intent=new Intent(name==null?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE).setType(name==null?"*/*":"application/zip");
         if(name!=null)intent.putExtra(Intent.EXTRA_TITLE,name);
+        if(where!=null)intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,where);
         try{startActivityForResult(intent,PICK_FILE);}
         catch(ActivityNotFoundException missing){say("Open Android Files to select documents");}
     }
@@ -117,6 +120,7 @@ public final class Home extends Activity {
         if(request==PICK_FILE&&code==RESULT_OK&&data!=null&&data.getData()!=null&&!pending.isEmpty()){
             String op=pending;pending="";Uri uri=data.getData();
             if(op.equals("import"))confirm("Import a test snapshot?","Both databases will be checked before the profile changes. The previous generation stays available.",()->start(op,uri));
+            else if(op.equals("saves-import"))confirm("Go back to the characters in this file?","They take the place of the present ones. The file is checked first, and the present state is copied into the game folder.",()->start(op,uri));
             else start(op,uri);
         }
     }
@@ -125,13 +129,15 @@ public final class Home extends Activity {
         if(state!=null){tab=state.getInt("tab");pending=state.getString("pending","");asking=state.getBoolean("asking");checking=state.getLong("checking");}
         if(!Session.busy.get()&&prefs.getBoolean("interrupted",false)){
             String op=prefs.getString("lastOp","");
-            boolean played=op.equals("play");
+            // Whatever it was, the next start of the servers must not find the databases of two different states.
+            boolean played=op.equals("play"),switching=SaveCopies.pending(new File(RuntimePack.profile(this),"data"));
             prefs.edit().putString("last",played?"The last session was cut off. The server saves every 15 seconds, so little can be missing."
                 :op.startsWith("client")||op.equals("undo")?"Work on the game folder was interrupted. Do it again."
-                :op.equals("saves-restore")?"Going back to a copy was interrupted. Do it again.":"Previous task interrupted. Check the active profile.")
+                :op.equals("saves-restore")||op.equals("saves-import")?"Going back to a copy was interrupted. Your characters are those from before or those of the copy, and nothing is lost. Do it again."
+                :op.startsWith("saves")?"This was interrupted. Your characters are as they were. Do it again.":"Previous task interrupted. Check the active profile.")
                 .putBoolean("ok",false).putBoolean("interrupted",false).putBoolean("cut",played).apply();
             // Its progress has no copy in the game folder yet, and an uninstall would take it along.
-            if(played)Session.request(this,"saves-copy",null);
+            if(played||switching)Session.request(this,"saves-copy",null);
         }
         if(!Session.busy.get()&&new File(getNoBackupFilesDir(),"test-profile/current").isFile())Session.request(this,"refresh",null);
         render(false);
@@ -618,18 +624,27 @@ public final class Home extends Activity {
     void backups(){
         File client=Session.client(this);
         File[] copies=client==null?new File[0]:new SaveCopies(client).list();
-        LinearLayout real=card("Your characters",copies.length==0?"After every session a copy of your account and characters goes into your game folder, under LocalExile. The last five stay. They outlive this app."
-            :"Newest copy: "+when(copies[0])+". "+copies.length+(copies.length==1?" copy is":" copies are")+" in your game folder, under LocalExile. They outlive this app.");
+        int damaged=client==null?0:new SaveCopies(client).damaged().length;
+        LinearLayout real=card("Your characters",(copies.length==0?"After every session a copy of your account and characters goes into your game folder, under LocalExile. The last five stay."
+            :"Newest copy: "+when(copies[0])+". "+copies.length+(copies.length==1?" copy is":" copies are")+" in your game folder, under LocalExile.")
+            +" They outlive this app, but not the loss of that storage. So save one elsewhere from time to time."+(damaged==0?"":" "+damaged+(damaged==1?" damaged one is":" damaged ones are")+" kept apart."));
         LinearLayout choice=row(real);
-        if(client!=null&&SaveCopies.exist(new File(RuntimePack.profile(this),"data"))){
-            job(choice,"Copy now",false,()->start("saves-copy",null));gap(choice,8);
-        }
+        boolean exist=client!=null&&SaveCopies.exist(new File(RuntimePack.profile(this),"data"));
+        if(exist){job(choice,"Copy now",false,()->start("saves-copy",null));gap(choice,8);}
         if(copies.length>0)job(choice,"Go back to a copy",false,()->{
             String[] names=new String[copies.length];
             for(int i=0;i<names.length;i++)names[i]=when(copies[i]);
             show(new AlertDialog.Builder(this).setTitle("Go back to which copy?").setItems(names,(dialog,i)->
-                confirm("Go back to "+names[i]+"?","Your characters return to that moment. The current state is copied first.",()->start("saves-restore",Uri.fromParts("copy",copies[i].getName(),null)))).setNegativeButton("Cancel",null));
+                confirm("Go back to "+names[i]+"?","Your characters return to that moment. The copy is checked first, and the present state gets a copy too.",()->start("saves-restore",Uri.fromParts("copy",copies[i].getName(),null)))).setNegativeButton("Cancel",null));
         });
+        if(client!=null){
+            if(exist||copies.length>0)gap(real,8);
+            LinearLayout away=row(real);
+            if(exist||copies.length>0){
+                job(away,"Save elsewhere",false,()->pick("saves-export","Exile4Android-characters-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip",FolderAccess.elsewhere(this,client)));gap(away,8);
+            }
+            job(away,"Use a saved file",false,()->pick("saves-import",null,FolderAccess.elsewhere(this,client)));
+        }
         text(page,"Recovery test",14,GOLD,true);gap(page,8);
         int n=prefs.getInt("step",-1);
         LinearLayout c=card(n<0?"Create a test profile":"Test checkpoint "+n,n<0?"This is a disposable two-database profile. It contains no real accounts or game data.":"Advance, save a snapshot and advance again. Restore to check that both databases move together.");

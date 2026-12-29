@@ -7,7 +7,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.zip.*;
 
-/** What the app accepts as a game folder, and the copies of the characters that it keeps there. */
+/** What the app accepts as a game folder, and what it puts there and takes out again. */
 public final class GameFolderTest {
     private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);}
     private interface Job { void run()throws Exception; }
@@ -80,78 +80,6 @@ public final class GameFolderTest {
         refused("updated itself",()->ClientFolder.unchanged(alone,"Game.exe"));
         file(alone,"PathOfExile.exe",900000);   // only the small launcher
         ClientFolder.unchanged(alone,"Game.exe");
-    }
-
-    private static void copies(File home)throws Exception {
-        File client=new File(home,"client"),data=new File(home,"profile/data");
-        ProfileStore.mkdir(client);
-        SaveCopies copies=new SaveCopies(client);
-        check(copies.list().length==0&&!SaveCopies.exist(data),"empty");
-        try{copies.create(data,"x");throw new AssertionError("copied nothing");}catch(IOException expected){}
-        text(data,"auth.db","accounts 1");text(data,"characters.db","characters 1");text(data,"characters.db-wal","not merged 1");
-        text(data,"auth.db-wal","");text(data,"characters.db-shm","index");text(data,"login-keys.json","private");
-        copies.create(data,"exile");
-        text(data,"characters.db","characters 2");Files.delete(new File(data,"characters.db-wal").toPath());
-        copies.create(data,"exile");
-        check(copies.list().length==2&&SaveCopies.date(copies.list()[0]).after(SaveCopies.date(copies.list()[1])),"order");
-
-        // Back to the first. What it replaces is copied, and nothing of the newer state stays.
-        text(data,"auth.db-wal","newer");
-        check(copies.restore(copies.list()[1],data,"exile").equals("exile"),"account");
-        check(text(data,"characters.db").equals("characters 1")&&text(data,"characters.db-wal").equals("not merged 1"),"content");
-        check(!new File(data,"auth.db-wal").exists()&&!new File(data,"characters.db-shm").exists()&&text(data,"login-keys.json").equals("private"),"leftovers");
-        check(copies.list().length==3,"the replaced state has no copy");
-        check(copies.restore(copies.list()[0],data,"exile").equals("exile")&&text(data,"characters.db").equals("characters 2")&&text(data,"auth.db-wal").equals("newer"),"forward again");
-
-        // Going back to a copy was cut off, and only one of the two is there. The next try must not stumble over that.
-        File[] all=copies.list();
-        for(String lost:new String[]{"auth.db","characters.db"}){
-            Files.delete(new File(data,lost).toPath());
-            check(!SaveCopies.exist(data),"half a profile");
-            copies.restore(all[1],data,"");
-            check(SaveCopies.exist(data)&&text(data,"characters.db").equals("characters 2")&&Arrays.equals(copies.list(),all),"half a profile stays");
-        }
-
-        // The oldest of the five can be chosen too, although a new copy pushes it out.
-        for(int i=0;i<4;i++){text(data,"characters.db","characters 2, day "+i);copies.create(data,"exile");}
-        check(copies.list().length==5,"kept "+copies.list().length);
-        // Nothing has changed since the newest one. Another copy of the same would only push out an older state.
-        File newest=copies.list()[0];
-        copies.create(data,"exile");
-        check(copies.list()[0].equals(newest)&&newest.getParentFile().list().length==5,"a copy of the same");
-        // Unless that one cannot be read any more. Then this state would have no copy at all.
-        String now=text(data,"characters.db");
-        Files.write(newest.toPath(),flip(Files.readAllBytes(newest.toPath())));
-        copies.restore(copies.list()[1],data,"exile");
-        check(!text(data,"characters.db").equals(now)&&!copies.list()[0].equals(newest),"a damaged copy stands for the current state");
-        copies.restore(copies.list()[0],data,"exile");
-        check(text(data,"characters.db").equals(now),"the state before is lost");
-        text(data,"characters.db","characters 3");
-        copies.restore(copies.list()[4],data,"exile");
-        check(!text(data,"characters.db").equals("characters 3")&&copies.list().length==5,"oldest");
-
-        File damaged=copies.list()[0];
-        byte[] bytes=Files.readAllBytes(damaged.toPath());
-        String before=text(data,"characters.db");
-        for(byte[] bad:new byte[][]{Arrays.copyOf(bytes,bytes.length/2),flip(bytes),half()}){
-            Files.write(damaged.toPath(),bad);
-            try{copies.restore(damaged,data,"exile");throw new AssertionError("damaged copy used");}catch(IOException expected){}
-            check(text(data,"characters.db").equals(before)&&!new File(data,"restore").exists(),"a damaged copy changed the profile");
-        }
-        check(client.list().length==1&&ClientFolder.own(client).list().length==1,"files outside its own folder");
-    }
-    /** A sound ZIP file, but without the characters. */
-    private static byte[] half()throws IOException {
-        ByteArrayOutputStream out=new ByteArrayOutputStream();
-        try(ZipOutputStream zip=new ZipOutputStream(out)){
-            for(String name:new String[]{"auth.db","account.txt"}){zip.putNextEntry(new ZipEntry(name));zip.write(65);zip.closeEntry();}
-        }
-        return out.toByteArray();
-    }
-    private static byte[] flip(byte[] bytes){
-        byte[] bad=bytes.clone();
-        int at=new String(bad,StandardCharsets.ISO_8859_1).indexOf("auth.db")+12;
-        bad[at]^=1;return bad;
     }
 
     private static void settings(File home)throws Exception {
@@ -302,8 +230,8 @@ public final class GameFolderTest {
     public static void main(String[] args)throws Exception {
         File home=Files.createTempDirectory("e4-folder").toFile();
         try{
-            folders(new File(home,"a"));copies(new File(home,"b"));settings(new File(home,"c"));logs(new File(home,"d"));menu(new File(home,"e"));
-            System.out.println("Game folder, copies of the characters, first settings and logs passed");
+            folders(new File(home,"a"));settings(new File(home,"c"));logs(new File(home,"d"));menu(new File(home,"e"));
+            System.out.println("Game folder, first settings and logs passed");
         }finally{ProfileStore.remove(home);}
     }
 }

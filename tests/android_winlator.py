@@ -32,7 +32,7 @@ def front():
 def result(text, limit=150):
     """The app has ended its task with these words, and nothing of it is left running."""
     pattern = re.compile(text)
-    servers.until(text, lambda: pattern.fullmatch(servers.pref('last')) and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml'), limit)
+    servers.until(text, lambda: pattern.fullmatch(servers.pref('last')) and 'name="interrupted" value="false"' in servers.inside('cat shared_prefs/foundation.xml', False), limit)
     rows = [row.split(None, 2) for row in shell('ps -A -o USER,PID,ARGS').splitlines()]
     user, = [row[0] for row in rows if row[-1] == ui.id]
     assert [row[-1] for row in rows if row[0] == user] == [ui.id], [row for row in rows if row[0] == user]

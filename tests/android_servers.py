@@ -21,7 +21,8 @@ def inside(script, check=True):
 
 
 def pref(name):
-    text = inside('cat shared_prefs/foundation.xml')
+    # While Android writes the file, there is none for a moment.
+    text = inside('for i in 1 2 3 4 5 6 7 8; do cat shared_prefs/foundation.xml 2>/dev/null && break; sleep 0.3; done', False)
     found = re.search(r'<string name="%s">([^<]*)</string>' % name, text)
     return found[1] if found else ''
 

@@ -27,8 +27,7 @@ class SessionTests(unittest.TestCase):
             program.write_text('#!/bin/sh\nexec perl %s %s "$@"\n' % (ROOT / 'tests/stub_server.pl', name.lower()))
             program.chmod(0o700)
         shutil.copy(ROOT / 'tests/stub_localexile.sh', self.base / 'exile/LocalExile')
-        (self.base / 'bin').mkdir()
-        shutil.copy(ROOT / 'tests/stub_sqlite3.sh', self.base / 'bin/sqlite3')
+        (self.base / 'bin').mkdir()   # For stand-ins of the system's own programs.
 
     def start(self, *mode, cores=('', ''), **stubs):
         env = dict(os.environ, E4A_CORES=cores[0], E4A_MORE_CORES=cores[1], E4A_HOLD='1', E4A_SESSION=str(self.logs), E4A_EXILE=str(self.base / 'exile'), HOME=str(self.base),

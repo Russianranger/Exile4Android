@@ -6,6 +6,7 @@
 #   check   names the version of the game in Client, which is the player's own folder
 #   setup   prepares that folder and the permanent profile, then starts and stops the servers once
 #   serve   the servers of a game, until the app says stop
+#   saves   whether the servers could go on with the player databases in /session/saves. Starts and changes nothing
 #
 # The app reads the fixed "E4A:" lines printed here, and LocalExile's own JSON lines during check and setup. Each server
 # writes to its own file in /session.
@@ -266,7 +267,33 @@ tool() { Game_CLIENT_DB=data/none "$@"; }
 # The name of the account, if there is one.
 account() { sqlite3 -readonly data/auth.db 'SELECT name FROM accounts LIMIT 1' 2>/dev/null; }
 
+# Reads both player databases of the folder $1 with what is not merged yet. Every page of them has to be sound, and every
+# character has to belong to one of the accounts. The servers would add tables of a newer version, so only the two that all
+# versions have count here. Without a line that begins with SAVES nobody knows.
+judge() {
+    local said code file=$session/saves.err
+    cd "$1" || return 1
+    said=$(sqlite3 -readonly -batch auth.db "
+        ATTACH 'characters.db' AS game;
+        PRAGMA main.integrity_check(1);
+        PRAGMA game.integrity_check(1);
+        SELECT count(*) FROM main.accounts;
+        SELECT count(*) FROM game.account_characters WHERE account_id NOT IN (SELECT id FROM main.accounts);" 2>"$file")
+    code=$?
+    printf 'sqlite3 %s\n%s\n' $code "$said"
+    cat "$file"
+    # 11 and 26 are SQLite's own numbers for a file that is damaged, and for one that is something else.
+    case $code:$said in
+        0:ok$'\n'ok$'\n'0$'\n'*) say SAVES:NOBODY ;;
+        0:ok$'\n'ok$'\n'*$'\n'0) say SAVES:OK ;;
+        0:ok$'\n'ok$'\n'*) say SAVES:STRANGERS ;;
+        0:* | 11:* | 26:*) say SAVES:DAMAGED ;;
+        *) grep -qE 'no such (table|column)' "$file" && say SAVES:TABLES ;;
+    esac
+}
+
 trap cancel INT TERM HUP
+if [ "${1-}" = saves ]; then judge "$session/saves"; exit; fi
 mkdir -p data Config logs Mods
 case ${1-} in
     test)
@@ -335,7 +362,7 @@ case ${1-} in
         done
         ;;
     *)
-        echo "usage: server_session.sh test | check | setup [account] | serve" >&2
+        echo "usage: server_session.sh test | check | setup [account] | serve | saves" >&2
         exit 2
         ;;
 esac

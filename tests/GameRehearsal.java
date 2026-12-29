@@ -32,6 +32,21 @@ public final class GameRehearsal {
         return new LocalGame(runner,profile,client);
     }
     private static File assets=new File("app/src/main/assets");
+    private static String account="";
+    /** The copies of the characters, checked by the servers' own database program. */
+    private static SaveCopies copies(File client){
+        return new SaveCopies(client,new SaveCopies.Host(){
+            public String check(File folder)throws Exception {
+                File own=new File(work,"check");
+                ProfileStore.remove(own);ProfileStore.mkdir(own);
+                Runner runner=new Runner(RuntimeRehearsal.device(assets),RuntimeRehearsal.events(0),proot,new File(System.getenv("PROOT_LOADER")),root,own,new File(work,"c"));
+                try{return SaveCheck.of(runner,folder,fast);}
+                finally{System.out.print(new String(Files.readAllBytes(new File(own,"saves.log").toPath()),StandardCharsets.UTF_8).replaceAll("(?m)^","  "));}
+            }
+            public void account(String name){account=name;}
+            public void sync(File folder){}
+        });
+    }
     private static volatile boolean stopEarly,stopBuilding;
     private static long seen;
     /** Two seconds into the first start, when the servers' database has its tables but not all of their rows. */
@@ -214,8 +229,8 @@ public final class GameRehearsal {
         String[] hash={""};
         play(client,()->hash[0]=greeting());
         check(hash[0].equals(steam?"0".repeat(64):checksum(new File(client,"Content.ggpk"))),"checksum "+hash[0]);
-        SaveCopies copies=new SaveCopies(client);
-        copies.create(data,"exile");
+        SaveCopies copies=copies(client);
+        check(copies.create(data,"exile"),"nobody has checked the copy");
 
         System.out.println("Prepare it again, with a new password");
         LocalGame again=game(client);
@@ -227,7 +242,8 @@ public final class GameRehearsal {
 
         System.out.println("A new installation of the app, with the copy of the characters");
         ProfileStore.remove(profile);
-        check(copies.restore(copies.list()[0],data,"").equals("exile"),"account name");
+        copies.restore(copies.list()[0],data,"");
+        check(account.equals("exile"),"account name");
         game(client).setup(fast,null,null);
         check(notes.contains("Game data brought back from the game folder")&&notes.stream().noneMatch(note->note.contains("game-pack")),"the game was read again: "+notes);
         check(Arrays.equals(original,Files.readAllBytes(kept.toPath())),"original list lost");

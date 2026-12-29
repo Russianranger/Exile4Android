@@ -4,6 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.net.Uri;
 import android.os.*;
+import android.provider.DocumentsContract;
 import org.json.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -144,7 +145,7 @@ public final class Session extends Service {
         boolean ok=false;
         RuntimePack rt=op.endsWith("server")?RuntimePack.SERVER:RuntimePack.WINDOWS;
         // The screen may go dark during a download, a test or setup, but the processor must not. The time is a backstop.
-        if(cancellable())awake.acquire(7*60*60*1000L);
+        if(cancellable()||op.startsWith("saves"))awake.acquire(7*60*60*1000L);
         try{
             switch(op){
                 case "client-check":result=check(p,uri);break;
@@ -153,6 +154,8 @@ public final class Session extends Service {
                 case "saves-copy":result=copyNow(p);break;
                 case "play":result=play(p);break;
                 case "saves-restore":result=restore(p,uri);break;
+                case "saves-export":result=send(uri);break;
+                case "saves-import":result=receive(p,uri);break;
                 case "install-server":case "install-windows":
                     rt.install(this,uri,reporter);
                     p.edit().remove(rt.id+"Passed").apply();
@@ -257,11 +260,12 @@ public final class Session extends Service {
         long needed=ClientFolder.missing(client)+(32L<<20);
         if(client.getUsableSpace()<needed)throw new Stop("Free "+(needed/1000000+1)+" MB beside the game first.");
         if(getNoBackupFilesDir().getUsableSpace()<1L<<30)throw new Stop("Free 1 GB of internal storage first.");
-        SaveCopies copies=new SaveCopies(client);
+        SaveCopies copies=new SaveCopies(client,characters);
         String[] account=login==null?new String[]{null,null}:login;
         login=null;
-        if(p.getBoolean("uncopied",false))copy(copies,data);
-        if(!SaveCopies.exist(data)&&account[0]==null&&copies.list().length>0)bringBack(p,copies,data);
+        settle(data);
+        if(p.getBoolean("uncopied",false)&&SaveCopies.exist(data))copy(copies,data);
+        String back=!SaveCopies.exist(data)&&account[0]==null&&copies.list().length>0?bringBack(copies,data):"";
         p.edit().remove("prepared").apply();
         String[] version={""},name={""};
         try{
@@ -274,16 +278,17 @@ public final class Session extends Service {
             if(!name[0].isEmpty())p.edit().putString("account",name[0]).apply();
         }
         p.edit().putString("prepared",stamp(client)).putString("version",version[0]).apply();
-        return "Ready to play"+copy(copies,data);
+        return "Ready to play"+back+copy(copies,data);
     }
-    /** The newest copy that can still be read. */
-    private void bringBack(SharedPreferences p,SaveCopies copies,File data)throws Exception {
+    /** The newest copy that the servers can go on with. Returns what the player has to know about it. */
+    private String bringBack(SaveCopies copies,File data)throws Exception {
+        int useless=0;
         for(File copy:copies.list())try{
-            p.edit().putString("account",copies.restore(copy,data,"")).apply();
+            copies.restore(copy,data,"");
             reporter.detail("Characters restored from "+copy.getName());
-            return;
-        }catch(IOException damaged){record("Unreadable copy · "+copy.getName());}
-        throw new Stop("No copy of your characters can be read. To begin anew, move the folder LocalExile/saves out of the game folder.");
+            return useless==0?"":". Your characters come from the copy of "+Home.when(copy)+", because "+(useless==1?"the newest one is":"newer ones are")+" damaged.";
+        }catch(SaveCopies.Damaged e){useless++;record("Useless copy · "+copy.getName()+" · "+e.getMessage());}
+        throw new Stop("No copy of your characters can be used. To begin anew, prepare the folder once more.");
     }
     private String undo(SharedPreferences p)throws Exception {
         File client=folder();
@@ -299,9 +304,12 @@ public final class Session extends Service {
         if(!prepared(this))throw new Stop("Prepare the game folder first.");
         Vitals.Reading now=new Gauges(this).read();
         if(p.getBoolean("guard",true)&&Vitals.critical(now))throw new Stop("The device is too hot to play, "+Vitals.cause(now)+". Let it cool down first.");
-        SaveCopies copies=new SaveCopies(client);
+        SaveCopies copies=new SaveCopies(client,characters);
+        settle(data);
+        // The servers would make new ones, and the copies of those would push out the real ones.
+        if(!SaveCopies.exist(data))throw new Stop("Your characters are gone from the storage of this app. Prepare the game folder again. That brings back the newest copy.");
         // The last session was cut off, and nothing has copied what it left.
-        if(p.getBoolean("uncopied",false))copy(copies,data);
+        if(p.getBoolean("uncopied",false)&&copy(copies,data).equals(DAMAGED)&&copies.list().length>0)throw new Stop(DAMAGED.substring(2));
         p.edit().putBoolean("uncopied",true).commit();
         notices.cancel(45);
         choice=null;
@@ -329,6 +337,7 @@ public final class Session extends Service {
         String result=(reason.isEmpty()?"":reason+". ")+"Progress saved. Servers stopped"+trouble;
         // Winlator is in front now. This tells why the servers are gone.
         if(!reason.isEmpty())notice(CHANNEL,result);
+        if(trouble.equals(DAMAGED))throw new Stop(result);
         if(watch!=null&&watch.failed())
             throw new Stop(result+(trouble.isEmpty()?". ":" ")+(p.getBoolean("quick",false)?"Go back to careful translation under Setup.":"Try the other renderer on the Play page."));
         return result;
@@ -432,37 +441,127 @@ public final class Session extends Service {
             try{SessionList.add(client,row);}catch(IOException e){record("The game folder did not take the session's line");}
         }
     }
+    /** What the copies of the characters need from this app: the servers' own database program, and Android's storage. */
+    private final SaveCopies.Host characters=new SaveCopies.Host(){
+        public String check(File folder)throws Exception {
+            String trouble;
+            try{trouble=RuntimePack.saves(Session.this,folder,prefs(Session.this).getBoolean("fast",true));}
+            catch(Exception unknown){
+                record("Characters not checked · "+unknown.getClass().getSimpleName());
+                throw new Stop("The copy could not be checked, so nothing has changed. Run the test of the local server, under Setup.");
+            }
+            record("Characters checked · "+(trouble==null?"sound":trouble));
+            return trouble;
+        }
+        /** Whatever happens next, the coming session begins with a copy of this state. */
+        public void account(String name)throws IOException {
+            if(!prefs(Session.this).edit().putString("account",name).putBoolean("uncopied",true).commit())throw new IOException("Account not noted");
+        }
+        public void sync(File folder)throws Exception {new AndroidStorage().syncDirectory(folder);}
+    };
+    private static final String DAMAGED=". The database of your characters is damaged. Go back to a copy, on the Backups page.";
+    /** The last copy was checked by the servers' own database program. */
+    private boolean checked;
+
+    /** Completes a change of the characters that was cut off. Before that nobody may open their databases. */
+    private boolean settle(File data)throws Stop {
+        try{return SaveCopies.finish(data,characters);}
+        catch(Exception e){
+            record("Characters · "+e.getClass().getSimpleName());
+            throw new Stop("Going back to a copy of your characters is not complete, and the storage of this device does not let the app go on. Restart the device, then try again. No copy is lost.");
+        }
+    }
     /** The copy is an extra. Without it the progress is still safe in the profile. */
     private String copy(SaveCopies copies,File data){
+        checked=false;
         try{
-            copies.create(data,prefs(this).getString("account",""));
+            checked=copies.create(data,prefs(this).getString("account",""));
             prefs(this).edit().remove("uncopied").apply();
             return "";
-        }
+        }catch(SaveCopies.Damaged e){return DAMAGED;}
         catch(Exception e){
             record("Copy of the saves · "+e.getClass().getSimpleName());
             return ". The game folder could not take a copy of the saves.";
         }
     }
-    /** By hand, or by itself after a session that was cut off. */
+    /** By hand, or by itself after something was cut off. */
     private String copyNow(SharedPreferences p)throws Exception {
         File data=new File(RuntimePack.profile(this),"data");
         String before=p.getBoolean("cut",false)?"The last session was cut off. The server saves every 15 seconds, so little can be missing. ":"";
         p.edit().remove("cut").apply();
         try{
+            if(settle(data))before+="Going back to a copy was interrupted. It is complete now. ";
             if(!SaveCopies.exist(data))throw new Stop("There are no characters yet.");
-            if(!copy(new SaveCopies(folder()),data).isEmpty())throw new Stop("The game folder could not take a copy. Check its memory card and the free space.");
+            String trouble=copy(new SaveCopies(folder(),characters),data);
+            if(trouble.equals(DAMAGED))throw new Stop(DAMAGED.substring(2));
+            if(!trouble.isEmpty())throw new Stop("The game folder could not take a copy. Check its memory card and the free space.");
         }catch(Stop reason){throw new Stop(before+reason.getMessage());}
-        return before+"Your characters are copied into the game folder.";
+        return before+"Your characters are copied into the game folder."+(checked?"":" The copy could not be checked. That needs the local server, under Setup.");
     }
     /** @param which names one copy in the game folder */
     private String restore(SharedPreferences p,Uri which)throws Exception {
-        SaveCopies copies=new SaveCopies(folder());
-        for(File copy:copies.list())if(which!=null&&copy.getName().equals(which.getSchemeSpecificPart())){
-            p.edit().putString("account",copies.restore(copy,new File(RuntimePack.profile(this),"data"),p.getString("account",""))).apply();
-            return "Characters restored";
-        }
+        SaveCopies copies=new SaveCopies(folder(),characters);
+        for(File copy:copies.list())if(which!=null&&copy.getName().equals(which.getSchemeSpecificPart()))
+            return restore(p,copies,copy,"Your characters are those of "+Home.when(copy)+" again"," Choose an older one.");
         throw new Stop("This copy is no longer there.");
+    }
+    private String restore(SharedPreferences p,SaveCopies copies,File copy,String done,String advice)throws Exception {
+        if(!RuntimePack.SERVER.installed(this))throw new Stop("Download the local server first, under Setup. It checks a copy before anything changes.");
+        File data=new File(RuntimePack.profile(this),"data");
+        settle(data);
+        try{copies.restore(copy,data,p.getString("account",""));}
+        catch(SaveCopies.Damaged e){throw new Stop("This copy cannot be used. "+e.getMessage()+". Nothing has changed."+advice);}
+        catch(Stop reason){throw reason;}
+        catch(IOException e){
+            record("Characters · "+e.getClass().getSimpleName());
+            // Either it is so far that it can be completed, or nothing has happened yet.
+            if(!settle(data))throw new Stop("Your characters are as they were. Check the memory card of the game folder and the free space, then try again.");
+        }
+        // Otherwise the newest copy would be of the state that he did not want.
+        return done+copy(copies,data);
+    }
+    /** Writes the newest copy to a place of the player's choice, outside the game folder, and reads it from there again. */
+    private String send(Uri to)throws Exception {
+        File data=new File(RuntimePack.profile(this),"data");
+        settle(data);
+        File client=folder(),place=FolderAccess.document(this,to);
+        if(place!=null&&place.getPath().startsWith(client.getPath()+"/")){
+            // Android has made an empty file there already.
+            try{DocumentsContract.deleteDocument(getContentResolver(),to);}catch(Exception left){record("Empty file stays · "+left.getClass().getSimpleName());}
+            throw new Stop("This is the game folder, which has these copies already. Choose a place outside of it.");
+        }
+        SaveCopies copies=new SaveCopies(client,characters);
+        String trouble=SaveCopies.exist(data)?copy(copies,data):"";
+        if(copies.list().length==0)throw new Stop("There is no copy of your characters yet"+trouble);
+        File copy=copies.list()[0];
+        try(OutputStream out=output(to)){java.nio.file.Files.copy(copy.toPath(),out);}
+        catch(IOException e){throw new Stop("The copy did not get there. Choose another place.");}
+        // A place in the network can take it and lose it.
+        String arrived="";
+        try(InputStream in=Objects.requireNonNull(getContentResolver().openInputStream(to))){arrived=SaveCopies.sum(in);}
+        catch(Exception e){record("Copy elsewhere · "+e.getClass().getSimpleName());}
+        try(InputStream in=new FileInputStream(copy)){
+            if(!arrived.equals(SaveCopies.sum(in)))throw new Stop("The copy cannot be read again from there. Do not rely on it, and choose another place.");
+        }
+        return "The copy of "+Home.when(copy)+" is there too, and it can be read."+(FolderAccess.beside(this,to,client)?" But that is on the same storage as the game. Another one would be safer.":"")+trouble.replaceFirst("^[.]","");
+    }
+    /** Goes back to a copy from such a place. */
+    private String receive(SharedPreferences p,Uri from)throws Exception {
+        SaveCopies copies=new SaveCopies(folder(),characters);
+        File file=new File(getNoBackupFilesDir(),"incoming.zip");
+        try{
+            try(InputStream in=Objects.requireNonNull(getContentResolver().openInputStream(from));FileOutputStream out=new FileOutputStream(file)){
+                byte[] buffer=new byte[65536];
+                long left=1L<<30;
+                int n;
+                while((n=in.read(buffer))!=-1){
+                    if((left-=n)<0)throw new Stop("This file is far too large for a copy of your characters.");
+                    out.write(buffer,0,n);
+                }
+            }catch(Stop reason){throw reason;}
+            catch(IOException e){throw new Stop("This file cannot be read. Choose it again.");}
+            return restore(p,copies,file,"Your characters are those of the file now","");
+        }finally{java.nio.file.Files.deleteIfExists(file.toPath());}
     }
     private OutputStream output(Uri uri)throws Exception{
         if(uri==null||!"content".equals(uri.getScheme()))throw new IOException();
@@ -523,7 +622,8 @@ public final class Session extends Service {
         JSONObject files=new JSONObject();
         for(String name:new String[]{"PathOfExile.exe","PathOfExileSteam.exe","Game.exe","Game.patched.exe","Content.ggpk","Bundles2/_.index.bin","gateway_list.txt","logs/Client.txt"})
             files.put(name,new File(client,name).length());
-        return json.put("files",files).put("copies",new SaveCopies(client).list().length);
+        SaveCopies copies=new SaveCopies(client);
+        return json.put("files",files).put("copies",copies.list().length).put("damagedCopies",copies.damaged().length);
     }
     @Override public void onDestroy(){cancelled=true;worker.shutdown();super.onDestroy();}
 }

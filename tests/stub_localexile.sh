@@ -33,8 +33,11 @@ if [ ! -s data/characters.db ]; then
     [ -n "$account" ] || fail 7 NeedsInput 'no account yet'
     IFS= read -r password
     [ ${#password} -ge 4 ] || fail 2 Usage '[auth] exile: WeakPassword'
-    echo "$account" >data/auth.db
-    echo "characters of $account" >data/characters.db
+    # As far as the app and its script look into them. The real ones are of this strict kind too, which Android 13 cannot read.
+    sqlite3 data/auth.db 'PRAGMA journal_mode=WAL' 'CREATE TABLE accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, account TEXT NOT NULL) STRICT' \
+        "INSERT INTO accounts VALUES('id of $account', '$account', '{}')" >/dev/null || fail 1 Internal 'no accounts'
+    sqlite3 data/characters.db 'PRAGMA journal_mode=WAL' 'CREATE TABLE account_characters(id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL UNIQUE) STRICT' \
+        'CREATE TABLE sessions(what TEXT NOT NULL) STRICT' "INSERT INTO account_characters VALUES('1', 'id of $account', 'Someone')" >/dev/null || fail 1 Internal 'no characters'
 fi
 step login-list
 # The real one would change the list itself. The app has to have done that before.
