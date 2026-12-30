@@ -160,7 +160,7 @@ jobs:
           bash tests/emulator-guest.sh guest.tar
           bash tests/build-winlator.sh winlator.apk
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64
+          sudo apt-get install -qy --no-install-recommends 7zip gcc-mingw-w64-x86-64
           bash tools/build_helper.sh
       - name: Build isolated debug variants without ARM libraries
         run: |
@@ -184,6 +184,7 @@ jobs:
             python3 tests/android_smoke.py
             python3 tests/android_servers.py
             python3 tests/android_game.py
+            python3 tests/android_zip.py
       - name: Collect emulator failure indicators
         if: failure()
         run: |
@@ -234,7 +235,7 @@ jobs:
             echo "E4_PACK=$RUNNER_TEMP/server/exile-server-arm64.zip" >> "$GITHUB_ENV"
           }
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends adb gcc-mingw-w64-x86-64 libvulkan-dev
+          sudo apt-get install -qy --no-install-recommends adb 7zip gcc-mingw-w64-x86-64 libvulkan-dev
       - name: Install everything, prepare a game folder, play, and end the session in every way. Or update what is there
         # It needs four other servers to answer. On main a second try decides, because a release waits for it.
         env:

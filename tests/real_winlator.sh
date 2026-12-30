@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs android_winlator.py on an ARM64 machine with Ubuntu and Docker: Android 13 in a container, the Winlator that the guide
 # names, and a LocalExile that knows the stand-in game. With an older test app behind the new one it runs android_update.py
-# instead, which needs no Winlator. Needs adb, mingw, the Vulkan headers, the .NET SDK and upstream/localexile.
+# instead, which needs no Winlator. Needs adb, mingw, 7-Zip, the Vulkan headers, the .NET
+# SDK and upstream/localexile.
 set -euo pipefail
 app=$(realpath "${1:?Pass the test app}")
 previous=${2:+$(realpath "$2")}
@@ -49,9 +50,14 @@ if [ -n "$previous" ]; then
     python3 -Bu tests/android_update.py "$previous" "$app" "$work/client" "$work/taught" "$work/archive" "$work/servers"
     exit
 fi
+# The same game in a ZIP file, as Windows packs it: in a folder, and as Deflate64. Most of a real one does not get smaller.
+mkdir "$work/zip" && cp -r "$work/client" "$work/zip/Path of Exile"
+head -c 600M /dev/urandom >>"$work/zip/Path of Exile/Content.ggpk"
+(cd "$work/zip" && 7z a -bd -tzip -mm=Deflate64 -mx=1 ../game.zip . >/dev/null)
 # What Android phones have and this container does not, see ashmem_shim.c. Winlator starts with it in place.
 gcc -O2 -shared -fPIC -nostdlib -fno-stack-protector -mno-outline-atomics -Wall -Wextra -Werror -Wl,--hash-style=both \
     -Wl,-soname,ashmem_shim.so -o "$work/ashmem_shim.so" tests/ashmem_shim.c
 adb push "$work/ashmem_shim.so" /data/local/tmp/ >/dev/null
 docker exec android13 sh -c 'chmod 755 /data/local/tmp/ashmem_shim.so && setprop wrap.com.winlator.vanilla LD_PRELOAD=/data/local/tmp/ashmem_shim.so'
-python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe" "$work/archive" "$work/servers"
+python3 -Bu tests/android_winlator.py "$app" "$work/winlator.apk" "$work/client" "$work/taught" "$work/stand-in.exe" "$work/frames.exe" "$work/archive" "$work/servers" \
+    "$work/game.zip" "$work/zip/Path of Exile/Content.ggpk"
