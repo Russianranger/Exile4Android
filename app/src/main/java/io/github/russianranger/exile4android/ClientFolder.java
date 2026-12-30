@@ -27,10 +27,13 @@ final class ClientFolder {
     static void look(File folder)throws Stop {
         if(!folder.isDirectory())throw new Stop("The game folder is not there. Insert its memory card, or choose the folder again.");
         if(folder.list()==null)throw new Stop("The game folder cannot be read. Allow access to all files, then try again.");
+        if(Unpacking.partly(folder))throw new Stop("This game is not completely unpacked. Let the app finish that first, under Setup.");
         File archive=new File(folder,"Content.ggpk"),index=new File(folder,"Bundles2/_.index.bin");
         if(!archive.isFile()&&!index.isFile()){
             File[] inside=folder.listFiles(f->new File(f,"Content.ggpk").isFile()||new File(f,"Bundles2/_.index.bin").isFile());
             if(inside!=null&&inside.length>0)throw new Stop("The game is one folder further down. Choose the folder \""+inside[0].getName()+"\" itself.");
+            File[] zips=folder.listFiles(f->f.getName().toLowerCase(Locale.ROOT).endsWith(".zip")&&f.length()>=1L<<30);
+            if(zips!=null&&zips.length>0)throw new Stop("The game is still in the file \""+zips[0].getName()+"\". Press Unpack a ZIP instead.");
             throw new Stop("No game files here. Choose the folder that holds PathOfExile.exe and Content.ggpk, or Bundles2 for a Steam copy.");
         }
         // A wrong start of the Steam game leaves an empty archive, and then everything takes the folder for the other kind.
