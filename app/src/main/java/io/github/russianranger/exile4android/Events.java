@@ -1,6 +1,6 @@
 package io.github.russianranger.exile4android;
 
-import java.io.InterruptedIOException;
+import java.io.*;
 
 /** What a long task tells the screen, and how it learns that the user cancelled it. */
 interface Events {
@@ -9,6 +9,6 @@ interface Events {
     /** Only for the screen. Changes too often for the task history. */
     void progress(String text,boolean frames);
     void check()throws InterruptedIOException;
-    /** Called several times a second during long work with the game folder. Can end it for a reason of its own. */
-    default void look()throws Stop {}
+    /** Called several times a second during long work with the game folder. Can end it for a reason of its own, or wait. */
+    default void look()throws IOException {}
 }

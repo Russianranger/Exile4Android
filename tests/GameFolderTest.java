@@ -33,6 +33,9 @@ public final class GameFolderTest {
         refused("not there",()->ClientFolder.look(alone));
         file(alone,"PathOfExile.exe",program);
         refused("No game files here",()->ClientFolder.look(alone));
+        file(alone,"PoE 3.29.3c.ZIP",5L<<30);
+        refused("still in the file \"PoE 3.29.3c.ZIP\"",()->ClientFolder.look(alone));
+        Files.delete(new File(alone,"PoE 3.29.3c.ZIP").toPath());
         file(alone,"Content.ggpk",5L<<30);   // sparse
         ClientFolder.look(alone);
         refused("Choose the folder \"alone\" itself",()->ClientFolder.look(home));

@@ -1,23 +1,27 @@
-# Play on the Thor · 0.7.0
+# Play on the Thor · 0.8.0
 
-Choose the folder with your Path of Exile client. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
+Choose the folder with your Path of Exile client, or the ZIP file that it is still in. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
 
 **The real game has not run this way yet.** Everything around it has: this app, the real servers and the real Winlator 5.1 went through the steps of this page on Android 13 with an ARM64 processor. A small program stood in for the game, and there was no Adreno graphics chip. So your first start is the real test. Begin with a character that you can lose, and with a copy of your client if you have the space for one. Keep the [diagnostics](#if-something-goes-wrong) of it, whether it works or not. Whether the Thor reaches 30 FPS is open too, but there is a [first estimate](#will-it-reach-30-fps).
 
 You need:
 
-- a client of version **3.29.3c** or 3.29.3d, standalone or Steam, on internal storage or on the memory card. It needs a folder of its own, because Android does not let apps choose Download itself or the top of a card
-- **3 GB** free on internal storage, and **500 MB** beside the game
+- a client of version **3.29.3c** or 3.29.3d, standalone or Steam, on internal storage or on the memory card. It needs a folder of its own, because Android does not let apps choose Download itself or the top of a card. A ZIP file with the client in it will do as well
+- **3 GB** free on internal storage, and **500 MB** beside the game. A game from a ZIP file also needs the room to unpack it. The app says how much that is
 
 **Never start PathOfExile.exe from that folder.** It would update the game past the version that the server runs. The app then refuses the folder.
 
 ## Set it up once
 
-1. **App.** Install the APK from the [0.7.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.7.0). From 0.6.0 on every version [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
+1. **App.** Install the APK from the [0.8.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.8.0). From 0.6.0 on every version [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
 
    An **Exile4Android test** app of version 0.5.1 or older has another signature and has to be uninstalled, this one last time. If you have played with it, save your characters **before** that: open **Backups**, press **Copy now** and look whether the newest copy is from today. Then copy the folder `LocalExile/saves` from your game folder to another place too, with a file manager. Uninstalling deletes everything that the app itself holds.
 2. **Local server.** Open **Setup** and download it, 335 MB. It is the same as in 0.5.1, so an `exile-server-arm64.zip` from that version still fits. Older ones do not.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
+
+   **Is your game still in a ZIP file?** Then press **Unpack a ZIP** instead, and choose the file in the system's file picker, which begins on the memory card. The app finds the game in it, wherever it is in there, and says how much room it needs. It suggests **Download** on the internal storage: the game loads faster from there than from a card, and Winlator finds it without any more settings. **Other place** offers the card and any other folder. Then press **Unpack**.
+
+   The program of the game comes first, and its version is checked before the rest follows. So the wrong ZIP costs you seconds, and not an hour. You can cancel at any time. **Go on** continues where it was, also in the middle of the large archive and after a restart. Until everything is there the folder is called **Path of Exile (unpacking)**. When the Thor gets too warm, the app waits until it has cooled down. The ZIP stays as it is. After that comes **Prepare**, as for any folder.
 
    If LocalExile on a PC has used this folder before, there are two files with the same names as ours, **Game.exe** and **Game.patched.exe**. The app puts them aside and brings them back with **Undo**.
 
@@ -59,7 +63,7 @@ After every session a copy of your account and your characters goes into the gam
 The app starts the game with low details, 1280 × 720 and at most 30 FPS. The limit saves the most power. **Setup → Heat and power** has the rest:
 
 - **Heat guard.** At 43 °C battery temperature a warning appears over the game. At 47 °C, or when Android itself calls the heat critical, the app closes the game and saves. While the Thor is that hot, **Play** refuses to start. Some devices also let apps read the processor's own sensors. There 95 and 105 °C count as well, and the **Play** page shows the processor. If it shows only the battery, be careful without a working fan: the battery warms up slowly, and the processor gets hot much sooner.
-- **Cool mode** keeps the servers on the three small cores and gives them more only while they need it. The game stays off the single fastest core, which needs the most power of all. If the game stutters, try full speed.
+- **Cool mode** keeps the servers on the three small cores and gives them more only while they need it. Unpacking and preparing the game stay on them all the time. The game itself stays off the single fastest core, which needs the most power of all. If the game stutters, try full speed.
 - **Fast translation** leaves out some of the care with which the game's Windows program is translated. The game may crash with it, and it saves little: up to 4 % in a test on a processor with the same kind of cores. The Winlator test shows what it brings on yours.
 
 The Thor has settings of its own. The button below the lower screen opens them: choose the lowest performance mode that holds 30 FPS, and 60 Hz for the top screen. Holding that button turns the lower screen off.
@@ -125,7 +129,11 @@ Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds 
 | The app says that the Thor stayed awake with a closed lid | Quit the game before longer breaks. Or try the other way for sound in Winlator: the pencil of **Container-1**, the gear beside **Audio Driver**, then **OpenSL ES** |
 | No frame rate on the **Play** page after a session | **Enable Wine debug** is off in Winlator's **Settings**, or your character was in the world for less than half a minute |
 | The world runs in slow motion or jumps | **Setup → Heat and power → Use full speed** |
-| **This is another version of the game** | The folder does not hold 3.29.3c or 3.29.3d |
+| **This is another version of the game** | The folder or the ZIP file does not hold 3.29.3c or 3.29.3d |
+| **This is a RAR archive**, **… packed with …** or **… has a password** | The app opens ZIP files as Windows, 7-Zip, WinRAR and others usually make them, and no other kind. Unpack it with a file manager, and use **Choose folder** |
+| **The end of this ZIP is missing** | The file is not complete, or only one part of several. Copy or download it again |
+| **… does not have the checksum that the ZIP gives** | Press **Go on** once more, because a memory card can be read wrongly. If it stops at the same file again, the ZIP is damaged |
+| **This game is not completely unpacked** | You chose the unfinished folder. Let the app finish it, under **Setup** |
 | **… is not the same as when the folder was prepared**, or **The login list … does not lead to this device any more** | Something has changed the game since. The app looks before every start. Press **Prepare** once more. If the game has updated itself, the app says so then |
 | **The database of your characters is damaged** | **Backups → Go back to a copy**. The damaged state is kept as `damaged-…` in `LocalExile/saves`. If none of them works, **Play** starts with what is left. To begin anew, delete the app's storage in Android's settings and set it up again |
 | **The copy could not be checked** | The local server is missing, or does not run. Look under **Setup**, and run its test |

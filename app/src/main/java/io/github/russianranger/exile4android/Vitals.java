@@ -63,20 +63,28 @@ final class Vitals {
         for(int i=0;i<clocks.length;i++)clocks[i]+=(now.clocks[i]-clocks[i])/readings;
         // One odd value is no reason to end a game.
         tooHot=critical(now)?tooHot+1:0;
-        warm=now.temperature>=WARN*10||now.heat>=SEVERE||now.processor>=SLOW?warm+1:0;
+        warm=warm(now)?warm+1:0;
         recent.add(now);
         while(now.at-recent.peek().at>30000)recent.remove();
     }
+    /** Whether this one reading is a reason for a break. */
+    static boolean warm(Reading now){return now.temperature>=WARN*10||now.heat>=SEVERE||now.processor>=SLOW;}
     /** Whether this one reading is beyond the limits. */
     static boolean critical(Reading now){return now.temperature>=STOP*10||now.heat>=CRITICAL||now.processor>=CRITICAL_CORE;}
     /** What is too hot, for the player. */
     static String cause(Reading now){
         return now.processor>=CRITICAL_CORE?"processor "+now.processor+" °C":now.temperature>=STOP*10?"battery "+degrees(now.temperature):"heat state "+HEAT[Math.max(0,Math.min(now.heat,6))];
     }
+    /** The same for a break, which begins earlier. */
+    static String warmth(Reading now){
+        return now.temperature>(WARN-3)*10?"battery "+degrees(now.temperature):now.processor>=SLOW-15?"processor "+now.processor+" °C":"heat state "+HEAT[Math.max(0,Math.min(now.heat,6))];
+    }
     /** The device or its battery is so hot that the session should end now. */
     boolean tooHot(){return tooHot>=3;}
     /** Time for a break. */
     boolean warm(){return warm>=3;}
+    /** The break was long enough. */
+    boolean cooled(){return last==null||last.temperature<=(WARN-3)*10&&last.processor<SLOW-15&&last.heat<SEVERE;}
 
     /** Minutes with the screen off. */
     long dark(){return (dark+30000)/60000;}

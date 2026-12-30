@@ -20,7 +20,7 @@ For a new installation use **0.1.2**. The following optional upgrade test starts
 
 ## Check the runtimes
 
-For fresh setup, allow **9 GB free on internal storage** to install both packages and prepare Wine. Leave extra room for saved ZIPs or reinstalling. Use **Setup → Download** once per component. If direct download fails, save the ZIP separately and choose **Import ZIP** on its card. The app checks SHA-256 before extracting it. Leave the ZIP intact.
+For fresh setup, allow **9 GB free on internal storage** to install both packages and prepare Wine. Leave extra room for saved ZIPs or reinstalling. Use **Setup → Download** once per component. If direct download fails, save the ZIP separately and choose **Import server ZIP** or **Import runtime ZIP** on its card. The app checks SHA-256 before extracting it. Leave the ZIP intact.
 
 | Component | Offline installer | Installed files before first run |
 | --- | --- | --- |

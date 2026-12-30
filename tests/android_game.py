@@ -178,12 +178,9 @@ def choose_copy(which):
     return len(places)
 
 
-def kill_app():
-    """What Android's low memory killer does: it ends the app's own process, without a word to anyone."""
-    pid = shell('pidof ' + ui.id).strip()
-
+def as_root(command):
+    """On an emulator adb can do this. The device's side of it restarts for that, and an answer can get lost on the way."""
     def user(mode, number):
-        # The device's side of adb restarts for this, and an answer can get lost on the way.
         for _ in range(8):
             subprocess.run(['adb', mode], capture_output=True, timeout=80)
             ui.adb('wait-for-device')
@@ -193,8 +190,16 @@ def kill_app():
         raise RuntimeError('adb ' + mode + ' had no effect')
 
     user('root', '0')
-    shell('kill -9 ' + pid)
-    user('unroot', '2000')
+    try:
+        return shell(command)
+    finally:
+        user('unroot', '2000')
+
+
+def kill_app():
+    """What Android's low memory killer does: it ends the app's own process, without a word to anyone."""
+    pid = shell('pidof ' + ui.id).strip()
+    as_root('kill -9 ' + pid)
     assert shell('pidof %s || true' % ui.id).strip() != pid, 'the app still runs'
 
 
@@ -205,6 +210,20 @@ def pick():
     ui.click('PoE')
     ui.click('Use this folder')
     ui.click('Allow')
+
+
+def open_file(name):
+    """In the system's file picker. All folders come first there, so it may have to scroll."""
+    for _ in range(12):
+        found = re.findall(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), shown('documentsui'))
+        if found:
+            left, top, right, bottom = map(int, found[0])
+            shell('input tap %d %d' % ((left + right) // 2, (top + bottom) // 2))
+            time.sleep(1)
+            return
+        shell('input swipe 500 800 500 350 500')
+        time.sleep(1)
+    raise RuntimeError('The file picker does not show ' + name)
 
 
 def press_play():

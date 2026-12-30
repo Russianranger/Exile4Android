@@ -100,13 +100,16 @@ final class SetupProgress {
         String line=message.trim().split("\n",2)[0];
         return line.length()>300?line.substring(0,300):line;
     }
+    /** What no other try can help with. */
+    static final String OTHER="This is another version of the game. The server runs 3.29.3c and 3.29.3d only.",
+        MIXED="The game files and the game program in this folder are from different versions.";
     private static String reason(String kind,String message){
         if(message.contains("No space left"))return "The storage is full. Free some space and try again.";
         if(message.contains("Read-only file system")||message.contains("is denied"))return "The game folder cannot be changed. Check the memory card, then try again.";
         switch(kind){
             case "Client":
-                if(message.contains("another build"))return "This is another version of the game. The server runs 3.29.3c and 3.29.3d only.";
-                if(message.contains("mixes two builds"))return "The game files and the game program in this folder are from different versions.";
+                if(message.contains("another build"))return OTHER;
+                if(message.contains("mixes two builds"))return MIXED;
                 if(message.contains(" has neither "))return "No game files in this folder.";
                 if(message.contains("does not hold"))return "No game program in this folder. It needs PathOfExile.exe or PathOfExileSteam.exe.";
                 return "The local copy of the game program could not be made.";

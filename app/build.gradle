@@ -14,7 +14,7 @@ android {
     flavorDimensions 'install'
     productFlavors {
         first { dimension 'install'; versionCode 3; versionName '0.1.2' }
-        update { dimension 'install'; versionCode 11; versionName '0.7.0' }
+        update { dimension 'install'; versionCode 12; versionName '0.8.0' }
     }
     buildTypes {
         debug { applicationIdSuffix '.debug' }

@@ -23,7 +23,7 @@ public final class Home extends Activity {
     static final String[] TABS={"Play","Setup","Backups","Diagnostics"};
     /** The one that tests/real_winlator.sh runs. */
     static final String WINLATOR="https://github.com/StevenMXZ/Winlator-Ludashi/releases/tag/5.1";
-    private static final int PICK_FILE=80,PICK_FOLDER=81;
+    private static final int PICK_FILE=80,PICK_FOLDER=81,PICK_PLACE=82;
     int tab,epoch=-1,focus=-1;
     /** Android's settings are open for the permission that the folder picker needs next. */
     boolean asking;
@@ -117,6 +117,8 @@ public final class Home extends Activity {
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
         if(request==PICK_FOLDER&&code==RESULT_OK&&data!=null&&data.getData()!=null)start("client-check",data.getData());
+        if(request==PICK_PLACE&&code==RESULT_OK&&data!=null&&data.getData()!=null)
+            try{place(FolderAccess.path(this,data.getData()));}catch(Stop reason){say(reason.getMessage());}
         if(request==PICK_FILE&&code==RESULT_OK&&data!=null&&data.getData()!=null&&!pending.isEmpty()){
             String op=pending;pending="";Uri uri=data.getData();
             if(op.equals("import"))confirm("Import a test snapshot?","Both databases will be checked before the profile changes. The previous generation stays available.",()->start(op,uri));
@@ -133,6 +135,7 @@ public final class Home extends Activity {
             boolean played=op.equals("play"),switching=SaveCopies.pending(new File(RuntimePack.profile(this),"data"));
             prefs.edit().putString("last",played?"The last session was cut off. The server saves every 15 seconds, so little can be missing."
                 :op.startsWith("client")||op.equals("undo")?"Work on the game folder was interrupted. Do it again."
+                :op.equals("zip-unpack")?"Unpacking was interrupted. It can go on where it was, under Setup.":op.startsWith("zip")?"This was interrupted. Do it again."
                 :op.equals("saves-restore")||op.equals("saves-import")?"Going back to a copy was interrupted. Your characters are those from before or those of the copy, and nothing is lost. Do it again."
                 :op.startsWith("saves")?"This was interrupted. Your characters are as they were. Do it again.":"Previous task interrupted. Check the active profile.")
                 .putBoolean("ok",false).putBoolean("interrupted",false).putBoolean("cut",played).apply();
@@ -196,7 +199,8 @@ public final class Home extends Activity {
         winlators=findWinlator();
         if(asking){
             asking=false;
-            if(FolderAccess.granted())pickFolder();else say("Without access to all files the app cannot use your game folder.");
+            if(!FolderAccess.granted())say("Without access to all files the app cannot use your game folder.");
+            else if(pending.equals("zip-look"))pickZip();else pickFolder();
         }
         // Whatever comes to a screen last also gets the sticks and buttons. Those belong to the game.
         if(panel())front();
@@ -288,7 +292,7 @@ public final class Home extends Activity {
     String missing(){
         File client=Session.client(this);
         if(!RuntimePack.SERVER.installed(this))return RuntimePack.SERVER.outdated(this)?"Step 1 of 3: this version of the app has newer servers. Download them.":"Step 1 of 3: install the local server.";
-        if(client==null)return "Step 2 of 3: choose the folder with your Windows game.";
+        if(client==null)return prefs.contains("zip")?"Step 2 of 3: unpack your game from its ZIP file.":"Step 2 of 3: choose the folder with your Windows game, or its ZIP file.";
         if(FolderAccess.granted()&&!client.isDirectory())return "Your game folder is not there. Insert its memory card.";
         if(!Session.prepared(this))return "Step 2 of 3: prepare your game folder"+(ClientFolder.changed(client)?" again.":".");
         if(winlators.isEmpty())return "Step 3 of 3: install Winlator. It runs the Windows game.";
@@ -461,25 +465,36 @@ public final class Home extends Activity {
         catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
         catch(ActivityNotFoundException|SecurityException e){say("This Winlator does not let other apps start a game.");}
     }
-    void pickFolder(){
+    void pickZip(){pick("zip-look",null,FolderAccess.card(this));}
+    void pickFolder(){pickFolder(PICK_FOLDER);}
+    void pickFolder(int request){
         // Winlator reaches Download without any settings, so that is where to look first.
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI,
             DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:"+Environment.DIRECTORY_DOWNLOADS));
-        try{startActivityForResult(intent,PICK_FOLDER);}
+        try{startActivityForResult(intent,request);}
         catch(ActivityNotFoundException missing){say("This device has no folder picker.");}
     }
     /** Explains the permission before Android asks for it. */
     void chooseFolder(){
-        if(FolderAccess.granted()){pickFolder();return;}
-        confirm("Use your own game folder","The game stays where it is, for example on a memory card. Nothing is copied into the app.\n\n"
-            +"Android first asks you to allow access to all files, because the game program needs real file paths. The app uses it only for the folder you choose. Looking at the folder changes nothing in it.","Continue",()->{
-                asking=true;
-                try{startActivity(FolderAccess.settings(this,false));}
-                catch(ActivityNotFoundException none){
-                    try{startActivity(FolderAccess.settings(this,true));}
-                    catch(ActivityNotFoundException nothing){asking=false;say("This device has no setting for access to all files.");}
-                }
-            });
+        if(FolderAccess.granted())pickFolder();
+        else allow("Use your own game folder","The game stays where it is, for example on a memory card. Nothing is copied into the app.\n\n"
+            +"Android first asks you to allow access to all files, because the game program needs real file paths. The app uses it only for the folder you choose. Looking at the folder changes nothing in it.","");
+    }
+    void chooseZip(){
+        if(FolderAccess.granted())pickZip();
+        else allow("Unpack a game from a ZIP file","The app unpacks it into a folder of its own, and leaves the ZIP as it is.\n\n"
+            +"Android first asks you to allow access to all files, because the game program needs real file paths. The app uses it only for the ZIP you choose and the folder it makes.","zip-look");
+    }
+    /** @param next what the player wanted to pick */
+    private void allow(String title,String detail,String next){
+        confirm(title,detail,"Continue",()->{
+            asking=true;pending=next;
+            try{startActivity(FolderAccess.settings(this,false));}
+            catch(ActivityNotFoundException none){
+                try{startActivity(FolderAccess.settings(this,true));}
+                catch(ActivityNotFoundException nothing){asking=false;say("This device has no setting for access to all files.");}
+            }
+        });
     }
     EditText field(LinearLayout row,String hint,String value,boolean secret){
         EditText edit=new EditText(this);edit.setHint(hint);edit.setText(value);edit.setSingleLine(true);
@@ -533,11 +548,12 @@ public final class Home extends Activity {
         catch(ParseException e){return copy.getName();}
     }
     void folderCard(){
+        if(prefs.contains("zip")){zipCard();return;}
         File client=Session.client(this);
         String version=prefs.getString("version","");
         boolean ready=Session.prepared(this);
         LinearLayout c=card("2   Game folder   ·   "+(client==null?"Not chosen":ready?"Ready":version.isEmpty()?"Not checked yet":"Not prepared"),
-            client==null?"Choose the folder that holds PathOfExile.exe. The game stays there, on internal storage or on a memory card. Version 3.29.3c or 3.29.3d."
+            client==null?"Choose the folder that holds PathOfExile.exe. The game stays there, on internal storage or on a memory card. Version 3.29.3c or 3.29.3d. If the game is still in a ZIP file, the app can unpack it."
                 :FolderAccess.label(this,client)+(version.isEmpty()?"":"\nPath of Exile "+version));
         LinearLayout buttons=row(c);
         boolean server=RuntimePack.SERVER.installed(this);
@@ -547,11 +563,46 @@ public final class Home extends Activity {
             gap(buttons,8);
         }
         job(buttons,client==null?"Choose folder":"Change folder",client==null&&server,this::chooseFolder);
+        gap(buttons,8);job(buttons,"Unpack a ZIP",false,this::chooseZip);
         if(client==null||!ClientFolder.changed(client))return;
         gap(buttons,8);job(buttons,"Undo",false,()->confirm("Take the changes out again?",
             "Close the game first. The original login list goes back into it. The copies of the game program and of the game data and the start files are deleted, as far as they are from this app. Your characters stay, and so does the folder LocalExile with their copies and the table of your sessions. You can prepare the game again at any time.",
             "Undo",()->start("undo",null)));
     }
+    /** The game is still in a ZIP file, or only a part of it is unpacked. */
+    void zipCard(){
+        File zip=new File(prefs.getString("zip","")),place=new File(prefs.getString("place","")),parent=place.getParentFile();
+        boolean begun=Unpacking.begun(place),there=!FolderAccess.granted()||zip.isFile();
+        long size=prefs.getLong("zipSize",0);
+        String where=FolderAccess.label(this,place);
+        LinearLayout c=card("2   Game folder   ·   "+(begun?"Unpacked to "+prefs.getInt("zipDone",0)+" %":"Still in a ZIP"),(there?FolderAccess.label(this,zip):zip.getName()+" is not there. Insert its memory card.")+"\n"
+            +(begun?"It goes to "+where+". Nothing is lost by a break or a restart. It goes on where it was."
+                :"Unpacked it has "+Unpacking.gigabytes(size)+" and goes to "+where+", where "+Unpacking.gigabytes(parent==null?0:parent.getUsableSpace())+" are free. The ZIP stays as it is."));
+        LinearLayout buttons=row(c);
+        job(buttons,begun?"Go on":"Unpack",there,()->{
+            if(begun)start("zip-unpack",null);
+            else confirm("Unpack the game?","It goes to "+where+". How long that takes depends on the memory card, from ten minutes to an hour. The screen may go dark, and you can use other apps meanwhile.\n\n"
+                +"You can cancel at any time and go on later."+(prefs.getBoolean("guard",true)?" If the device gets too warm, the app waits until it has cooled down.":""),"Unpack",()->start("zip-unpack",null));
+        });
+        gap(buttons,8);
+        if(begun){
+            job(buttons,"Delete what is there",false,()->confirm("Delete what was unpacked?","The unfinished folder "+Unpacking.unfinished(place).getName()+" goes away. The ZIP stays.","Delete",()->start("zip-drop",null)));
+            return;
+        }
+        job(buttons,"Other place",false,()->{
+            List<File> all=FolderAccess.places(this);
+            String[] names=new String[all.size()+1];
+            for(int i=0;i<all.size();i++)names[i]=FolderAccess.label(this,all.get(i))+"   ·   "+Unpacking.gigabytes(all.get(i).getUsableSpace())+" free";
+            names[all.size()]="Another folder";
+            show(new AlertDialog.Builder(this).setTitle("Where should the game go?").setItems(names,(dialog,i)->{
+                if(i<all.size())place(all.get(i));else pickFolder(PICK_PLACE);
+            }).setNegativeButton("Cancel",null));
+        });
+        gap(buttons,8);job(buttons,"Other ZIP",false,this::chooseZip);
+        gap(buttons,8);job(buttons,"Not now",false,()->{prefs.edit().remove("zip").remove("place").remove("zipSize").apply();render(true);});
+    }
+    /** The game gets a folder of its own there. */
+    void place(File parent){prefs.edit().putString("place",Unpacking.free(parent).getPath()).apply();render(true);}
     void winlatorCard(){
         boolean found=!winlators.isEmpty();
         File client=Session.client(this);
@@ -610,7 +661,7 @@ public final class Home extends Activity {
         }
         job(buttons,r.installed(this)?"Reinstall":"Download",!r.installed(this),()->
             confirm("Install "+title+"?",String.format(Locale.US,"Download %.0f MB from GitHub. Allow %.1f GB of free internal storage for staging. The saved profile stays separate.",r.bytes/1000000d,(r.bytes+r.expanded+(512L<<20))/1e9),()->start("install-"+r.id,null)));
-        gap(buttons,8);job(buttons,"Import ZIP",false,()->pick("install-"+r.id,null));
+        gap(buttons,8);job(buttons,r==RuntimePack.SERVER?"Import server ZIP":"Import runtime ZIP",false,()->pick("install-"+r.id,null));
     }
     void setup(){
         pack(RuntimePack.SERVER,"Local server","1   ","The game's servers, for this device only. The test starts them twice, measures them and checks that they save when stopped. It needs no game files.");

@@ -16,7 +16,7 @@ from android_game import GAME, press_play, shell, shown
 
 WINLATOR = 'com.winlator.vanilla'
 LAYER = '2.4.1-arm64ec-gplasync'
-app, winlator, client, taught, stand_in, frames, archive, logins = sys.argv[1:]
+app, winlator, client, taught, stand_in, frames, archive, logins, packed, archived = sys.argv[1:]
 began = time.monotonic()
 
 
@@ -263,8 +263,24 @@ def whole():
     ui.adb('push', archive, '/data/local/tmp/archive')
     ui.adb('push', logins, '/data/local/tmp/servers')
     say(shell("chmod 755 /data/local/tmp/archive && /data/local/tmp/archive '%s/Content.ggpk' < /data/local/tmp/servers && df -h /data | tail -1" % GAME).strip())
-    ui.reach('Choose folder')
-    ui.click('Choose folder')
+    # This player has his game in a ZIP file, as Windows packs it. LocalExile itself says that it is the right version.
+    ui.adb('push', packed, '/sdcard/Download/game.zip')
+    ui.reach('Unpack a ZIP')
+    ui.click('Unpack a ZIP')
+    game.open_file('game.zip')
+    result(re.escape('The game is in this ZIP. Unpack it next.'))
+    ui.reach('Unpack')
+    ui.click('Unpack')
+    shown('Unpack the game?')
+    ui.click('Unpack')
+    result(re.escape('The game is unpacked. Found Path of Exile 3.29.3c (stand-in for tests, build 0). Prepare the folder next.'), 600)
+    done = servers.pref('history').split('\n\n')[0]
+    say(done)
+    assert shell("cat '/sdcard/Download/Path of Exile/Content.ggpk' | sha256sum").split()[0] == hashlib.sha256(Path(archived).read_bytes()).hexdigest(), 'other data than in the ZIP'
+    shell("rm -r '/sdcard/Download/Path of Exile' /sdcard/Download/game.zip")
+    # And then he takes the folder of the large one after all.
+    ui.reach('Change folder')
+    ui.click('Change folder')
     game.pick()
     result(re.escape('Found Path of Exile 3.29.3c (stand-in for tests, build 0)'), 300)
 

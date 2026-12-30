@@ -76,6 +76,8 @@ final class RuntimePack {
                 int n;
                 while((n=source.read(buf))!=-1){
                     events.check();copied+=n;
+                    // Someone looks for a place for his game, and this is the first button that names a ZIP.
+                    if(copied>bytes&&uri!=null)throw new Stop("This file is not the package of "+(this==SERVER?"the local server":"the Windows runtime")+". If your game is in it, press Unpack a ZIP on the card of the game folder.");
                     if(copied>bytes)throw new IOException("Oversized download");
                     dest.write(buf,0,n);md.update(buf,0,n);
                     int pct=(int)(copied*100/bytes);
