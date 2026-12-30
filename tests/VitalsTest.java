@@ -51,6 +51,20 @@ public final class VitalsTest {
         Vitals none=new Vitals();
         for(int i=0;i<20;i++){Vitals.Reading r=new Vitals.Reading();r.at=i*5000L;r.clocks=new int[]{0,0};none.add(r);}
         check(none.live().isEmpty()&&none.summary().isEmpty()&&!none.warm()&&!none.tooHot(),"["+none.live()+"]["+none.summary()+"]");
+
+        // Unpacking a game waits when it gets warm, and goes on when it is clearly cooler, not just below the same limit.
+        int[][] limits={{300,40,0,0,1},{399,79,2,0,1},{410,60,0,0,0},{429,94,1,0,0},{430,60,0,1,0},{300,95,0,1,0},{300,60,3,1,0},{0,0,-1,0,1}};
+        for(int[] one:limits){
+            Vitals.Reading now=new Vitals.Reading();
+            now.temperature=one[0];now.processor=one[1];now.heat=one[2];
+            Vitals unpacking=new Vitals();
+            check(unpacking.cooled(),"nothing is known yet");
+            unpacking.add(now);
+            check(Vitals.warm(now)==(one[3]==1)&&unpacking.cooled()==(one[4]==1),"battery "+one[0]+", processor "+one[1]+", heat "+one[2]);
+        }
+        Vitals.Reading battery=new Vitals.Reading(),processor=new Vitals.Reading(),state=new Vitals.Reading();
+        battery.temperature=450;battery.processor=99;processor.temperature=300;processor.processor=96;state.heat=3;
+        check((Vitals.warmth(battery)+", "+Vitals.warmth(processor)+", "+Vitals.warmth(state)).equals("battery 45 °C, processor 96 °C, heat state hot, strong throttling"),Vitals.warmth(state));
     }
 
     private static File client;
@@ -495,6 +509,7 @@ public final class VitalsTest {
             check(Cores.groups(cpu).size()==3&&Cores.small(Cores.groups(cpu)).equals("0,1,2"),Cores.small(Cores.groups(cpu)));
             check(Cores.game(Cores.groups(cpu)).equals("3,4,5,6")&&Cores.more(Cores.groups(cpu)).equals("0,1,2,3,4,5,6"),"for the game: "+Cores.game(Cores.groups(cpu))+", more: "+Cores.more(Cores.groups(cpu)));
             check(Cores.others(Cores.groups(cpu),true).equals("ff full")&&Cores.others(Cores.groups(cpu),false).equals("78 cool"),"the other mode: "+Cores.others(Cores.groups(cpu),true)+", "+Cores.others(Cores.groups(cpu),false));
+            check(Cores.all(Cores.groups(cpu)).equals("0,1,2,3,4,5,6,7"),"all: "+Cores.all(Cores.groups(cpu)));
             Files.write(new File(cpu,"policy0/related_cpus").toPath(),"0; rm -rf /\n".getBytes());
             check(Cores.groups(cpu).size()==2,"nonsense in a system file");
             ProfileStore.remove(new File(cpu,"policy3"));
@@ -511,11 +526,40 @@ public final class VitalsTest {
             }
         }finally{ProfileStore.remove(cpu);}
     }
+    /** How many cores a program has that this thread starts. */
+    private static int inherited()throws Exception {
+        Process run=new ProcessBuilder("nproc").start();
+        try(BufferedReader said=new BufferedReader(new InputStreamReader(run.getInputStream()))){return Integer.parseInt(said.readLine());}
+    }
+    /** One thread goes to a single core and back again. Those that run already do not follow it. */
+    private static void pinned()throws Exception {
+        Path threads=Paths.get("/proc/self/task");
+        int thread=Integer.parseInt(Paths.get("/proc/thread-self").toRealPath().getFileName().toString()),all=inherited();
+        String list="Cpus_allowed_list:",mine="";
+        for(String line:Files.readAllLines(threads.resolve(thread+"/status")))if(line.startsWith(list))mine=line.substring(list.length()).trim();
+        List<String> cores=new ArrayList<>();
+        for(String range:mine.split(",")){
+            String[] ends=range.split("-");
+            for(int core=Integer.parseInt(ends[0]);core<64&&core<=Integer.parseInt(ends[ends.length-1]);core++)cores.add(""+core);
+        }
+        String first=cores.get(0);
+        check(Cores.keep(thread,first)&&inherited()==1&&Cores.keep(thread,first),"not on core "+first);
+        int others=0;
+        try(DirectoryStream<Path> rest=Files.newDirectoryStream(threads)){
+            for(Path one:rest)try{if(!one.endsWith(""+thread)&&Files.readAllLines(one.resolve("status")).contains(list+"\t"+mine))others++;}
+                catch(IOException ended){}
+        }
+        check(others>0,"every thread moved");
+        // No machine of these tests has such a core, so it stays where it is.
+        check(!Cores.keep(thread,"63")&&inherited()==1,"a core that is not there");
+        check(Cores.keep(thread,String.join(",",cores))&&inherited()==all,"has "+inherited()+" of "+all+" cores");
+        check(!Cores.keep(1<<30,first),"a thread that is not there");
+    }
     public static void main(String[] args)throws Exception {
         if(args.length>0){hold(args[0]);return;}
         client=Files.createTempDirectory("e4-vitals").toFile();
         try{
-            measuring();states();lost();endings();frames();world();lid();table();heat();sensors();cores();
+            measuring();states();lost();endings();frames();world();lid();table();heat();sensors();cores();pinned();
             System.out.println("Session watch passed: power, heat, every way a game ends, the server's log, the table of sessions, sensors and the kinds of cores");
         }finally{ProfileStore.remove(client);}
     }

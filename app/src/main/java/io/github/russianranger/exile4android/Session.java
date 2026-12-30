@@ -65,7 +65,7 @@ public final class Session extends Service {
         if(cancellable())b.addAction(new Notification.Action.Builder(null,ready?"Save and stop":"Cancel",cancel).build());
         return b.build();
     }
-    static boolean cancellable(){return action.startsWith("install")||action.startsWith("probe")||action.startsWith("client")||playing();}
+    static boolean cancellable(){return action.startsWith("install")||action.startsWith("probe")||action.startsWith("client")||action.equals("zip-look")||action.equals("zip-unpack")||playing();}
     static boolean playing(){return "play".equals(action);}
     @Override public int onStartCommand(Intent i,int flags,int startId){
         latest=startId;
@@ -104,17 +104,30 @@ public final class Session extends Service {
         if(events.size()>=48)events.removeFirst();
         events.add((SystemClock.elapsedRealtime()-began)+" ms · "+text);
     }
-    private final Events reporter=new Events(){
+    private final Reporter reporter=new Reporter();
+    private final class Reporter implements Events {
         public void check()throws InterruptedIOException {if(cancelled)throw new InterruptedIOException();}
-        /** Preparing is the longest work of all, and it can go on without anybody near. */
-        public void look()throws Stop {
+        /** Preparing and unpacking are the longest work of all, and they can go on without anybody near. */
+        public void look()throws IOException {
             long now=SystemClock.uptimeMillis();
             if(now-measured<5000)return;
             measured=now;
             if(gauges==null)gauges=new Gauges(Session.this);
             heat.add(gauges.read());
-            if(heat.tooHot()&&prefs(Session.this).getBoolean("guard",true))
-                throw new Stop("The device got too hot, "+Vitals.cause(heat.last())+". Let it cool down, then prepare the folder again.");
+            if(calm)calm(true);
+            if(!prefs(Session.this).getBoolean("guard",true))return;
+            if(action.equals("zip-unpack")){if(heat.warm())rest();}
+            else if(heat.tooHot())throw new Stop("The device got too hot, "+Vitals.cause(heat.last())+". Let it cool down, then prepare the folder again.");
+        }
+        /** Unpacking loses nothing when it waits, so it does that long before the device is really hot. */
+        void rest()throws IOException {
+            record("Too warm · "+heat.live());
+            while(!heat.cooled()){
+                update("Waiting until the device has cooled down: "+Vitals.warmth(heat.last())+". Then it goes on by itself.");
+                for(int i=0;i<10;i++){check();SystemClock.sleep(500);}
+                heat.add(gauges.read());
+            }
+            record("Going on · "+heat.live());
         }
         public void status(String text){
             if(!text.contains("%"))record(text);
@@ -126,8 +139,14 @@ public final class Session extends Service {
         }
         public void progress(String text,boolean rendering){
             frames=rendering;
-            String warm=action.equals("client-setup")?heat.live():"";
+            String warm=action.equals("client-setup")||action.equals("zip-unpack")?heat.live():"";
+            unpacked();
             update(warm.isEmpty()?text:text+"\n"+warm);
+        }
+        /** Notes how far it is, because the app can be ended without a word. */
+        void unpacked(){
+            SharedPreferences p=prefs(Session.this);
+            if(unpacking!=null&&unpacking.percent()!=p.getInt("zipDone",-1))p.edit().putInt("zipDone",unpacking.percent()).apply();
         }
         private void update(String text){
             // A game session keeps talking after "stop", because saving takes a moment.
@@ -136,7 +155,7 @@ public final class Session extends Service {
             long now=SystemClock.elapsedRealtime();
             if(now-lastNotice>1200){lastNotice=now;notices.notify(44,notification(text));}
         }
-    };
+    }
     private void execute(String op,Uri uri){
         began=SystemClock.elapsedRealtime();events.clear();heat=new Vitals();
         SharedPreferences p=prefs(this);
@@ -151,6 +170,9 @@ public final class Session extends Service {
                 case "client-check":result=check(p,uri);break;
                 case "client-setup":result=setup(p);break;
                 case "undo":result=undo(p);break;
+                case "zip-look":result=lookInto(p,uri);break;
+                case "zip-unpack":result=unpack(p);break;
+                case "zip-drop":result=drop(p);break;
                 case "saves-copy":result=copyNow(p);break;
                 case "play":result=play(p);break;
                 case "saves-restore":result=restore(p,uri);break;
@@ -238,14 +260,7 @@ public final class Session extends Service {
     }
     /** @param tree a newly chosen folder, or null to look at the current one again */
     private String check(SharedPreferences p,Uri tree)throws Exception {
-        if(tree!=null){
-            File chosen=FolderAccess.path(this,tree);
-            ClientFolder.look(chosen);
-            if(!chosen.equals(client(this)))p.edit().putString("client",chosen.getPath()).remove("version").remove("prepared").apply();
-            // A new installation goes on with what the player had chosen before.
-            String settings=Winlator.chosen(chosen);
-            if(!p.contains("settings")&&settings!=null)p.edit().putString("settings",settings).apply();
-        }
+        if(tree!=null)take(p,FolderAccess.path(this,tree));
         File client=folder();
         // Without a version nothing can be prepared or played. A folder that is refused now must not keep its old one.
         p.edit().remove("version").apply();
@@ -254,6 +269,99 @@ public final class Session extends Service {
         RuntimePack.game(this,reporter,client,game->version[0]=game.check(p.getBoolean("fast",true)).version);
         p.edit().putString("version",version[0]).apply();
         return "Found Path of Exile "+version[0];
+    }
+    private void take(SharedPreferences p,File chosen)throws Stop {
+        ClientFolder.look(chosen);
+        if(!chosen.equals(client(this)))p.edit().putString("client",chosen.getPath()).remove("version").remove("prepared").apply();
+        // A new installation goes on with what the player had chosen before.
+        String settings=Winlator.chosen(chosen);
+        if(!p.contains("settings")&&settings!=null)p.edit().putString("settings",settings).apply();
+    }
+    /** Looks into a ZIP file that the player has chosen, and finds a place for the game in it. Nothing is unpacked yet. */
+    private String lookInto(SharedPreferences p,Uri uri)throws Exception {
+        File file=FolderAccess.file(this,uri);
+        reporter.status("Looking into "+file.getName());
+        Unpacking.Game game;
+        try(Zip zip=new Zip(file)){game=Unpacking.find(zip);}
+        catch(Stop reason){throw reason;}
+        catch(IOException e){throw new Stop("The ZIP cannot be read. Check its memory card, then choose it again.");}
+        File best=null;
+        for(File parent:FolderAccess.places(this))
+            if(best==null||!Unpacking.fits(best,game.size)&&parent.getUsableSpace()>best.getUsableSpace())best=parent;
+        if(best==null)throw new Stop("This device has no storage for the game.");
+        reporter.detail("Game in a ZIP · "+(game.steam?"Steam, ":"")+game.files.size()+" files, "+Unpacking.gigabytes(game.size)+" from "+Unpacking.gigabytes(file.length()));
+        p.edit().putString("zip",file.getPath()).putString("place",Unpacking.free(best).getPath()).putLong("zipSize",game.size).remove("zipDone").apply();
+        return "The game is in this ZIP. Unpack it next.";
+    }
+    /** The one at work, for the notes about how far it is. */
+    private Unpacking unpacking;
+    /** Unpacks it, or goes on with that, and then uses it. */
+    private String unpack(SharedPreferences p)throws Exception {
+        File from=new File(p.getString("zip","")),place=new File(p.getString("place",""));
+        if(place.getParentFile()==null)throw new Stop("Choose a ZIP first.");
+        if(!FolderAccess.granted())throw new Stop("Allow access to all files first.");
+        if(!from.isFile())throw new Stop("The ZIP is not there. Insert its memory card, then go on.");
+        Unpacking.Host host=new Unpacking.Host(){
+            public void look(File folder)throws Exception {
+                if(!RuntimePack.SERVER.installed(Session.this))return;
+                calm(false);
+                try{RuntimePack.game(Session.this,reporter,folder,game->game.check(p.getBoolean("fast",true)));}
+                finally{calm(cool(Session.this));}
+            }
+            public void flush(){
+                // An app has no other way to write out everything, and thousands of files one by one would take minutes.
+                try{if(!new ProcessBuilder("/system/bin/sync").start().waitFor(3,TimeUnit.MINUTES))record("Still writing");}
+                catch(IOException|InterruptedException e){record("Not written out · "+e.getClass().getSimpleName());}
+            }
+        };
+        try(Zip zip=new Zip(from)){
+            unpacking=new Unpacking(zip,Unpacking.find(zip),place,reporter,host);
+            calm(cool(this));
+            if(calm)record("On the small cores");
+            try{
+                gauges=new Gauges(this);
+                heat.add(gauges.read());
+                if(p.getBoolean("guard",true)&&Vitals.warm(heat.last()))reporter.rest();
+                unpacking.run();
+            }
+            catch(InterruptedIOException stopped){throw new Stop("Unpacking has stopped at "+unpacking.percent()+" %. It can go on from there.");}
+            finally{
+                calm(false);
+                reporter.unpacked();
+                unpacking=null;
+            }
+        }catch(Stop reason){
+            if(!reason.getMessage().equals(SetupProgress.OTHER)&&!reason.getMessage().equals(SetupProgress.MIXED))throw reason;
+            // This ZIP is of no use, and only its first files are there.
+            drop(p);
+            throw new Stop(reason.getMessage()+" Nothing of it was kept, and the ZIP is still there.");
+        }
+        catch(IOException e){
+            record(String.valueOf(e.getMessage()));
+            throw new Stop("Unpacking has stopped. Check the memory card, then go on.");
+        }
+        take(p,place);
+        // Only now nobody has to know any more that it came from a ZIP.
+        p.edit().remove("zip").remove("place").remove("zipSize").remove("zipDone").commit();
+        Unpacking.forget(place);
+        return "The game is unpacked. "+check(p,null)+(p.getString("version","").isEmpty()?"":". Prepare the folder next.");
+    }
+    /** The thread that unpacks is on the small cores. */
+    private boolean calm;
+    /** In cool mode it stays there, and has little weight beside everything else. What it starts inherits both. */
+    private void calm(boolean yes){
+        android.os.Process.setThreadPriority(yes?android.os.Process.THREAD_PRIORITY_BACKGROUND:android.os.Process.THREAD_PRIORITY_DEFAULT);
+        List<Cores.Group> groups=Cores.groups();
+        String small=Cores.small(groups);
+        calm=!small.isEmpty()&&Cores.keep(android.os.Process.myTid(),yes?small:Cores.all(groups))&&yes;
+    }
+    /** Deletes what was unpacked of a game that is not complete. */
+    private String drop(SharedPreferences p)throws Exception {
+        reporter.status("Deleting what was unpacked");
+        try{Unpacking.drop(new File(p.getString("place","")));}
+        catch(IOException e){throw new Stop("Not everything could be deleted. Check that storage, then try again.");}
+        p.edit().remove("zip").remove("place").remove("zipSize").remove("zipDone").apply();
+        return "What was unpacked is deleted. The ZIP is still there.";
     }
     private String setup(SharedPreferences p)throws Exception {
         File client=folder(),data=new File(RuntimePack.profile(this),"data");
@@ -639,6 +747,7 @@ public final class Session extends Service {
         JSONObject json=new JSONObject().put("allFiles",FolderAccess.granted()).put("chosen",client!=null).put("version",p.getString("version",""))
             .put("prepared",prepared(this)).put("session",p.getString("sessionResult","none yet")).put("settings",p.getString("settings",Winlator.DIRECTX))
             .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator","")).put("winlatorVersion",Home.version(this,p.getString("winlator","")))
+            .put("zip",p.contains("zip")?p.getInt("zipDone",0)+" % of "+Unpacking.gigabytes(p.getLong("zipSize",0)):"")
             .put("frameLimit",p.getInt("limit",30)).put("cool",cool(this)).put("heatGuard",p.getBoolean("guard",true)).put("fastTranslation",p.getBoolean("quick",false));
         if(client==null)return json;
         json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())

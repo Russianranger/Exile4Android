@@ -2,10 +2,12 @@ package io.github.russianranger.exile4android;
 
 import android.content.*;
 import android.net.Uri;
-import android.os.Environment;
+import android.os.*;
 import android.os.storage.*;
 import android.provider.*;
+import android.system.Os;
 import java.io.*;
+import java.util.*;
 
 /**
  * Android's side of the game folder: the permission to use it by its path, and the path behind the system's folder picker.
@@ -35,6 +37,36 @@ final class FolderAccess {
         if(!FILES.equals(document.getAuthority()))return null;
         String id=DocumentsContract.getDocumentId(document);
         return id==null||id.indexOf(':')<1?null:find(ctx,id);
+    }
+    /** Where a file lies that the player has picked. The app can go on with it later only by its path. */
+    static File file(Context ctx,Uri document)throws Stop {
+        if(!granted())throw new Stop("Allow access to all files first.");
+        File place=document(ctx,document);
+        // The system's lists of downloads and of recent files name no place. But an open file has one.
+        if(place==null)try(ParcelFileDescriptor open=ctx.getContentResolver().openFileDescriptor(document,"r")){
+            String path=Os.readlink("/proc/self/fd/"+open.getFd());
+            // The system itself reaches the same storages in other ways.
+            place=new File(path.replaceFirst("^/data/media/","/storage/emulated/").replaceFirst("^/mnt/(?:media_rw|(?:user|pass_through|installer|androidwritable)/[0-9]+)/","/storage/"));
+            if(place.length()!=open.getStatSize())place=null;
+        }catch(Exception unknown){place=null;}
+        if(place==null||!place.isFile())throw new Stop("Android does not say where this file is. Open the menu of the file picker, choose the memory card or the internal storage there, and then the file.");
+        return place;
+    }
+    /** Where a game can go without any more questions: Download, which Winlator reaches by itself, and the memory cards. */
+    static List<File> places(Context ctx){
+        List<File> found=new ArrayList<>();
+        for(StorageVolume volume:ctx.getSystemService(StorageManager.class).getStorageVolumes()){
+            File root=volume.getDirectory();
+            if(root==null||!Environment.MEDIA_MOUNTED.equals(volume.getState()))continue;
+            if(volume.isPrimary())found.add(0,new File(root,Environment.DIRECTORY_DOWNLOADS));else found.add(root);
+        }
+        return found;
+    }
+    /** Where the picker should begin for a large file: on a memory card if there is one, or else in Download. */
+    static Uri card(Context ctx){
+        for(StorageVolume volume:ctx.getSystemService(StorageManager.class).getStorageVolumes())
+            if(!volume.isPrimary()&&volume.getUuid()!=null&&volume.getDirectory()!=null)return DocumentsContract.buildDocumentUri(FILES,volume.getUuid()+":");
+        return DocumentsContract.buildDocumentUri(FILES,"primary:"+Environment.DIRECTORY_DOWNLOADS);
     }
     /** Whether a document is on the same storage as the game. The system's list of downloads is on the internal one. */
     static boolean beside(Context ctx,Uri document,File client){

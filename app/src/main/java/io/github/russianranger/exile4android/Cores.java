@@ -73,6 +73,38 @@ final class Cores {
         for(String core:cores.split(" "))bits|=1L<<Integer.parseInt(core);
         return bits;
     }
+    /** Every core that there is. */
+    static String all(List<Group> groups){
+        List<Integer> cores=new ArrayList<>();
+        for(Group group:groups)for(String core:group.cores.split(" "))cores.add(Integer.parseInt(core));
+        return list(cores);
+    }
+    /**
+     * Keeps a thread of this app on some cores, and whatever it starts from then on. Java has no call for that, but the
+     * system's own tool can do it. Android may undo it when the app comes to the front or leaves it.
+     * @param cores such as "0,1,2"
+     * @return whether the thread is there now
+     */
+    static boolean keep(int thread,String cores){
+        long wanted=mask(cores.replace(',',' '));
+        if(allowed(thread)==wanted)return true;
+        try{
+            Process tool=new ProcessBuilder("taskset","-p",Long.toHexString(wanted),String.valueOf(thread)).redirectErrorStream(true).start();
+            tool.getOutputStream().close();
+            // It says what it has done.
+            try(InputStream said=tool.getInputStream()){while(said.read()>=0);}
+            if(tool.waitFor()!=0)return false;
+        }catch(IOException|InterruptedException none){return false;}
+        return (allowed(thread)&~wanted)==0;
+    }
+    /** The cores that a thread of this app may use. Each bit is one. */
+    private static long allowed(int thread){
+        for(String line:text(new File("/proc/self/task/"+thread+"/status")).split("\n"))if(line.startsWith("Cpus_allowed:")){
+            String bits=line.substring(13).trim().replace(",","");
+            return Long.parseUnsignedLong(bits.substring(Math.max(0,bits.length()-16)),16);
+        }
+        return -1;
+    }
     private static String list(List<Integer> cores){
         Collections.sort(cores);
         return cores.toString().replaceAll("[^0-9,]","");
