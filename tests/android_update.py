@@ -1,6 +1,7 @@
 """An update on Android 13 with an ARM64 processor, as a player gets it: the last published test app sets everything up and
 plays with the real servers, then the new one comes over it. Nothing may have to be done again, and nothing may be lost."""
 from pathlib import Path
+import os
 import re
 import sys
 import time
@@ -10,7 +11,7 @@ import android_servers as servers
 import android_smoke as ui
 from android_game import GAME, shell, shown
 
-old, new, client, taught, archive, logins = sys.argv[1:]
+old, new, client, taught_before, taught, archive, logins = sys.argv[1:]
 began = time.monotonic()
 
 
@@ -44,9 +45,9 @@ def install(apk):
     return version
 
 
-def server():
-    """The package that this version of the app wants, from its release."""
-    ask('install-server')
+def server(taught, pack=None):
+    """The package that this version of the app wants: from its release, or from its build when that one is still to come."""
+    ask('install-server', servers.offered(pack) if pack else None)
     result('Package verified and installed', 900)
     # LocalExile takes a game only by its checksum. This one has been told that of the stand-in.
     place = 'no_backup/packs/server/' + active() + '/opt/exile/'
@@ -76,7 +77,7 @@ def kept():
 def update():
     shell('settings put secure immersive_mode_confirmations confirmed; settings put system screen_off_timeout 1800000')
     first = install(old)
-    server()
+    server(taught_before)
     shell("mkdir -p '%s'" % Path(GAME).parent)
     ui.adb('push', client, GAME)
     ui.adb('push', archive, '/data/local/tmp/archive')
@@ -109,11 +110,25 @@ def update():
     ui.save('updated')
     assert kept() == before, 'the update has changed %s' % (kept(),)
     if not before[1].startswith(servers.pack):
-        # The new version has newer servers. Then they have to be downloaded, and they prepare the folder for themselves.
+        # The new version has newer servers. The app asks for them, and then to prepare the folder with them. It still knows
+        # the account, and none of the old servers stay behind.
         shown('Step 1 of 3: this version of the app has newer servers')
-        server()
-        ask('client-setup')
+        server(taught, os.environ.get('E4_PACK'))
+        assert set(servers.inside('ls no_backup/packs/server').split()) == {active(), 'active'} and active().startswith(servers.pack), servers.inside('ls -l no_backup/packs/server')
+        home()
+        shown('Step 2 of 3: prepare your game folder again')
+        ui.save('newer-servers')
+        ui.click('Setup')
+        ui.reach('Prepare')
+        ui.click('Prepare')
+        shown('Account: exile. Only if you want another password, type a new one')
+        ui.click('Prepare')
         result('Ready to play.*', 1800)
+        now = kept()
+        say(now)
+        assert (now[0]['account'], now[3]) == (before[0]['account'], before[3]) and before[2][-1] in now[2], now
+        home()
+        ui.click('Play')
     shown('Account: exile') if 'com.winlator' in shell('pm list packages') else shown('Step 3 of 3: install Winlator')
     play()
     assert len(game.copies()) >= len(before[2]) and 'Characters checked · sound' in servers.pref('history'), (game.copies(), servers.pref('history'))

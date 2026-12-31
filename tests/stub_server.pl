@@ -35,6 +35,13 @@ sub progress {
     return unless $name eq 'gateway' && -s 'data/characters.db';
     system('sqlite3', 'data/characters.db', "INSERT INTO sessions VALUES('$_[0]')");
 }
+# What the real server keeps when a player says /bug. It writes here whether it has been told to send nothing.
+sub report {
+    my $folder = $ENV{LOCALEXILE_BUG_REPORTS_DIR} // 'bug-reports';
+    mkdir $folder;
+    open(my $out, '>', "$folder/br-20261231-120000-a4f9.json") or return;
+    print $out "relay $ENV{LOCALEXILE_BUG_RELAY_URL}, confirm $ENV{LOCALEXILE_BUG_REQUIRE_CONFIRM}\n";
+}
 
 $SIG{INT} = sub {
     return if $how eq 'deaf';
@@ -61,6 +68,7 @@ if ($name eq 'auth') {
     say_line('patching protocol on tcp/12995, web root=http://127.0.0.1:18080/');
 } else {
     progress('played');
+    report();
     if (socket($door, PF_INET, SOCK_STREAM, 0)) {
         setsockopt($door, SOL_SOCKET, SO_REUSEADDR, 1);
         bind($door, sockaddr_in(6112, INADDR_LOOPBACK)) && listen($door, 5) or undef $door;

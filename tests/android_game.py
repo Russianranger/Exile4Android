@@ -375,6 +375,8 @@ def play():
         assert game['prepared'] and game['settingsApplied'] and game['version'].startswith('3.29.3c') and game['copies'] == 2, game
         assert re.search(', 14 servers, 14 lead here, original kept, checksum of the archive [0-9a-f]{8}$', game['loginList']), game
         assert not any(b'secret99' in report.read(n) for n in names), 'the report holds the password'
+        # What a player says with /bug stays on the device, and goes with the report.
+        assert [report.read(n) for n in names if n.startswith('bugs/')] == [b'relay off, confirm 0\n'], names
     shell("rm -rf '%s/logs' '%s'/Exile4Android-diagnostics-*" % (GAME, GAME))
 
     # Android may end the app in the middle of a session. The servers must go with it, and the next session must start.

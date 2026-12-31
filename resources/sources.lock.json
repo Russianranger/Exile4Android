@@ -3,7 +3,7 @@
   "sources": {
     "localexile": {
       "repository": "Russianranger/localexile",
-      "commit": "cb65496051c9b65a331479d50f30d3af6b6ff95a",
+      "commit": "007d3618d9b767a47aff14e91c7754f4a3614531",
       "purpose": "Server startup, client validation, JSON events and shutdown",
       "files": {
         "Directory.Build.targets": {
@@ -35,8 +35,8 @@
           "sha256": "89783f802529e89e86d27e5dada6b4bcd03e4b308dd97d3db46e950f416b3716"
         },
         "src/GameServer.Gateway/Connection/Program.cs": {
-          "gitBlob": "7c718bf7761ef303bf72ab34b8a541d1ed92a520",
-          "sha256": "6456a88e8c57d4f91e5ffbfe40c1cd7b64d508799695e9bce8fb79e22a92d66d"
+          "gitBlob": "990dd210b647f025c092b79cd4a00419f7d73147",
+          "sha256": "9cf7c76149654810435dd9af693c40233fcbcb7fc2c6604c9e893d4b2989cb8f"
         },
         "src/GameServer.Storage/SaveDatabase.cs": {
           "gitBlob": "265974cd04862aa1247c6cf616803efeea20245f",

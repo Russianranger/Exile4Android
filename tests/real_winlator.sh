@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs android_winlator.py on an ARM64 machine with Ubuntu and Docker: Android 13 in a container, the Winlator that the guide
-# names, and a LocalExile that knows the stand-in game. With an older test app behind the new one it runs android_update.py
-# instead, which needs no Winlator. Needs adb, mingw, 7-Zip, the Vulkan headers, the .NET
-# SDK and upstream/localexile.
+# names, and a LocalExile that knows the stand-in game. With an older test app behind the new one, and beside that its
+# delivery/server.json, it runs android_update.py instead, which needs no Winlator. Needs adb, mingw, 7-Zip, the Vulkan
+# headers, the .NET SDK and upstream/localexile.
 set -euo pipefail
 app=$(realpath "${1:?Pass the test app}")
 previous=${2:+$(realpath "$2")}
@@ -32,8 +32,10 @@ mask=$(grep -hoE '\b[0-9A-F]{128}\b' upstream/localexile/sql/updates/client/*cli
 { read -r _ exe; read -r _ index; } < <(python3 -I tests/make_client.py "$work/client" standalone --mask "$mask" --files 10 --servers "$work/servers")
 # This makes the game's archive on the device, as large as the real one. It could not go there over the wire.
 g++ -O2 -static -o "$work/archive" tests/make_full_client.cpp
-mkdir -p "$work/taught/opt/exile/app"
+mkdir -p "$work/taught/opt/exile/app" "$work/taught-before/opt/exile/app"
 bash tests/build-test-server.sh "$work/taught" "$exe" "$index"
+# The older app has servers of its own, maybe from another commit.
+[ -z "$previous" ] || bash tests/build-test-server.sh "$work/taught-before" "$exe" "$index" "$(jq -r .localexile "$(dirname "$previous")/server.json")"
 # Twice: a plain window, and one that shows its pictures through Vulkan like the game.
 mkdir "$work/include" && cp -r /usr/include/vulkan /usr/include/vk_video "$work/include"
 for kind in stand-in: frames:-DFRAMES; do
@@ -47,7 +49,7 @@ for ((i = 0; ; i++)); do
     sleep 2
 done
 if [ -n "$previous" ]; then
-    python3 -Bu tests/android_update.py "$previous" "$app" "$work/client" "$work/taught" "$work/archive" "$work/servers"
+    python3 -Bu tests/android_update.py "$previous" "$app" "$work/client" "$work/taught-before" "$work/taught" "$work/archive" "$work/servers"
     exit
 fi
 # The same game in a ZIP file, as Windows packs it: in a folder, and as Deflate64. Most of a real one does not get smaller.

@@ -719,7 +719,7 @@ public final class Home extends Activity {
         job(options,"Import ZIP",false,()->pick("import",null));
     }
     void diagnostics(){
-        LinearLayout card=card("Support report","Includes device and build details, timings, test results, the raw logs of the last six runs and the game's own log. The logs name folders on this device, your account and your characters. Read them before you post them publicly. Saved databases stay out.");
+        LinearLayout card=card("Support report","Includes device details, test results, the raw logs of the last six runs, the game's own log and your /bug reports. The logs name folders, your account and your characters. Read them before you post them publicly. Saved databases stay out.");
         job(row(card),"Export diagnostics",true,()->pick("report","Exile4Android-diagnostics-"+System.currentTimeMillis()+".zip"));
         sessions();
         text(page,"Local server",14,GOLD,true);gap(page,5);text(page,prefs.getString("serverResult",prefs.getString("serverStage","Not tested yet.")),12,DIM,false);

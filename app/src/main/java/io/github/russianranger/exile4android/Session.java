@@ -725,6 +725,11 @@ public final class Session extends Service {
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             zip.putNextEntry(new ZipEntry("stages.txt"));zip.write(p.getString("history","").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             RuntimePack.logs(this).exportTo(zip);
+            // What the player has said with /bug in the game's chat. The servers keep the last hundred.
+            File[] notes=new File(RuntimePack.profile(this),"logs/bug-reports").listFiles((folder,name)->name.matches("br-[0-9a-f-]{20}[.]json"));
+            if(notes!=null)for(File note:notes){
+                zip.putNextEntry(new ZipEntry("bugs/"+note.getName()));java.nio.file.Files.copy(note.toPath(),zip);zip.closeEntry();
+            }
             File client=client(this);
             if(client!=null)for(File log:ClientFolder.logs(client,Environment.getExternalStorageDirectory()))try{
                 zip.putNextEntry(new ZipEntry("logs/game/"+log.getName()));RunLogs.copy(log,zip);zip.closeEntry();
