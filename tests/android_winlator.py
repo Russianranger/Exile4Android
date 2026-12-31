@@ -240,11 +240,7 @@ def whole():
     ui.click('Open setup')
     pack = os.environ.get('E4_PACK')
     if pack:   # This one has no release yet, so it takes the way of an imported file.
-        name = 'exile-server-arm64.zip'
-        ui.adb('push', pack, '/sdcard/Download/' + name)
-        shell('content call --uri content://media --method scan_file --arg /storage/emulated/0/Download/' + name)
-        file = re.search(r'_id=(\d+)', shell("content query --uri content://media/external/file --projection _id --where \"_display_name='%s'\"" % name))[1]
-        servers.inside('am start-foreground-service --user 0 -n %s/io.github.russianranger.exile4android.Session -a install-server -d content://media/external/file/%s' % (ui.id, file))
+        servers.inside('am start-foreground-service --user 0 -n %s/io.github.russianranger.exile4android.Session -a install-server -d %s' % (ui.id, servers.offered(pack)))
     else:
         ui.click('Download')
         ui.click('Continue')

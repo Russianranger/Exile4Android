@@ -122,6 +122,9 @@ jobs:
           key=$(find "$HOME/.android" "$HOME/.config" -name debug.keystore 2>/dev/null | head -1)
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "${key:?}" --ks-pass pass:android --v4-signing-enabled false --out "previous/$apk" "published/$apk"
           test "$(python3 -I tests/apk_signer.py "previous/$apk")" = "$(python3 -I tests/apk_signer.py preview/*.apk)"
+          # Which servers it wants. The update test needs their source.
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/delivery/server.json?ref=$tag" >previous/server.json
+          jq -e .localexile previous/server.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: foundation-inputs

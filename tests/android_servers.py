@@ -58,6 +58,15 @@ def stopped(result):
     assert not awake(), 'wake lock kept'
 
 
+def offered(pack):
+    """A package without a release, as a file that Android's file picker would hand over."""
+    name = 'exile-server-arm64.zip'
+    ui.adb('push', pack, '/sdcard/Download/' + name)
+    ui.adb('shell', 'content call --uri content://media --method scan_file --arg /storage/emulated/0/Download/' + name)
+    known = ui.adb('shell', "content query --uri content://media/external/file --projection _id --where \"_display_name='%s'\"" % name).decode()
+    return 'content://media/external/file/' + re.search(r'_id=(\d+)', known)[1]
+
+
 def servers():
     ui.adb('push', 'guest.tar', '/data/local/tmp/guest.tar')
     inside('mkdir -p ' + root + ' && tar -x -o -f /data/local/tmp/guest.tar -C ' + root + ' && printf %s ' + key + ' > no_backup/packs/server/active')
