@@ -1,4 +1,4 @@
-# Play on the Thor · 0.8.0
+# Play on the Thor · 0.9.0
 
 Choose the folder with your Path of Exile client, or the ZIP file that it is still in. The app prepares it right where it is, starts the servers on the Thor and opens the game in Winlator. When you close the game, the servers save and stop by themselves.
 
@@ -13,10 +13,10 @@ You need:
 
 ## Set it up once
 
-1. **App.** Install the APK from the [0.8.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.8.0). From 0.6.0 on every version [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
+1. **App.** Install the APK from the [0.9.0 test release](https://github.com/Russianranger/Exile4Android/releases/tag/test-0.9.0). From 0.6.0 on every version [installs over the one before](#update-the-app). The signed 0.1.2 app can stay.
 
    An **Exile4Android test** app of version 0.5.1 or older has another signature and has to be uninstalled, this one last time. If you have played with it, save your characters **before** that: open **Backups**, press **Copy now** and look whether the newest copy is from today. Then copy the folder `LocalExile/saves` from your game folder to another place too, with a file manager. Uninstalling deletes everything that the app itself holds.
-2. **Local server.** Open **Setup** and download it, 335 MB. It is the same as in 0.5.1, so an `exile-server-arm64.zip` from that version still fits. Older ones do not.
+2. **Local server.** Open **Setup** and download it, 338 MB. It is new in 0.9.0, so an `exile-server-arm64.zip` from an older version does not fit any more.
 3. **Game folder.** Press **Choose folder**. Android first asks you to allow access to all files. Choose the folder that holds PathOfExile.exe, and the app names the version it found. This only reads. Then press **Prepare**. It lists what it changes and asks for the name and password of a new local account.
 
    **Is your game still in a ZIP file?** Then press **Unpack a ZIP** instead, and choose the file in the system's file picker, which begins on the memory card. The app finds the game in it, wherever it is in there, and says how much room it needs. It suggests **Download** on the internal storage: the game loads faster from there than from a card, and Winlator finds it without any more settings. **Other place** offers the card and any other folder. Then press **Unpack**.
@@ -117,6 +117,8 @@ If Android says that the app conflicts with another package, the installed one i
 ## If something goes wrong
 
 Open **Diagnostics → Export diagnostics** before you try again. The ZIP holds the logs of the servers, of the game and of its graphics layer. It names your folders, account and characters, but no password. Read it before you post it publicly.
+
+If something in the world of the game is wrong, for example a gate that stays shut, stand next to it and type `/bug` and a few words into the chat, such as `/bug the gate stays shut`. **Enter** opens the chat, and the keyboard is in Winlator's menu, as for the login. The game server then writes down where you are, what your character looks like and what it has sent last. This stays on the Thor. **Export diagnostics** includes it. Without this app the server would offer to send it to the makers of LocalExile over the internet, and here that is switched off.
 
 | You see | Try |
 | --- | --- |

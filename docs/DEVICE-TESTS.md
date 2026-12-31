@@ -2,13 +2,13 @@
 
 Start with [Play on the Thor](PLAY.md). Whether the real game starts that way is the current open check.
 
-## Next session with 0.8.0
+## Next session with 0.9.0
 
 The Thor's fan does not work at the moment. The first four steps hardly warm it up. Each one ends with something to look at, and **Diagnostics → Export diagnostics** after any of them already helps. Begin with a character that may get lost, and keep a copy of the client if there is space for it.
 
 | Step | Do | Look at |
 | --- | --- | --- |
-| 1. No load | Install the app and the server, choose the game folder. Nothing in the folder changes. 0.8.0 goes over 0.6.0 and everything after it. A test app of version 0.5.1 or older has to be uninstalled first, this one last time, and [its copies checked before that](PLAY.md#set-it-up-once). | The version it found. The report says whether the login list of the real archive was recognized, which cores cool mode would use, and whether the battery's and the processor's gauges can be read. |
+| 1. No load | Install the app and the server, choose the game folder. Nothing in the folder changes. 0.9.0 goes over 0.6.0 and everything after it. A test app of version 0.5.1 or older has to be uninstalled first, this one last time, and [its copies checked before that](PLAY.md#set-it-up-once). | The version it found. The report says whether the login list of the real archive was recognized, which cores cool mode would use, and whether the battery's and the processor's gauges can be read. |
 | 2. Little load | Only for a game that is still in a ZIP file: **Unpack a ZIP** in cool mode, with the Thor on a table. Cancel once in the middle of it, then **Go on**. | How many MB in a second, how long in all, and how warm it gets. It goes on where it was. The report names the kind of ZIP and the times. |
 | 3. No load | Install Winlator 5.1, answer its questions, pick the DXVK version and switch on **Enable Wine debug**, as in [Play on the Thor](PLAY.md#set-it-up-once). Then press **Test** on the app's Winlator card, once with the stick and a button. | A bar that moves without jumps, a tone, the way back to the app. The card should name the Adreno 740 and 30 pictures a second, say that the controller works and that the app measures the frame rate, and nothing about translation. It would also say if the game could not reach the servers or not open its archive, or if one of the two was not tested. Below that stands a first estimate: how much of a Steam Deck core's work one core does in cool mode and at full speed. About 60 to 75 % and nearly 100 % are expected. |
 | 4. Little load | **Prepare** in cool mode, with the Thor on a table. It runs on the three small cores. | How long it takes, and how warm it gets. The heat guard ends it at 47 °C battery temperature. |
