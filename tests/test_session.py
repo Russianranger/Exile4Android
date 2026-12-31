@@ -227,6 +227,9 @@ class SessionTests(unittest.TestCase):
                 self.assertRegex(lines[-1], r'^E4A:SAVED:1:\d+$')
                 self.assertIn('Cpus_allowed_list', (self.logs / 'cores.log').read_text())
                 child.stdin.close()
+        # What a player says with /bug stays here. Without this the server would send it to its makers after a second word.
+        report = self.base / 'exile/logs/bug-reports/br-20261231-120000-a4f9.json'
+        self.assertEqual(report.read_text(), 'relay off, confirm 0\n')
 
     def test_the_word_to_stop_arrives_while_a_wait_runs_out(self):
         """bash has then taken a part of it, or all of it, and calls that a timeout. One session in 350 did not save for this."""

@@ -31,6 +31,10 @@ export Game_GATEWAY_ENTER=1               # Without it a client never enters its
 export Game_SAVE_CHECKPOINT_SECONDS=15    # What a hard kill can cost. The server's default is 45.
 export Game_PACKET_DUMPS=0
 
+# "/bug" and a few words in the game's chat save what the server knows about a fault. By itself it would offer to send that
+# to LocalExile's makers over the internet. Here it stays on the device, and the app adds the files to its support report.
+export LOCALEXILE_BUG_RELAY_URL=off LOCALEXILE_BUG_REQUIRE_CONFIRM=0 LOCALEXILE_BUG_REPORTS_DIR=logs/bug-reports
+
 # Seconds. Host tests shorten these. The first start builds the game databases, so it gets ten minutes.
 start_limit=${E4A_START_LIMIT:-600} save_limit=${E4A_SAVE_LIMIT:-60} settle=${E4A_SETTLE:-5} sample=${E4A_SAMPLE:-15}
 # Cool mode: the small processor cores, such as 0,1,2, and those with the middle ones added. Both are empty without it.
