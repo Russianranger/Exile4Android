@@ -16,15 +16,17 @@ on:
       - 'tests/android_*.py'
       - 'tests/*emulator*'
       - 'tests/stub_*'
-      - 'tests/*winlator*'
-      - 'tests/winlator/**'
+      - 'tests/real_android.sh'
       - 'tests/apk_signer.py'
       - 'tests/helper_in_wine.sh'
       - 'tests/stand_in_game.c'
-      - 'tests/ashmem_shim.c'
+      - 'tests/gamepad.py'
       - 'tests/make_client.py'
       - 'tests/build-test-server.sh'
+      - 'third_party/**'
+      - 'packaging/windows/template/**'
       - 'delivery/server.json'
+      - 'delivery/windows.json'
       - '.github/workflows/foundation.yml'
   pull_request:
     paths: *paths
@@ -33,7 +35,7 @@ permissions:
   contents: read
 jobs:
   helper:
-    # The start script and the Windows helper beside a stand-in game, in a Wine that draws with the processor.
+    # The Windows helper beside a stand-in game, in a Wine that draws with the processor.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -42,6 +44,7 @@ jobs:
           persist-credentials: false
       - name: Let the game end in every way
         run: |
+          echo 'Acquire::Retries "4"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-patience
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64 wine64 xvfb libgl1 libgl1-mesa-dri
           bash tests/helper_in_wine.sh
@@ -61,17 +64,19 @@ jobs:
       - name: Validate resources and portable transaction tests
         run: |
           python3 -B tools/check_baseline.py
+          echo 'Acquire::Retries "4"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-patience
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends sqlite3 strace 7zip
           bash tests/profile.sh
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
       - name: Use SDK 35 and NDK r27c
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
-      - name: Build PRoot and Android frame bridge
-        run: bash tools/build_native.sh
-      - name: Build the Windows helper that runs beside the game
+      - name: Build PRoot, and what the game needs around Wine
         run: |
-          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends libasound2-dev
+          bash tools/build_native.sh
+      - name: Build the Windows helper that starts the game
+        run: |
           sudo apt-get install -qy --no-install-recommends gcc-mingw-w64-x86-64
           bash tools/build_helper.sh
       - name: Build consecutive ARM64 upgrade candidates
@@ -83,9 +88,7 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" > "out/$flavor.txt"
             grep -F "package: name='io.github.russianranger.exile4android'" "out/$flavor.txt"
             grep -F "native-code: 'arm64-v8a'" "out/$flavor.txt"
-            for f in libproot.so libproot-loader.so libframes.so; do
-              unzip -p "$apk" "lib/arm64-v8a/$f" | cmp - app/src/main/jniLibs/arm64-v8a/"$f"
-            done
+            for f in app/src/main/jniLibs/arm64-v8a/*.so; do unzip -p "$apk" "lib/arm64-v8a/$(basename "$f")" | cmp - "$f"; done
           done
           (cd out && sha256sum *.apk native-sources.tar.gz | tee SHA256SUMS)
       - name: Build a test APK that installs beside the signed app
@@ -98,9 +101,7 @@ jobs:
           apk=preview/Exile4Android-test-${version:?}-$(git rev-parse --short HEAD).apk
           cp app/build/outputs/apk/update/debug/*.apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
-          for f in libproot.so libproot-loader.so libframes.so; do
-            unzip -p "$apk" "lib/arm64-v8a/$f" | cmp - app/src/main/jniLibs/arm64-v8a/"$f"
-          done
+          for f in app/src/main/jniLibs/arm64-v8a/*.so; do unzip -p "$apk" "lib/arm64-v8a/$(basename "$f")" | cmp - "$f"; done
           unzip -p "$apk" assets/watch.exe | cmp - app/src/main/assets/watch.exe
           python3 -B tests/sign_test_app.py "$apk" "$ANDROID_HOME/build-tools/35.0.0"
       - name: Get the last published test app, for the job that updates it
@@ -161,10 +162,11 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
           bash tests/build-emulator-proot.sh
           bash tests/emulator-guest.sh guest.tar
-          bash tests/build-winlator.sh winlator.apk
+          echo 'Acquire::Retries "4"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-patience
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends 7zip gcc-mingw-w64-x86-64
+          sudo apt-get install -qy --no-install-recommends 7zip gcc-mingw-w64-x86-64 libasound2-dev
           bash tools/build_helper.sh
+          bash tools/build_game_libs.sh x86_64 app/src/debug/jniLibs/x86_64
       - name: Build isolated debug variants without ARM libraries
         run: |
           # Limit this overlay to the hosted x86 SQLite and UI check. Real APKs
@@ -200,9 +202,9 @@ jobs:
           name: emulator-evidence
           path: smoke/
           retention-days: 7
-  winlator:
-    # The test app and the pinned servers on Android 13: once with the real Winlator, and once over the last published test
-    # app with everything that a player has. The game is a stand-in, and there is no Adreno.
+  player:
+    # The test app, the pinned servers and the pinned Windows runtime on Android 13: once the whole path of a player, and
+    # once over the last published test app with everything that a player has. The game is a stand-in, and there is no Adreno.
     needs: android
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
@@ -226,38 +228,41 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.405'
-      - name: Get the server's source, and its package if that still waits for its pull request
+      - name: Get the server's source, and the packages that still wait for their pull request
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           git submodule update --init --depth 1 -- upstream/localexile
-          tag=$(jq -r .tag delivery/server.json)
-          curl -fLsSIo /dev/null --retry 3 "https://github.com/Russianranger/Exile4Android/releases/download/$tag/exile-server-arm64.zip" || {
-            gh run download "$(jq -r .buildRun delivery/server.json)" --repo "$GITHUB_REPOSITORY" --name server-distribution --dir "$RUNNER_TEMP/server"
-            echo "E4_PACK=$RUNNER_TEMP/server/exile-server-arm64.zip" >> "$GITHUB_ENV"
-          }
+          for kind in server windows; do
+            tag=$(jq -r .tag "delivery/$kind.json") file=exile-$kind-arm64.zip
+            curl -fLsSIo /dev/null --retry 3 "https://github.com/Russianranger/Exile4Android/releases/download/$tag/$file" || {
+              gh run download "$(jq -r .buildRun "delivery/$kind.json")" --repo "$GITHUB_REPOSITORY" --name "$kind-distribution" --dir "$RUNNER_TEMP/$kind"
+              echo "E4_${kind^^}=$RUNNER_TEMP/$kind/$file" >> "$GITHUB_ENV"
+            }
+          done
+          echo 'Acquire::Retries "4"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-patience
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends adb 7zip gcc-mingw-w64-x86-64 libvulkan-dev
+          sudo apt-get install -qy --no-install-recommends adb 7zip gcc-mingw-w64-x86-64 libvulkan-dev python3-evdev
       - name: Install everything, prepare a game folder, play, and end the session in every way. Or update what is there
-        # It needs four other servers to answer. On main a second try decides, because a release waits for it.
+        # It needs other servers to answer. On main a second try decides, because a release waits for it.
         env:
           KIND: ${{ matrix.kind }}
         run: |
           set -- apk/*.apk
           [ "$KIND" = play ] || set -- "$@" previous/*.apk
-          bash tests/real_winlator.sh "$@" || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_winlator.sh "$@"; }
+          bash tests/real_android.sh "$@" || { test "$GITHUB_EVENT_NAME" = push && bash tests/real_android.sh "$@"; }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: winlator-evidence-${{ matrix.kind }}
+          name: player-evidence-${{ matrix.kind }}
           path: smoke/
           retention-days: 7
   publish:
     # Every version of the app becomes one release, with the test APK that the jobs above built and tried. It gets the test
     # app's permanent signature here and nowhere else. Started by hand on any branch, this only tries that signature.
     if: github.event_name != 'pull_request' && github.repository == 'Russianranger/Exile4Android'
-    needs: [helper, android, emulator, winlator]
+    needs: [helper, android, emulator, player]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -272,6 +277,10 @@ jobs:
         with:
           name: test-apk
           path: apk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: foundation-inputs
+          path: inputs
       - name: Look whether this version is out already
         id: look
         env:
@@ -308,4 +317,4 @@ jobs:
           gh release create "test-$VERSION" --prerelease --latest=false --target "$GITHUB_SHA" --title "Exile4Android test app $VERSION" \
             --notes "Steps: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/PLAY.md
 
-          Installs over test app 0.6.0 or newer, and everything stays: the servers, your game folder and your characters. Version 0.5.1 and older had one-time signatures and has to be uninstalled once. Save your characters before that, as step 1 of the guide says. The signed app is separate and stays. Contains no game files." "$APK" "$APK.sha256"
+          Installs over test app 0.6.0 or newer. Your game folder, your characters and your settings stay. If this version has newer servers or a newer Windows runtime, the app says so under Setup and downloads them again. Version 0.5.1 and older had one-time signatures and has to be uninstalled once. Save your characters before that, as step 1 of the guide says. The signed app is separate and stays. Contains no game files. The sources of PRoot and of everything else in it that is machine code are in native-sources.tar.gz." "$APK" "$APK.sha256" ../inputs/native-sources.tar.gz

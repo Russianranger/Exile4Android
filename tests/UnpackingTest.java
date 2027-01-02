@@ -62,7 +62,7 @@ public final class UnpackingTest {
         final List<String> notes=new ArrayList<>(),shown=new ArrayList<>();
         public void status(String text){notes.add(text);}
         public void detail(String note){notes.add(note);}
-        public void progress(String text,boolean frames){shown.add(text);}
+        public void progress(String text){shown.add(text);}
         public void check()throws InterruptedIOException {if(++asked>=most)throw new InterruptedIOException();}
     }
     /** What LocalExile needs to tell the version has to be there, and nothing else yet. */

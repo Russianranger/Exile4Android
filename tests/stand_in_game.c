@@ -9,6 +9,8 @@
  *   deaf               does not listen when it is asked to close
  *   (nothing)          runs until it is asked to close
  *
+ * It also notes what the player does: keys, letters, the buttons of the mouse, and the controller.
+ *
  * Built with -DFRAMES it shows its window through Vulkan, thirty pictures a second, which is how the game's own pictures reach
  * the screen with both of its renderers. That needs the Vulkan headers.
  */
@@ -21,8 +23,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tlhelp32.h>
+#include <xinput.h>
 
-static int ticks, keys, deaf;
+static int ticks, keys, deaf, left, right, wheel, letters;
+static volatile int pads, axes[6];
+static POINT at;
+static WCHAR typed[40], buttons[200];
 static char reached[200];
 
 static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM a, LPARAM b)
@@ -37,6 +43,10 @@ static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM a, LPARAM b)
 #endif
         return 0;
     case WM_KEYDOWN: keys++; return 0;
+    case WM_CHAR: if (a >= ' ' && letters < 39) typed[letters++] = (WCHAR)a; return 0;
+    case WM_LBUTTONDOWN: left++, at.x = (short)LOWORD(b), at.y = (short)HIWORD(b); return 0;
+    case WM_RBUTTONDOWN: right++; return 0;
+    case WM_MOUSEWHEEL: wheel += (short)HIWORD(a) / WHEEL_DELTA; return 0;
     case WM_PAINT:
         BeginPaint(window, &paint);
         SetBkColor(paint.hdc, RGB(20, 40, 70));
@@ -181,6 +191,32 @@ static void reach(void)
     }
 }
 
+/* The controller, as a game asks for it again and again: every new button in turn, and how far the rest went. This has a
+   thread of its own, because a note takes longer than a thumb stays on a button. */
+static DWORD WINAPI hands(void *none)
+{
+    XINPUT_STATE state;
+    WORD before = 0;
+    HMODULE library = LoadLibraryW(L"xinput1_4.dll");
+    DWORD (WINAPI *ask)(DWORD, XINPUT_STATE *) = library ? (void *)GetProcAddress(library, "XInputGetState") : NULL;
+    DWORD (WINAPI *shake)(DWORD, XINPUT_VIBRATION *) = library ? (void *)GetProcAddress(library, "XInputSetState") : NULL;
+    for (; ask && shake; Sleep(10)) {
+        if (ask(0, &state)) continue;
+        pads = 1;
+        XINPUT_GAMEPAD *now = &state.Gamepad;
+        int here[] = {now->sThumbLX, now->sThumbLY, now->sThumbRX, now->sThumbRY, now->bLeftTrigger, now->bRightTrigger};
+        for (int i = 0; i < 6; i++) if (abs(here[i]) > abs(axes[i])) axes[i] = here[i];
+        size_t length = wcslen(buttons);
+        if (now->wButtons & ~before && length < 180) swprintf(buttons + length, 10, length ? L" %x" : L"%x", now->wButtons & ~before);
+        /* While this one is down it shakes. */
+        BOOL on = now->wButtons & XINPUT_GAMEPAD_Y;
+        if ((now->wButtons ^ before) & XINPUT_GAMEPAD_Y) shake(0, &(XINPUT_VIBRATION){on ? 0xffff : 0, on ? 0x8000 : 0});
+        before = now->wButtons;
+    }
+    (void)none;
+    return 0;
+}
+
 /* How it was started, and what it would find. */
 static void note(HWND window, HRESULT graphics, MMRESULT silent)
 {
@@ -194,6 +230,8 @@ static void note(HWND window, HRESULT graphics, MMRESULT silent)
     fwprintf(out, L"dxvk log=%hs\ngraphics=%08lx\nservers=%hs\n", getenv("DXVK_LOG_PATH") ? getenv("DXVK_LOG_PATH") : "none", (unsigned long)graphics, reached);
     /* Whether FEX keeps the memory in the order of a PC's processor, which costs time. */
     fwprintf(out, L"ordered=%hs\nsound=%u\n", getenv("FEX_TSOENABLED") ? getenv("FEX_TSOENABLED") : "unknown", silent);
+    fwprintf(out, L"clicks=%d %d %d\nat=%ld %ld\ntyped=%ls\npad=%d\nbuttons=%ls\n", left, right, wheel, at.x, at.y, typed, pads, buttons);
+    fwprintf(out, L"sticks=%d %d %d %d\ntriggers=%d %d\n", axes[0], axes[1], axes[2], axes[3], axes[4], axes[5]);
     ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, 700);
     in = _wfopen(path, L"r, ccs=UTF-8");
     fwprintf(out, L"settings=%ls\n", in ? L"yes" : L"no");
@@ -234,6 +272,7 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE none, PWSTR arguments, int show)
     pace = strcmp(how, "rush") ? 33 : 1;
 #endif
     SetTimer(window, 1, pace, NULL);
+    CloseHandle(CreateThread(NULL, 0, hands, NULL, 0, NULL));
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         TranslateMessage(&message);
         DispatchMessageW(&message);

@@ -41,6 +41,7 @@ def find(text):
             if subprocess.run(["adb","get-state"],capture_output=True).returncode:
                 raise RuntimeError("Emulator disconnected while looking for "+text) from err
         time.sleep(.4)
+    save("failed")
     raise RuntimeError("UI did not expose "+text)
 
 def reach(text):

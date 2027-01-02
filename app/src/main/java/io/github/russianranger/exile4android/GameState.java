@@ -8,8 +8,8 @@ import java.util.Locale;
 import java.util.regex.*;
 
 /**
- * What native/watch.c says about the game. That runs inside Winlator, where this app cannot look, and it leaves one line in
- * the game folder. Without it everything works as before, only the player has to stop the servers himself.
+ * What native/watch.c says about the game. It has started the game, runs beside it, and leaves one line for the app. Each of
+ * these gets the folder in which that is.
  */
 final class GameState {
     static final String PROGRAM="watch.exe",STATUS="game.status",CLOSE="game.close",LOCK="game.lock";
@@ -24,7 +24,7 @@ final class GameState {
     final int thread;
     /** Windows' exit code, hexadecimal, after the end. */
     final String code;
-    /** Its last word was that it runs, but the helper is not there any more. So Winlator has ended them both. */
+    /** Its last word was that it runs, but the helper is not there any more. So something has ended them both. */
     final boolean gone;
     /** The helper's lock has been seen since the last start. Without that a free lock says nothing about the helper. */
     private static volatile boolean locks;
@@ -34,17 +34,24 @@ final class GameState {
         this.kind=kind;this.seconds=seconds;this.cpu=cpu;this.megabytes=megabytes;this.thread=thread;this.code=code;this.gone=gone;
     }
     /** The helper holds this lock for as long as it lives, also while it is frozen. */
-    private static boolean gone(File client){
-        try(FileChannel file=FileChannel.open(new File(ClientFolder.own(client),LOCK).toPath(),StandardOpenOption.WRITE);FileLock mine=file.tryLock()){
+    private static boolean gone(File box){
+        try(FileChannel file=FileChannel.open(new File(box,LOCK).toPath(),StandardOpenOption.WRITE);FileLock mine=file.tryLock()){
             if(mine==null)locks=true;
             return mine!=null&&locks;
         }catch(IOException|OverlappingFileLockException unknown){return false;}
     }
-    static GameState read(File client){
+    /** Windows has ended. If its helper never said how the game did, then the game did not start. Returns whether that is so. */
+    static boolean lost(File box){
+        String kind=read(box).kind;
+        if(!kind.isEmpty()&&!kind.equals("wait"))return false;
+        try{Files.write(new File(box,STATUS).toPath(),"none\n".getBytes(StandardCharsets.US_ASCII));}catch(IOException full){/* The app waits for a while, and then it stops. */}
+        return true;
+    }
+    static GameState read(File box){
         // First the lock: if the helper ends between the two, the line says how.
-        boolean gone=gone(client);
+        boolean gone=gone(box);
         try{
-            File file=new File(ClientFolder.own(client),STATUS);
+            File file=new File(box,STATUS);
             Matcher m=LINE.matcher(file.length()<200?new String(Files.readAllBytes(file.toPath()),StandardCharsets.US_ASCII).trim():"");
             boolean running=m.matches()&&m.group(1).matches("run|crash|end");
             if(m.matches()&&running==(m.group(2)!=null)&&(m.group(5)==null||m.group(1).equals("run")))
@@ -54,12 +61,12 @@ final class GameState {
         return new GameState("",0,0,0,-1,"",false);
     }
     /** Before a start: what an earlier game has left does not count. Neither does a wish to close that it has not seen. */
-    static void forget(File client)throws IOException {
+    static void forget(File box)throws IOException {
         locks=false;
-        for(String name:new String[]{STATUS,CLOSE,LOCK})Files.deleteIfExists(new File(ClientFolder.own(client),name).toPath());
+        for(String name:new String[]{STATUS,CLOSE,LOCK})Files.deleteIfExists(new File(box,name).toPath());
     }
     /** Asks the game to close, the way the button in its corner would. One that is only starting, or frozen, reads it later. */
-    static void close(File client)throws IOException {new FileOutputStream(new File(ClientFolder.own(client),CLOSE)).close();}
+    static void close(File box)throws IOException {new FileOutputStream(new File(box,CLOSE)).close();}
 
     boolean runs(){return !gone&&(kind.equals("run")||kind.equals("crash"));}
     boolean over(){return gone||kind.equals("end")||kind.equals("crash")||kind.equals("none");}

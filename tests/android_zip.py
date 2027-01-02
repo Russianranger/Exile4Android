@@ -219,13 +219,13 @@ def unpack():
     assert in_folder(PLACE) == files, 'other files than in the ZIP'
     assert 'unpacking' not in shell('ls %s; ls \'%s\'' % (DOWNLOAD, PLACE)) and NAME in shell("ls '%s'" % card)
 
-    # Like any other folder it can be prepared now, and Winlator reaches it without any more settings.
+    # Like any other folder it can be prepared now.
     ui.reach('Prepare')
     shown(' / Download / Path of Exile')
     ui.click('Prepare')
     ui.click('Prepare')
     result('Ready to play')
-    assert 'Under Storage' not in scroll_to('3   Winlator')
+    scroll_to('3   Windows runtime')
     ui.save('zip-prepared')
     ui.click('Play')
     ui.click('Setup')

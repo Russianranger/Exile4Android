@@ -245,7 +245,7 @@ final class Unpacking {
         long passed=now-looks.peek()[0];
         double rate=passed<3000?0:(done-looks.peek()[1])*1000d/passed;
         events.progress((checking?"Looking at what is there":"Unpacking")+String.format(Locale.US," · %.1f of %.1f GB",done/1e9,(checking?there:game.size)/1e9)
-            +(rate<1e5?"":String.format(Locale.US," · %.0f MB/s",rate/1e6)+(checking?"":" · about "+(long)Math.ceil((game.size-done)/rate/60)+" min left")),false);
+            +(rate<1e5?"":String.format(Locale.US," · %.0f MB/s",rate/1e6)+(checking?"":" · about "+(long)Math.ceil((game.size-done)/rate/60)+" min left")));
     }
     /** What was measured of the one says nothing about the other. */
     private void checking(boolean yes){

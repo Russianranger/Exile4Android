@@ -1,0 +1,59 @@
+name: Publish runtimes
+# Releases the exact packages that were built and tested, not new builds with other bytes.
+on:
+  push:
+    branches: [main]
+    paths: ['delivery/server.json', 'delivery/windows.json', '.github/workflows/publish-runtimes.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'Russianranger/Exile4Android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [server, windows]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KIND: ${{ matrix.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check where the package came from
+        run: |
+          set -eu
+          tag=$(jq -r .tag "delivery/$KIND.json")
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already published."; exit 0; fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          run=$(jq -r .buildRun "delivery/$KIND.json")
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > run.json
+          test "$(jq -r .head_repository.full_name run.json)" = "$GITHUB_REPOSITORY"
+          test "$(jq -r .path run.json)" = ".github/workflows/$KIND.yml"
+          test "$(jq -r .conclusion run.json)" = success
+          test "$(jq -r .head_sha run.json)" = "$(jq -r .source "delivery/$KIND.json")"
+          echo "SOURCE_RUN=$run" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: env.TAG != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
+          name: ${{ matrix.kind }}-distribution
+          path: out
+      - name: Release the recorded bytes
+        if: env.TAG != ''
+        run: |
+          set -eu
+          echo "$(jq -r .sha256 "delivery/$KIND.json")  out/exile-$KIND-arm64.zip" | sha256sum --check
+          test "$(stat -c %s "out/exile-$KIND-arm64.zip")" = "$(jq -r .bytes "delivery/$KIND.json")"
+          case $KIND in
+          server) title='ARM64 server' about="Server component for Exile4Android, built and tested in run $SOURCE_RUN from LocalExile $(jq -r .localexile delivery/server.json)." ;;
+          windows) title='ARM64 Windows runtime' about="What the Windows game runs in inside Exile4Android: Wine with its libraries, the translator FEX, and the graphics layer with its driver. Put together in run $SOURCE_RUN from packages of GameNative and Winlator, which packaging/windows/inputs.json names. The sources that the licenses ask for are beside it." ;;
+          esac
+          gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" --title "Foundation · $title" \
+            --notes "$about The app downloads it under Setup. Contains no game client or account data." out/*

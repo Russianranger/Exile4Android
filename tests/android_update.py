@@ -13,6 +13,7 @@ from android_game import GAME, shell, shown
 
 old, new, client, taught_before, taught, archive, logins = sys.argv[1:]
 began = time.monotonic()
+OLD = '2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c-00000000-0000-4000-8000-000000000000'
 
 
 def say(*text):
@@ -32,6 +33,8 @@ def ask(task, data=None):
 
 def home():
     shell('am start -n %s/io.github.russianranger.exile4android.Home' % ui.id)
+    # Android starts a task of an app only while the player can see the app.
+    servers.until('the page of the app', lambda: game.front() == 'Home', 60)
 
 
 def install(apk):
@@ -61,7 +64,7 @@ def active():
 
 
 def play():
-    """The servers of a session, without a game. Winlator is not here."""
+    """The servers of a session, without a game."""
     ask('play')
     servers.until('the servers', lambda: 'Servers ready' in shell('dumpsys notification --noredact') or servers.pref('ok') == 'false', 300)
     time.sleep(3)
@@ -98,6 +101,8 @@ def update():
     ui.click('Prepare')
     result('Ready to play', 1800)
     play()
+    # The older app has a Windows runtime of its own kind, if the player ever wanted one.
+    servers.inside('mkdir -p no_backup/packs/windows/%s/opt && printf %%s %s > no_backup/packs/windows/active' % (OLD, OLD))
     before = kept()
     say(before)
     assert all(before[0].values()) and before[2], before
@@ -113,7 +118,7 @@ def update():
         # The new version has newer servers. The app asks for them, and then to prepare the folder with them. It still knows
         # the account, and none of the old servers stay behind.
         shown('Step 1 of 3: this version of the app has newer servers')
-        server(taught, os.environ.get('E4_PACK'))
+        server(taught, os.environ.get('E4_SERVER'))
         assert set(servers.inside('ls no_backup/packs/server').split()) == {active(), 'active'} and active().startswith(servers.pack), servers.inside('ls -l no_backup/packs/server')
         home()
         shown('Step 2 of 3: prepare your game folder again')
@@ -129,7 +134,12 @@ def update():
         assert (now[0]['account'], now[3]) == (before[0]['account'], before[3]) and before[2][-1] in now[2], now
         home()
         ui.click('Play')
-    shown('Account: exile') if 'com.winlator' in shell('pm list packages') else shown('Step 3 of 3: install Winlator')
+    shown('Step 3 of 3: this version of the app has a newer Windows runtime' if first != second else 'Account: exile')
+    ask('install-windows', servers.offered(os.environ['E4_WINDOWS']) if 'E4_WINDOWS' in os.environ else None)
+    result('Package verified and installed', 900)
+    assert OLD not in servers.inside('ls no_backup/packs/windows'), 'the old runtime is still there'
+    home()
+    shown('Account: exile')
     play()
     assert len(game.copies()) >= len(before[2]) and 'Characters checked · sound' in servers.pref('history'), (game.copies(), servers.pref('history'))
     # A copy that the old version has made is as good as one of the new version.

@@ -7,7 +7,7 @@ interface Events {
     void status(String text);
     void detail(String note);
     /** Only for the screen. Changes too often for the task history. */
-    void progress(String text,boolean frames);
+    void progress(String text);
     void check()throws InterruptedIOException;
     /** Called several times a second during long work with the game folder. Can end it for a reason of its own, or wait. */
     default void look()throws IOException {}

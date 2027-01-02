@@ -15,12 +15,16 @@ import javax.net.ssl.HttpsURLConnection;
 final class RuntimePack {
     static final RuntimePack SERVER=new RuntimePack("server","foundation-server-52974512411-1",
             "aeca19bd56ddeb913da571d342a4dae8575aa6ec1b05e0a614559a44bd3c341c",337822449L,1142324188L);
-    static final RuntimePack WINDOWS=new RuntimePack("windows","foundation-windows-50625656289-1",
-            "2acfe9a4cb4c9afaea84db5392ee71a57b4cf13b6a3776c7a53502ed750e987c",1029870962L,3672619923L);
+    static final RuntimePack WINDOWS=new RuntimePack("windows","foundation-windows-53254249021-1",
+            "f8702db37dcf35a10dcd3636c2a3d8d27bdc91c9f664e5b7e240dcfd9e85483b",109352666L,705648747L);
     final String id,tag,hash;
     final long bytes,expanded;
+    /** A program for ARM64 that every version has, and a file without which the app cannot use it. */
+    private final String program,needed;
     private RuntimePack(String id,String tag,String hash,long bytes,long expanded){
         this.id=id;this.tag=tag;this.hash=hash;this.bytes=bytes;this.expanded=expanded;
+        boolean server=id.equals("server");
+        program=server?"opt/exile/LocalExile":"wine/bin/wineserver";needed=server?"opt/probe.sh":"template/windows.zip";
     }
     File parent(Context ctx){return new File(ctx.getNoBackupFilesDir(),"packs/"+id);}
     File work(Context ctx){return new File(ctx.getNoBackupFilesDir(),"probe-"+id);}
@@ -32,15 +36,17 @@ final class RuntimePack {
         return new File(dir,key);
     }
     boolean installed(Context ctx){
-        try{return new File(current(ctx),"opt/probe.sh").isFile();}catch(IOException ignored){return false;}
+        try{return new File(current(ctx),needed).isFile();}catch(IOException ignored){return false;}
+    }
+    /** The Windows that the game runs in. Without an installed package only its notes and settings can be read. */
+    static Windows windows(Context ctx){
+        File runtime;
+        try{runtime=WINDOWS.current(ctx);}catch(IOException missing){runtime=null;}
+        // The name is short, because the paths of sockets have to be.
+        return new Windows(new File(ctx.getNoBackupFilesDir(),"w"),runtime,new File(ctx.getApplicationInfo().nativeLibraryDir));
     }
     /** Whether an older version of this app has left its package here, and this one needs another. */
     boolean outdated(Context ctx){return !installed(ctx)&&new File(parent(ctx),"active").isFile();}
-    static File safe(File dir,String path)throws IOException{
-        if(path.isEmpty()||path.startsWith("/")||path.contains("\\")||path.length()>2048)throw new IOException("Invalid path");
-        for(String part:path.split("/",-1))if(part.isEmpty()||part.equals(".")||part.equals(".."))throw new IOException("Invalid path part");
-        return new File(dir,path);
-    }
     private InputStream input(Context ctx,Uri uri)throws Exception{
         if(uri!=null){
             if(!"content".equals(uri.getScheme()))throw new IOException("Invalid document URI");
@@ -88,8 +94,8 @@ final class RuntimePack {
             if(copied!=bytes||!hash.equals(ProfileStore.hash(md.digest())))throw new IOException("Checksum mismatch");
             extract(archive,stage,events);
             events.check();
-            checkElf(new File(stage,this==SERVER?"opt/exile/LocalExile":"opt/wine/bin/wine"));
-            if(!new File(stage,"opt/probe.sh").isFile())throw new IOException("No probe");
+            checkElf(new File(stage,program));
+            if(!new File(stage,needed).isFile())throw new IOException("Incomplete runtime");
             String key=hash+"-"+UUID.randomUUID();
             File root=new File(dir,key);
             Os.rename(stage.getPath(),root.getPath());
@@ -118,7 +124,7 @@ final class RuntimePack {
                 ZipEntry entry=list.nextElement();
                 if(entry.getName().equals("layout.tsv"))continue;
                 if(!entry.getName().startsWith("root/")||entry.isDirectory())throw new IOException("Bad root");
-                File target=safe(stage,entry.getName().substring(5));ProfileStore.mkdir(target.getParentFile());
+                File target=ProfileStore.safe(stage,entry.getName().substring(5));ProfileStore.mkdir(target.getParentFile());
                 try(InputStream in=zip.getInputStream(entry);
                     OutputStream out=Files.newOutputStream(target.toPath(),StandardOpenOption.CREATE_NEW)){
                     int n;
@@ -129,6 +135,8 @@ final class RuntimePack {
                         if(last!=pct){events.status("Unpacking "+id+" · "+pct+"%");last=pct;}
                     }
                 }
+                // Wine follows the links of its folder to here, and must not write into its own libraries.
+                if(this==WINDOWS)Os.chmod(target.getPath(),0400);
             }
             if(total!=expanded)throw new IOException("Incomplete runtime");
             List<String[]> links=new ArrayList<>();
@@ -139,10 +147,10 @@ final class RuntimePack {
                     events.check();
                     String[] f=line.split("\t",-1);
                     if(f.length<2||f.length>3)throw new IOException("Bad metadata");
-                    File path=safe(stage,f[1]);
+                    File path=ProfileStore.safe(stage,f[1]);
                     switch(f[0]){
                         case "d":ProfileStore.mkdir(path);break;
-                        case "x":if(!path.isFile())throw new IOException("Missing program");Os.chmod(path.getPath(),0700);break;
+                        case "x":if(!path.isFile())throw new IOException("Missing program");Os.chmod(path.getPath(),this==WINDOWS?0500:0700);break;
                         case "l":
                             if(f.length!=3||f[2].startsWith("/")||!path.getParentFile().toPath().resolve(f[2]).normalize().startsWith(stage.toPath()))
                                 throw new IOException("Link outside runtime");
@@ -151,35 +159,17 @@ final class RuntimePack {
                     }
                 }
             }
-            for(String name:new String[]{"proc","dev","sys","tmp","run","root","session","prefix","etc"})ProfileStore.mkdir(safe(stage,name));
-            Files.write(safe(stage,"etc/hosts").toPath(),"127.0.0.1 localhost\n::1 localhost\n".getBytes(StandardCharsets.US_ASCII));
+            if(this==SERVER){
+                for(String name:new String[]{"proc","dev","sys","tmp","run","root","session","prefix","etc"})ProfileStore.mkdir(ProfileStore.safe(stage,name));
+                Files.write(ProfileStore.safe(stage,"etc/hosts").toPath(),"127.0.0.1 localhost\n::1 localhost\n".getBytes(StandardCharsets.US_ASCII));
+            }
             File canonical=stage.getCanonicalFile();
             for(String[] f:links){
-                events.check();File path=safe(stage,f[1]);
-                if(!path.getParentFile().getCanonicalFile().equals(safe(canonical,f[1]).getParentFile()))throw new IOException("Nested link");
+                events.check();File path=ProfileStore.safe(stage,f[1]);
+                if(!path.getParentFile().getCanonicalFile().equals(ProfileStore.safe(canonical,f[1]).getParentFile()))throw new IOException("Nested link");
                 Os.symlink(f[2],path.getPath());
             }
         }
-    }
-    /** Recognized device and driver names from the DXVK logs of the last Windows test. */
-    volatile String adapter="unreported";
-    private static String adapter(File work){
-        File[] logs=work.listFiles(f->f.getName().matches("probe_(d3d11|dxgi)[.]log"));
-        if(logs==null)return "unreported";
-        java.util.regex.Pattern known=java.util.regex.Pattern.compile(
-            "(?i)\\b(?:Adreno(?: ?[(]TM[)])? ?[0-9]{3,4}|FD[0-9]{3,4}|Turnip|Mesa [0-9]{1,2}[.][0-9]{1,2}[.][0-9]{1,2})\\b");
-        Set<String> names=new TreeSet<>();
-        for(File log:logs){
-            if(log.length()>2*1024*1024||Files.isSymbolicLink(log.toPath()))continue;
-            try(BufferedReader src=new BufferedReader(new InputStreamReader(new FileInputStream(log),StandardCharsets.UTF_8))){
-                String line;
-                while(names.size()<6&&(line=src.readLine())!=null){
-                    java.util.regex.Matcher m=known.matcher(line);
-                    while(names.size()<6&&m.find())names.add(m.group());
-                }
-            }catch(IOException ignored){}
-        }
-        return names.isEmpty()?"unreported":String.join(" / ",names);
     }
     /** An empty work folder for one run, and what starts programs in it. */
     private Runner runner(Context ctx,Events events,File work,String label)throws Exception {
@@ -195,23 +185,17 @@ final class RuntimePack {
             public long now(){return android.os.SystemClock.uptimeMillis();}
             public void send(int pid,int signal)throws Exception {Os.kill(pid,signal);}
         },events,proot,loader,root,work,tmp);
-        // Not the Windows test. That one shows how fast this device can draw.
-        if(this==SERVER&&Session.cool(ctx)){
+        if(Session.cool(ctx)){
             List<Cores.Group> groups=Cores.groups();
             run.cores=Cores.small(groups);run.moreCores=Cores.more(groups);
         }
         return run;
     }
-    /** Runs this runtime's test. The result is one line of measurements. */
+    /** Runs the test of the servers. The result is one line of measurements. */
     String probe(Context ctx,Events events,boolean allowFast)throws Exception {
         File work=work(ctx);
         RuntimeTest test=new RuntimeTest(runner(ctx,events,work,id));
-        try{
-            if(this==SERVER)test.server(allowFast);else test.windows(allowFast,hash);
-        }finally{
-            if(this==WINDOWS)adapter=adapter(work);
-            keepLogs(ctx,id,work);
-        }
+        try{test.server(allowFast);}finally{keepLogs(ctx,id,work);}
         return test.summary;
     }
 
@@ -234,7 +218,7 @@ final class RuntimePack {
             String trouble=SaveCheck.of(SERVER.runner(ctx,new Events(){
                 public void status(String text){}
                 public void detail(String note){}
-                public void progress(String text,boolean frames){}
+                public void progress(String text){}
                 public void check(){}
             },work,"check"),folder,allowFast);
             sound=trouble==null;

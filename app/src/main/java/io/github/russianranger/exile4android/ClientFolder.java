@@ -151,7 +151,7 @@ final class ClientFolder {
     /** Whether there is anything in this folder that undo takes out, also after a setup that was cut off. */
     static boolean changed(File folder){
         Map<String,String> made=made(folder);
-        if(made!=null&&!made.isEmpty()||LoginList.kept(folder).isFile()||GameData.kept(folder)||Winlator.file(folder).isFile()||WinlatorCheck.shortcut(folder).isFile())return true;
+        if(made!=null&&!made.isEmpty()||LoginList.kept(folder).isFile()||GameData.kept(folder)||new File(own(folder),"settings.id").isFile())return true;
         for(String name:COPIES)if(new File(own(folder),KEPT+"/"+name).isFile())return true;
         return false;
     }
@@ -182,31 +182,20 @@ final class ClientFolder {
         File kept=new File(own(folder),KEPT);
         String[] left=kept.delete()?null:kept.list();
         if(left!=null){Arrays.sort(left);stays.add("LocalExile/kept still holds "+String.join(" and ",left)+", because another file has that place.");}
-        Winlator.clean(folder);
+        tidy(folder);
         return String.join(" ",stays);
     }
+    /** Versions before 0.10.0 started the game through another app, and that needed some files in here. Nobody needs them any more. */
+    static void tidy(File folder)throws IOException {
+        File[] files=own(folder).listFiles(f->f.isFile()&&f.getName().matches(
+            "LocalExile[.]desktop|start[.]cmd|settings[.](?:ini|id|applied)|(?:dx11|vulkan|keep)[.]again|watch[.]exe(?:[.]new)?|game[.](?:status|status[.]new|close|lock|settings)|Check[.]desktop|check[.](?:cmd|port|cores|txt|txt[.]new)|(?:Game[.]patched|watch)_[a-z0-9]+[.]log"));
+        if(files!=null)for(File file:files)Files.deleteIfExists(file.toPath());
+    }
 
-    /**
-     * The files that can explain a start of the game: its own log and settings, the logs of the graphics layer, the table of
-     * sessions, and the newest that Winlator has written about one of our starts. Winlator writes two kinds, each only while
-     * its setting "Enable Wine debug" or "Enable Winlator logcat" is on.
-     *
-     * @param storage the internal shared storage, where Winlator has its folder
-     */
-    static List<File> logs(File folder,File storage){
+    /** The files in there that can explain how the game went: its own log, and the table of sessions. */
+    static List<File> logs(File folder){
         List<File> found=new ArrayList<>();
-        File game=new File(folder,"logs/Client.txt");
-        if(game.isFile())found.add(game);
-        File[] own=own(folder).listFiles(f->f.isFile()&&f.getName().endsWith(".log"));
-        if(own!=null)Collections.addAll(found,own);
-        for(String name:new String[]{SessionList.NAME,WinlatorCheck.RESULT,"game.settings"}){
-            File file=new File(own(folder),name);
-            if(file.isFile())found.add(file);
-        }
-        for(String kind:new String[]{"","_winlator"}){
-            File[] winlator=new File(storage,"Winlator/logs").listFiles(f->f.isFile()&&f.getName().matches("(?:start|game[.]patched)"+kind+"_[0-9_-]+[.]txt"));
-            if(winlator!=null&&winlator.length>0)found.add(Collections.max(Arrays.asList(winlator),Comparator.comparingLong(File::lastModified)));
-        }
+        for(File file:new File[]{new File(folder,"logs/Client.txt"),new File(own(folder),SessionList.NAME)})if(file.isFile())found.add(file);
         return found;
     }
 }

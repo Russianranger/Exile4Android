@@ -1,5 +1,5 @@
 name: Build server runtime
-# Builds and tests only. publish-server.yml releases a build once delivery/server.json names it on main.
+# Builds and tests only. publish-runtimes.yml releases a build once delivery/server.json names it on main.
 on:
   workflow_dispatch:
 permissions:

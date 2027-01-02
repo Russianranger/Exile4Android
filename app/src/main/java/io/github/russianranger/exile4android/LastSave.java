@@ -3,7 +3,7 @@ package io.github.russianranger.exile4android;
 import java.io.File;
 
 /**
- * The lid is closed. Winlator has frozen the game, and after this nothing keeps the device awake any more. The game server
+ * The lid is closed. The game is frozen, and after this nothing keeps the device awake any more. The game server
  * saves every 15 seconds and says nothing about it, but every save writes into the database of the characters. So this looks
  * for that, and only then the device may sleep.
  */

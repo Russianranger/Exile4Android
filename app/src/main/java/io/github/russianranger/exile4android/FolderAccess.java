@@ -52,7 +52,7 @@ final class FolderAccess {
         if(place==null||!place.isFile())throw new Stop("Android does not say where this file is. Open the menu of the file picker, choose the memory card or the internal storage there, and then the file.");
         return place;
     }
-    /** Where a game can go without any more questions: Download, which Winlator reaches by itself, and the memory cards. */
+    /** Where a game can go without any more questions: Download and the memory cards. */
     static List<File> places(Context ctx){
         List<File> found=new ArrayList<>();
         for(StorageVolume volume:ctx.getSystemService(StorageManager.class).getStorageVolumes()){

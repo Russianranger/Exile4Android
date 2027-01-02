@@ -68,7 +68,7 @@ final class Cores {
         else bits=mask(game(groups).replace(',',' '));
         return Long.toHexString(bits)+(cool?" full":" cool");
     }
-    private static long mask(String cores){
+    static long mask(String cores){
         long bits=0;
         for(String core:cores.split(" "))bits|=1L<<Integer.parseInt(core);
         return bits;

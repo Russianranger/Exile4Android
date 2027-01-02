@@ -11,11 +11,8 @@ import time
 import zipfile
 
 catalog = Path('app/src/main/java/io/github/russianranger/exile4android/RuntimePack.java').read_text()
-kind = sys.argv[1]
-game = kind=='game'  # the server runtime again, with the player's whole path through setup and play
-if game:
-    kind = 'server'
-assert kind in ('server','windows')
+kind = 'server'
+game = {'server':False,'game':True}[sys.argv[1]]  # the second one is the player's whole path through setup and play
 release, expected, size, expanded = re.search(
     rf'new RuntimePack\("{kind}","([-\w]+)",\s*"([a-f0-9]{{64}})",(\d+)L,(\d+)L\)',catalog).groups()
 url = 'https://github.com/Russianranger/Exile4Android/releases/download/' + release + '/exile-' + kind + '-arm64.zip'
@@ -61,20 +58,6 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
     for name in ['dev','proc','sys','tmp','run','root','session','prefix','etc']:
         (root/name).mkdir(exist_ok=True)
     (root/'etc/hosts').write_text('127.0.0.1 localhost\n::1 localhost\n')
-    if sys.argv[3:]==['--template']:
-        # Builds the Wine environment that the app ships, with the package's own full setup. Needs no Adreno.
-        (work/'session').mkdir()
-        (work/'t').mkdir()
-        command=[proot,'--sysvipc','--kill-on-exit','-0','-r',str(root),'-b','/dev','-b','/proc','-b','/sys',
-            '-b',str(work/'session')+':/session','-b',str(work/'t')+':/tmp','-w','/session',
-            '/usr/bin/env','-i','USER=root','HOME=/root','PATH=/usr/local/bin:/usr/bin:/bin:/sbin',
-            'LANG=C.UTF-8','TMPDIR=/tmp','/bin/bash','/opt/probe.sh','device']
-        result=subprocess.run(command,env=dict(os.environ,PROOT_TMP_DIR=str(work/'t'),PROOT_NO_SECCOMP='1'),
-                              timeout=480,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-        print(result.stdout[-3500:])
-        assert result.returncode==11 and 'E4A:X64' in result.stdout and 'E4A:NO_KGSL' in result.stdout
-        subprocess.run([sys.executable,'-B','tools/make_wine_seed.py',str(root),expected,'wine-template.zip'],check=True)
-        sys.exit(0)
 
     classes=work/'classes'
     classes.mkdir()
@@ -115,8 +98,8 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
 
     def rehearse(mode,result,cancel=0):
         start=time.monotonic()
-        print(f'--- {kind}, {mode}, cancel after {cancel}',flush=True)
-        done=subprocess.run(java+[package+'RuntimeRehearsal',kind,proot,str(root),str(work/'run'),mode,expected,str(cancel)],
+        print(f'--- {mode}, cancel after {cancel}',flush=True)
+        done=subprocess.run(java+[package+'RuntimeRehearsal',proot,str(root),str(work/'run'),mode,str(cancel)],
                             timeout=1800,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
         print(done.stdout,'Seconds:',round(time.monotonic()-start,1),flush=True)
         if done.returncode or 'Result: '+result not in done.stdout.splitlines():
@@ -126,21 +109,9 @@ with tempfile.TemporaryDirectory(prefix='e4-') as folder:
         assert 'Programs left running: 0' in done.stdout
         return done.stdout
 
-    if kind=='server':
-        fast=rehearse('fast','passed')
-        assert 'Summary: Fast mode' in fast and 'Repeat start' in fast
-        # The 13th note is the first server that is up, while the others still build the game database.
-        rehearse('fast','cancelled',13)
-        rehearse('compatibility','passed')
-        print('The app started, measured, saved and stopped the real servers in both PRoot modes')
-    else:
-        # There is no Adreno on a hosted runner. Stop after a real translated process.
-        outcome='Wine and x64 passed. Adreno device unavailable.'
-        # An interrupted 0.1.1 prefix must be ignored and preserved.
-        (root/'prefix'/'system.reg').write_bytes(b'legacy-probe')
-        assert 'PREFIX_COPY' in rehearse('fast',outcome)
-        assert 'Reusing verified Wine environment' in rehearse('fast',outcome)
-        assert 'Reusing verified Wine environment' in rehearse('compatibility',outcome)
-        assert (root/'prefix'/'system.reg').read_bytes()==b'legacy-probe'
-        rehearse('fast','cancelled',6)
-        print('Fresh and reused Wine environments passed the x64 test in both PRoot modes')
+    fast=rehearse('fast','passed')
+    assert 'Summary: Fast mode' in fast and 'Repeat start' in fast
+    # The 13th note is the first server that is up, while the others still build the game database.
+    rehearse('fast','cancelled',13)
+    rehearse('compatibility','passed')
+    print('The app started, measured, saved and stopped the real servers in both PRoot modes')

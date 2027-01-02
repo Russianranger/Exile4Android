@@ -3,7 +3,7 @@ package io.github.russianranger.exile4android;
 import java.io.*;
 import java.util.*;
 
-/** The tests of an installed runtime. */
+/** The test of the installed servers. */
 final class RuntimeTest {
     private final Runner run;
     /** For the report and the Diagnostics page. */
@@ -30,33 +30,6 @@ final class RuntimeTest {
         }
     }
 
-    void windows(boolean allowFast,String runtime)throws Exception {
-        run.choose(allowFast,true);
-        run.asset("windows_probe.py");run.asset("wine-template.zip");
-        WineProgress progress=new WineProgress(run.device.now());
-        long limit=run.device.now()+420000;
-        String[] shown={""};
-        Guest guest=run.start("windows.log",Arrays.asList("--link2symlink","--sysvipc"),Collections.emptyList(),
-            "/usr/bin/python3","-I","-B","-u","/session/windows_probe.py",runtime,WineProgress.TEMPLATE);
-        int exit;
-        try{
-            exit=guest.follow(()->{
-                run.events.check();
-                long now=run.device.now();
-                if(now>limit)throw progress.timeout();
-                String next=progress.status(now);
-                if(!next.equals(shown[0]))run.events.progress(shown[0]=next,progress.frames());
-            },line->{
-                String note=progress.accept(line,run.device.now());
-                if(note!=null)run.events.detail(note);
-            });
-        }finally{
-            guest.stop(0);
-            try{run.clear();}catch(IOException later){}
-        }
-        progress.finish(exit);
-    }
-
     private int follow(String log,List<String> binds,ServerProgress progress,long limit,long patience,String... program)throws Exception {
         long end=run.device.now()+limit;
         String[] shown={""};
@@ -67,7 +40,7 @@ final class RuntimeTest {
                 long now=run.device.now();
                 if(now>end)throw progress.timeout();
                 String next=progress.status(now);
-                if(!next.equals(shown[0]))run.events.progress(shown[0]=next,false);
+                if(!next.equals(shown[0]))run.events.progress(shown[0]=next);
             },line->{
                 String note=progress.accept(line,run.device.now());
                 if(note!=null)run.events.detail(note);

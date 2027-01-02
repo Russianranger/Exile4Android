@@ -14,9 +14,9 @@ final class SessionWatch {
         GameState game();
         /** How many connections the game server has. */
         int players();
-        /** Whether this app covers the game. Winlator freezes a game that is not in front. */
+        /** Whether the game is frozen, because something covers it or the lid is closed. */
         boolean covered();
-        /** Asks the game to close. */
+        /** Asks the game to close, and wakes it up for that. */
         void close();
         /** Tells the player something that cannot wait until he looks at this app. */
         void warn(String text);
@@ -26,8 +26,6 @@ final class SessionWatch {
     private static final long PATIENCE=25000,BRIEF=8000;
     /** The helper counts on every ten seconds. After this long without a sign the game is frozen or gone. */
     private static final long SILENCE=25000;
-    /** Ten seconds, and five until this looks again. */
-    private static final long QUIET=16000;
     /** Between the end of the game and that of the servers. Enough to see what has happened. */
     private static final long GRACE=6000;
     /** So long the servers wait for a player. */
@@ -51,6 +49,8 @@ final class SessionWatch {
     /** Why the session ends, if not because the player wanted it. */
     private String reason="";
     private boolean failed;
+    /** The game was frozen when it was asked to close. It has to wake up first. */
+    private boolean frozen;
 
     /** @param guard whether heat ends a session */
     SessionWatch(Host host,boolean guard){this.host=host;this.guard=guard;game=host.game();}
@@ -80,10 +80,9 @@ final class SessionWatch {
         if(!asked&&reason.isEmpty())return false;
         // It has closed, or it did not start.
         if(over()&&!game.runs())return true;
-        if(closing<0){closing=now;host.close();}
-        // Without a word from the game nobody knows whether there is one. It reads the wish as soon as it can, also when it
-        // is frozen now. Its progress is safe on the server.
-        return !game.runs()||host.covered()||now-closing>=(silent?BRIEF:PATIENCE);
+        if(closing<0){closing=now;frozen=host.covered();host.close();}
+        // Without a word from the game nobody knows whether there is one. Its progress is safe on the server.
+        return !game.runs()||now-closing>=(silent&&!frozen?BRIEF:PATIENCE);
     }
     /** Whether the game has ended. If only its helper is gone, the player is still connected. */
     private boolean over(){return game.over()&&!(game.gone&&players>0);}
@@ -91,7 +90,7 @@ final class SessionWatch {
         if(guard&&vitals.tooHot()){
             reason="The device got too hot, "+Vitals.cause(vitals.last())+". Let it cool down";
             host.warn(game.runs()?"Too hot. The game is being closed, and your progress saved."
-                :"Too hot. Your progress is being saved. If the game is still open, close it now.");
+                :"Too hot. Your progress is being saved.");
         }else if(guard&&vitals.warm()&&(warned<0||now-warned>=REPEAT)){
             warned=now;
             host.warn("It is getting hot: "+vitals.live()+". Time for a break. With a battery at "+Vitals.STOP+" °C or a processor at "+Vitals.CRITICAL_CORE+" °C the game is closed and saved.");
@@ -103,8 +102,6 @@ final class SessionWatch {
         if(now-active>=IDLE&&reason.isEmpty())reason="Nobody played for "+IDLE/60000+" min";
         if(game.runs()&&now-signed>=STILL&&reason.isEmpty())reason="The game stood still for "+STILL/60000+" min";
     }
-    /** Whether the helper has been silent for longer than usual. It stands still together with the game when Winlator is not in front. */
-    boolean quiet(long now){return now-signed>=QUIET;}
     /** Whether the game is being closed at the moment. */
     boolean closing(){return closing>=0;}
     /** For the player, after the servers have stopped, or empty if it was his own wish. */
