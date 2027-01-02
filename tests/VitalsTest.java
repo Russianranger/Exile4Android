@@ -67,33 +67,32 @@ public final class VitalsTest {
         check((Vitals.warmth(battery)+", "+Vitals.warmth(processor)+", "+Vitals.warmth(state)).equals("battery 45 °C, processor 96 °C, heat state hot, strong throttling"),Vitals.warmth(state));
     }
 
-    private static File client;
+    private static File client,box;
     private static void game(String line)throws IOException {
-        File own=ClientFolder.own(client);
-        ProfileStore.mkdir(own);
-        Files.write(new File(own,GameState.STATUS).toPath(),line.getBytes(StandardCharsets.US_ASCII));
+        ProfileStore.mkdir(box);
+        Files.write(new File(box,GameState.STATUS).toPath(),line.getBytes(StandardCharsets.US_ASCII));
     }
     private static void states()throws Exception {
-        check(GameState.read(client).kind.isEmpty(),"no file");
-        for(String odd:new String[]{"","run","run 1 2","end 1 2 3 4","crash 1 2 3 4","run 1 2 3 4000","run 1 2 3 0123456789","jump 1 2 3","wait 1 2 3 x","wait 1 2 3","none 1 2 3"}){game(odd);check(GameState.read(client).kind.isEmpty(),odd);}
-        game("wait\r\n");check(GameState.read(client).kind.equals("wait")&&!GameState.read(client).runs()&&!GameState.read(client).over(),"wait");
-        game("none\r\n");check(GameState.read(client).over()&&GameState.read(client).failed()&&!GameState.read(client).runs()&&GameState.read(client).end().equals("The game did not start"),"none");
+        check(GameState.read(box).kind.isEmpty(),"no file");
+        for(String odd:new String[]{"","run","run 1 2","end 1 2 3 4","crash 1 2 3 4","run 1 2 3 4000","run 1 2 3 0123456789","jump 1 2 3","wait 1 2 3 x","wait 1 2 3","none 1 2 3"}){game(odd);check(GameState.read(box).kind.isEmpty(),odd);}
+        game("wait\r\n");check(GameState.read(box).kind.equals("wait")&&!GameState.read(box).runs()&&!GameState.read(box).over(),"wait");
+        game("none\r\n");check(GameState.read(box).over()&&GameState.read(box).failed()&&!GameState.read(box).runs()&&GameState.read(box).end().equals("The game did not start"),"none");
         game("run 600 1200000 3072\r\n");
-        GameState run=GameState.read(client);
+        GameState run=GameState.read(box);
         check(run.runs()&&!run.over()&&run.end().isEmpty()&&run.cost().equals("game 2.0 cores, 3.0 GB")&&run.thread==-1,run.cost());
-        game("run 610 1200000 3072 97\r\n");check(GameState.read(client).runs()&&GameState.read(client).thread==97&&GameState.read(client).megabytes==3072,"busiest thread");
-        game("end 1200 9 0 00000000\r\n");check(GameState.read(client).end().equals("The game closed after 20 min")&&!GameState.read(client).failed(),GameState.read(client).end());
-        game("end 14 9 0 c0000005\r\n");check(GameState.read(client).end().equals("The game closed after 14 s, code c0000005")&&GameState.read(client).failed(),GameState.read(client).end());
-        game("end 10 9 0 00000000\r\n");check(GameState.read(client).end().equals("The game closed after 10 s")&&GameState.read(client).failed(),"closed at once");
-        game("crash 90 9 1000\r\n");check(GameState.read(client).end().equals("The game crashed after 90 s")&&GameState.read(client).runs()&&GameState.read(client).over(),"crash");
-        GameState.close(client);GameState.forget(client);
-        check(ClientFolder.own(client).list().length==0,"leftovers of the last game");
+        game("run 610 1200000 3072 97\r\n");check(GameState.read(box).runs()&&GameState.read(box).thread==97&&GameState.read(box).megabytes==3072,"busiest thread");
+        game("end 1200 9 0 00000000\r\n");check(GameState.read(box).end().equals("The game closed after 20 min")&&!GameState.read(box).failed(),GameState.read(box).end());
+        game("end 14 9 0 c0000005\r\n");check(GameState.read(box).end().equals("The game closed after 14 s, code c0000005")&&GameState.read(box).failed(),GameState.read(box).end());
+        game("end 10 9 0 00000000\r\n");check(GameState.read(box).end().equals("The game closed after 10 s")&&GameState.read(box).failed(),"closed at once");
+        game("crash 90 9 1000\r\n");check(GameState.read(box).end().equals("The game crashed after 90 s")&&GameState.read(box).runs()&&GameState.read(box).over(),"crash");
+        GameState.close(box);GameState.forget(box);
+        check(box.list().length==0,"leftovers of the last game");
     }
 
     /** The helper as another process, which holds its lock for as long as it lives. */
     private static Process helper()throws Exception {
         Process holder=new ProcessBuilder(System.getProperty("java.home")+"/bin/java","-cp",System.getProperty("java.class.path"),VitalsTest.class.getName(),
-            new File(ClientFolder.own(client),GameState.LOCK).getPath()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            new File(box,GameState.LOCK).getPath()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
         check(new BufferedReader(new InputStreamReader(holder.getInputStream())).readLine().equals("held"),"no lock");
         return holder;
     }
@@ -105,25 +104,25 @@ public final class VitalsTest {
     }
     private static void lost()throws Exception {
         game("run 600 1200000 3072");
-        new File(ClientFolder.own(client),GameState.LOCK).createNewFile();
-        check(GameState.read(client).runs(),"a lock that nobody has ever held says nothing");
+        new File(box,GameState.LOCK).createNewFile();
+        check(GameState.read(box).runs(),"a lock that nobody has ever held says nothing");
         Process holder=helper();
         try{
-            check(GameState.read(client).runs(),"helper at work");
+            check(GameState.read(box).runs(),"helper at work");
             new ProcessBuilder("kill","-STOP",String.valueOf(holder.pid())).start().waitFor();
-            check(GameState.read(client).runs(),"frozen is not gone");
+            check(GameState.read(box).runs(),"frozen is not gone");
             holder.destroyForcibly().waitFor();
-            GameState gone=GameState.read(client);
+            GameState gone=GameState.read(box);
             check(gone.gone&&!gone.runs()&&gone.over()&&!gone.failed()&&gone.end().equals("The game was closed after 10 min"),gone.end());
-            game("run 20 1200 3072");check(GameState.read(client).failed(),"closed before anybody could have played");
-            game("wait");check(GameState.read(client).end().equals("The game did not start"),"closed while it was starting: "+GameState.read(client).end());
-            game("crash 90 9 1000");check(GameState.read(client).end().equals("The game crashed after 90 s")&&!GameState.read(client).runs(),"closed after a crash");
-            game("end 1200 9 0 00000000");check(!GameState.read(client).gone&&GameState.read(client).end().equals("The game closed after 20 min"),"it had ended before");
-            GameState.forget(client);
-            game("run 600 1200000 3072");check(GameState.read(client).runs(),"the next one starts from nothing");
+            game("run 20 1200 3072");check(GameState.read(box).failed(),"closed before anybody could have played");
+            game("wait");check(GameState.read(box).end().equals("The game did not start"),"closed while it was starting: "+GameState.read(box).end());
+            game("crash 90 9 1000");check(GameState.read(box).end().equals("The game crashed after 90 s")&&!GameState.read(box).runs(),"closed after a crash");
+            game("end 1200 9 0 00000000");check(!GameState.read(box).gone&&GameState.read(box).end().equals("The game closed after 20 min"),"it had ended before");
+            GameState.forget(box);
+            game("run 600 1200000 3072");check(GameState.read(box).runs(),"the next one starts from nothing");
         }finally{holder.destroyForcibly();}
 
-        // The player leaves through Winlator's own menu. Nothing is left to say so.
+        // Android has ended the game, and its helper with it. Nothing is left to say so.
         Stage s=new Stage(true);
         s.line="run 1200 600000 4096";holder=helper();
         try{
@@ -144,7 +143,7 @@ public final class VitalsTest {
             s.line="run 1200 600000 4096";holder=helper();s.run(20,false);holder.destroyForcibly().waitFor();
             check(s.run(5,true)>=0&&s.closes==0,"waited for a game that is gone");
         }finally{holder.destroyForcibly();}
-        GameState.forget(client);
+        GameState.forget(box);
     }
 
     /** A device, a game and a clock for one session. */
@@ -158,7 +157,7 @@ public final class VitalsTest {
         long answer=3000,asked=-1;
         final List<String> warnings=new ArrayList<>();
         final SessionWatch watch;
-        Stage(boolean guard)throws IOException {GameState.forget(client);watch=new SessionWatch(this,guard);}
+        Stage(boolean guard)throws IOException {GameState.forget(box);watch=new SessionWatch(this,guard);}
         public Vitals.Reading gauges(){
             Vitals.Reading r=reading(now,-1500000,temperature,heat);
             r.processor=processor;return r;
@@ -167,8 +166,8 @@ public final class VitalsTest {
             try{
                 if(asked>=0&&now-asked>=answer)line=afterClose;
                 else if(counting)line="run "+now/10000*10+" 60000 2000";
-                if(line.isEmpty())GameState.forget(client);else VitalsTest.game(line);
-                return GameState.read(client);
+                if(line.isEmpty())GameState.forget(box);else VitalsTest.game(line);
+                return GameState.read(box);
             }catch(IOException e){throw new AssertionError(e);}
         }
         public int players(){return players;}
@@ -205,11 +204,11 @@ public final class VitalsTest {
         s.counting=true;s.answer=999999;s.run(60,false);
         begun=s.now/1000;ended=s.run(90,true);
         check(s.closes==1&&ended-begun>=24&&ended-begun<=28,"patience "+(ended-begun)+" s");
-        // Winlator has frozen it, because this app lies over it: it cannot answer, and nothing is worth waiting for.
+        // It was frozen, because this app lies over it. It wakes up for the wish to close, and its helper may need ten seconds for a word.
         s=new Stage(true);
-        s.counting=true;s.run(60,false);s.covered=true;s.answer=999999;
+        s.counting=true;s.run(60,false);s.counting=false;s.covered=true;s.run(120,false);s.answer=12000;
         begun=s.now/1000;ended=s.run(90,true);
-        check(s.closes==1&&ended-begun<=2,"waited "+(ended-begun)+" s for a frozen game");
+        check(s.closes==1&&ended-begun>=11&&ended-begun<=14,"waited "+(ended-begun)+" s for a frozen game");
         // The helper has stopped counting a while ago. Perhaps it was frozen until now, so it gets a moment.
         s=new Stage(true);
         s.line="run 60 60000 2000";s.players=1;s.answer=999999;s.run(60,false);
@@ -233,7 +232,7 @@ public final class VitalsTest {
         s=new Stage(true);
         s.line="none";check(s.run(60,false)>0&&s.closes==0&&s.watch.reason().equals("The game did not start")&&s.watch.failed(),"no start: "+s.watch.reason());
 
-        // Nobody is there any more: the player has ended Winlator, and with it the helper.
+        // Nobody is there any more.
         s=new Stage(true);
         s.players=1;s.counting=true;check(s.run(7200,false)==-1,"a player who only stands around");
         s.counting=false;s.players=0;begun=s.now/1000;ended=s.run(3600,false);
@@ -249,62 +248,27 @@ public final class VitalsTest {
         s=new Stage(true);check(s.run(3600,false)>0,"never opened");
         s=new Stage(true);s.counting=true;check(s.run(7200,false)==-1,"thrown out of the menu");
     }
-    /** The frame rate, as Wine prints it and Winlator keeps it, and what the busiest thread says about it. */
+    /** The frame rate, from the number of pictures, and what the busiest thread says about it. */
     private static void frames()throws Exception {
-        File storage=Files.createTempDirectory("e4-frames").toFile(),logs=new File(storage,"Winlator/logs");
-        try{
-            long began=System.currentTimeMillis()-1000;
-            FrameRate rate=new FrameRate(storage,"start",began);
-            rate.look(true,false);check(rate.live().isEmpty()&&!rate.known()&&!FrameRate.on(storage,"start",began),"no folder");
-            ProfileStore.mkdir(logs);
-            File old=new File(logs,"start_2026-12-25_10-00-00.txt"),log=new File(logs,"start_2026-12-26_04-18-22.txt");
-            line(old,60,20);check(old.setLastModified(began-60000),"date");
-            line(new File(logs,"check_2026-12-26_05-00-00.txt"),60,20);line(new File(logs,"start_winlator_2026-12-26_05-00-00.txt"),60,20);
-            rate.look(true,false);check(rate.live().isEmpty(),"another file: "+rate.live());
-            // The first line covers the time before the first picture. Menus only count for the screen.
-            write(log,"wine: something\n0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 0.00fps, total 0.00fps\n");line(log,30.02,4);
-            rate.look(false,false);check(rate.live().equals("30 FPS")&&!rate.known()&&FrameRate.on(storage,"start",began),"menu: "+rate.live());
-            // A line that is only half there is read when it is complete.
-            write(log,"0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx 2");rate.look(true,false);
-            write(log,"5.00fps, total 29.00fps\n");rate.look(true,true);
-            // The first one after the game was frozen is left out. Nobody could play in that time.
-            check(rate.live().isEmpty()&&rate.stalls()==0,"after a gap "+rate.live());
-            for(int i=0;i<30;i++){line(log,29.97,3);if(i%5==0)line(log,14,1);rate.look(true,false);}
-            check(rate.known()&&Math.round(rate.usual())==30&&Math.round(rate.low())==14&&rate.summary().equals("30 FPS, slowest 5 %: 14"),rate.summary());
-            // Without the time in the lines a stall only shows if no picture comes for a while, or fewer than one in a second.
-            rate.look(true,false);line(log,29.97,2);rate.look(true,false);line(log,.4,1);line(log,29.97,2);rate.look(true,false);
-            check(rate.stalls()==2&&rate.live().equals("30 FPS"),"stalls "+rate.stalls());
-            // The game is opened once more in the same session.
-            line(new File(logs,"start_2026-12-26_04-40-00.txt"),60,3);rate.look(true,false);
-            check(rate.live().equals("60 FPS"),"new file "+rate.live());
-            // Megabytes of something else must not cost anything, and what is in between is not missed.
-            byte[] much=new byte[3<<20];Arrays.fill(much,(byte)'x');
-            Files.write(new File(logs,"start_2026-12-26_04-40-00.txt").toPath(),much,StandardOpenOption.APPEND);
-            write(new File(logs,"start_2026-12-26_04-40-00.txt"),"\n");line(new File(logs,"start_2026-12-26_04-40-00.txt"),20,10);rate.look(true,false);
-            check(rate.live().equals("24 FPS"),"after much text "+rate.live());
-
-            // As Wine prints it now, with the time in front. So the length of every turn is known.
-            File timed=new File(logs,"start_2026-12-29_10-00-00.txt");
-            rate=new FrameRate(storage,"start",began);
-            double[] clock={3456.699};
-            turn(timed,clock,0,0);
-            // Half a minute in town, a fight for five seconds, an area that loads for twelve, and a hitch of 1.2 seconds.
-            for(int i=0;i<20;i++)turn(timed,clock,1.51,30.1);
-            for(int i=0;i<2;i++)turn(timed,clock,2.4,11.5);
-            turn(timed,clock,12+1.5,.8);turn(timed,clock,1.5+1.2,17);
-            for(int i=0;i<20;i++)turn(timed,clock,1.51,29.9);
-            rate.look(true,false);
-            check(rate.stalls()==2&&rate.summary().equals("30 FPS, slowest 5 %: 12 · stood still 2×, loading included"),"with the time: "+rate.summary());
-            // Winlator froze it for a minute. That is neither a stall nor a slow time. The same without a lid is a stall.
-            rate.look(true,true);turn(timed,clock,60,.5);turn(timed,clock,1.51,30);rate.look(true,false);
-            check(rate.stalls()==2&&rate.live().equals("30 FPS"),"frozen: "+rate.stalls());
-            rate.look(true,false);turn(timed,clock,60,.5);rate.look(true,false);
-            check(rate.stalls()==3,"a long stall: "+rate.stalls());
-            // In the menu nobody counts them. A clock that starts anew does not either.
-            turn(timed,clock,8,2);rate.look(false,false);
-            clock[0]=5;turn(timed,clock,0,30);turn(timed,clock,1.51,30);rate.look(true,false);
-            check(rate.stalls()==3&&rate.live().equals("30 FPS"),"menu and clock: "+rate.stalls()+" "+rate.live());
-        }finally{ProfileStore.remove(storage);}
+        FrameRate rate=new FrameRate();
+        int[] now={0,0,0};
+        check(rate.live().isEmpty()&&!rate.known()&&rate.summary().isEmpty(),"before the first picture");
+        // Menus only count for the screen.
+        turn(rate,now,0,0,0,true,false);turn(rate,now,5,60,0,false,false);
+        check(rate.live().equals("60 FPS")&&!rate.known(),"menu: "+rate.live());
+        // Half a minute in town, a fight for five seconds, an area that loads for twelve, and a hitch.
+        for(int i=0;i<6;i++)turn(rate,now,5,30,0,true,false);
+        turn(rate,now,5,12,0,true,false);turn(rate,now,5,.2,1,true,false);turn(rate,now,5,0,0,true,false);turn(rate,now,5,24,1,true,false);
+        for(int i=0;i<8;i++)turn(rate,now,5,30,0,true,false);
+        check(rate.known()&&rate.summary().equals("30 FPS, slowest 5 %: 12 · stood still 2×, loading included")&&rate.live().equals("30 FPS"),rate.summary());
+        // It was frozen for a while, because nobody could see it. That is neither a stall nor a slow time.
+        turn(rate,now,5,3,1,true,true);check(rate.live().isEmpty()&&rate.stalls()==2,"frozen "+rate.live());
+        turn(rate,now,5,0,0,true,true);turn(rate,now,5,30,0,true,false);
+        check(rate.stalls()==2&&rate.live().equals("30 FPS")&&Math.round(rate.low())==12,"after that "+rate.stalls()+" "+rate.live());
+        // In the menu nobody counts stalls. The game is opened once more, and its numbers begin anew.
+        turn(rate,now,5,20,1,false,false);check(rate.stalls()==2,"a stall in the menu");
+        now[1]=now[2]=0;turn(rate,now,5,10,0,true,false);check(Math.round(rate.low())==12&&rate.stalls()==2,"a new game "+rate.low());
+        turn(rate,now,5,40,0,true,false);check(rate.live().equals("30 FPS"),"its frame rate "+rate.live());
         // Only from the world itself, and every line of the helper once.
         Stage s=new Stage(true);
         s.line="run 10 5000 2000";s.run(10,false);s.line="run 20 15000 2000 40";s.run(10,false);
@@ -339,12 +303,10 @@ public final class VitalsTest {
             check(SessionList.advice(row).isEmpty(),String.join(",",one)+": "+SessionList.advice(row));
         }
     }
-    private static void line(File log,double rate,int times)throws IOException {
-        for(int i=0;i<times;i++)write(log,String.format(Locale.US,"0118:trace:fps:win32u_vkQueuePresentKHR 0x1 @ approx %.2ffps, total 28.50fps\r\n",rate));
-    }
-    /** One turn of Wine's counter: how long it was, and how many pictures a second. */
-    private static void turn(File log,double[] clock,double took,double rate)throws IOException {
-        write(log,String.format(Locale.US,"%7.3f:0134:trace:fps:win32u_vkQueuePresentKHR 0x55db1223e300 @ approx %.2ffps, total 28.50fps\r\n",clock[0]+=took,rate));
+    /** So many seconds with so many pictures in each, and so many new stalls. */
+    private static void turn(FrameRate rate,int[] now,double took,double pictures,int stalls,boolean playing,boolean frozen){
+        now[0]+=took*1000;now[1]+=Math.round(took*pictures);now[2]+=stalls;
+        rate.look(now[0],now[1],now[2],playing,frozen);
     }
     private static void write(File file,String text)throws IOException {Files.write(file.toPath(),text.getBytes(StandardCharsets.UTF_8),StandardOpenOption.CREATE,StandardOpenOption.APPEND);}
 
@@ -465,7 +427,7 @@ public final class VitalsTest {
         // While the game is still starting: it has to close as well, and the player has to know.
         s=new Stage(true);
         s.line="wait";s.temperature=480;s.answer=999999;
-        check(s.run(60,false)>0&&s.closes==1&&s.warnings.size()==1&&s.warnings.get(0).contains("close it now"),"heat at the start: "+s.closes+" "+s.warnings);
+        check(s.run(60,false)>0&&s.closes==1&&s.warnings.size()==1&&s.warnings.get(0).equals("Too hot. Your progress is being saved."),"heat at the start: "+s.closes+" "+s.warnings);
         // Android's own verdict counts too, first as a warning. The guard can be switched off.
         s=new Stage(true);
         s.counting=true;s.heat=2;check(s.run(120,false)==-1&&s.warnings.isEmpty(),"some throttling is normal");
@@ -558,6 +520,7 @@ public final class VitalsTest {
     public static void main(String[] args)throws Exception {
         if(args.length>0){hold(args[0]);return;}
         client=Files.createTempDirectory("e4-vitals").toFile();
+        box=new File(client,"box");
         try{
             measuring();states();lost();endings();frames();world();lid();table();heat();sensors();cores();pinned();
             System.out.println("Session watch passed: power, heat, every way a game ends, the server's log, the table of sessions, sensors and the kinds of cores");

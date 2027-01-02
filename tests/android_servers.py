@@ -60,7 +60,7 @@ def stopped(result):
 
 def offered(pack):
     """A package without a release, as a file that Android's file picker would hand over."""
-    name = 'exile-server-arm64.zip'
+    name = Path(pack).name
     ui.adb('push', pack, '/sdcard/Download/' + name)
     ui.adb('shell', 'content call --uri content://media --method scan_file --arg /storage/emulated/0/Download/' + name)
     known = ui.adb('shell', "content query --uri content://media/external/file --projection _id --where \"_display_name='%s'\"" % name).decode()

@@ -6,15 +6,18 @@ android {
     ndkVersion '27.2.12479018'
     defaultConfig {
         applicationId 'io.github.russianranger.exile4android'
-        minSdk 30
-        targetSdk 35
+        // The screen of the game uses what Android 13 brought for its compositor.
+        minSdk 33
+        // Newer targets may not run programs out of the data of an app, and Wine with its libraries is such a program.
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk 28
         // Releases are ARM64. Only the emulator test passes -Pabi=x86_64.
         ndk { abiFilters project.findProperty('abi') ?: 'arm64-v8a' }
     }
     flavorDimensions 'install'
     productFlavors {
         first { dimension 'install'; versionCode 3; versionName '0.1.2' }
-        update { dimension 'install'; versionCode 13; versionName '0.9.0' }
+        update { dimension 'install'; versionCode 14; versionName '0.10.0' }
     }
     buildTypes {
         debug { applicationIdSuffix '.debug' }
@@ -25,15 +28,18 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    // The display server inside the app, see third_party/winlator/README.md.
+    sourceSets { main { java.srcDirs += file('../third_party/winlator/java') } }
     packaging {
-        jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libproot*.so','**/libframes.so'] }
+        // Wine loads some of them by their paths, so they have to be files.
+        jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/*.so'] }
     }
-    lint { abortOnError true; checkReleaseBuilds true }
+    lint { abortOnError true; checkReleaseBuilds true; disable 'ExpiredTargetSdkVersion' }
 }
 
 tasks.matching { it.name == 'preFirstReleaseBuild' || it.name == 'preUpdateReleaseBuild' }.configureEach {
     doFirst {
-        ['libproot.so','libproot-loader.so','libframes.so'].each { n ->
+        ['libproot.so','libproot-loader.so','libscreen.so','libandroid-sysvshm.so','libpad.so','libasound_module_pcm_aaudio.so'].each { n ->
             if (!file("src/main/jniLibs/arm64-v8a/$n").isFile()) throw new GradleException("Run bash tools/build_native.sh first")
         }
         if (!file('src/main/assets/watch.exe').isFile()) throw new GradleException("Run bash tools/build_helper.sh first")

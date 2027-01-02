@@ -72,8 +72,8 @@ __pycache__/
 *.p8
 app/src/main/jniLibs/
 
-# The only bundled ZIP is the scrubbed stock Wine test template.
-!app/src/main/assets/wine-template.zip
+# The only ZIP in here: an empty Windows folder, made by packaging/windows/make_template.py.
+!packaging/windows/template/windows.zip
 
 # Test builds of PRoot for the emulator
 app/src/debug/jniLibs/

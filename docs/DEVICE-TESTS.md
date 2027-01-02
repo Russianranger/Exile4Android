@@ -2,19 +2,33 @@
 
 Start with [Play on the Thor](PLAY.md). Whether the real game starts that way is the current open check.
 
-## Next session with 0.9.0
+## What the Thor has shown
+
+| Date | Version | Result |
+| --- | --- | --- |
+| December 2026 | 0.1.1 | Both packages were verified and installed. The server tools ran in 1.824 s. The Windows runtime of that time stopped while Wine set itself up. 0.10.0 has another one. |
+| January 1, 2027 | 0.9.0 | **The servers work.** They were downloaded and installed in 20 s. The first start took 25.4 s, the second 9.9 s, and the save was confirmed 0.3 s after the wish to stop. With nobody connected they need 0.66 % of one core, PRoot 0.19 %, and 719 MB of memory. |
+
+The report of that day also answers what the app had to guess before:
+
+- PRoot runs in its fast mode. The check takes 857 ms, and 1615 ms in the other mode.
+- Cool mode finds the three small cores 0 to 2. They reach 2016 MHz, the cores 3 to 6 reach 2803, and core 7 reaches 3187.
+- Battery and processor temperature can be read, from four sensors. The current is in microamperes.
+- The device has `/dev/ashmem`, and 169 GB of the internal storage were free.
+
+## Next session with 0.10.0
 
 The Thor's fan does not work at the moment. The first four steps hardly warm it up. Each one ends with something to look at, and **Diagnostics → Export diagnostics** after any of them already helps. Begin with a character that may get lost, and keep a copy of the client if there is space for it.
 
 | Step | Do | Look at |
 | --- | --- | --- |
-| 1. No load | Install the app and the server, choose the game folder. Nothing in the folder changes. 0.9.0 goes over 0.6.0 and everything after it. A test app of version 0.5.1 or older has to be uninstalled first, this one last time, and [its copies checked before that](PLAY.md#set-it-up-once). | The version it found. The report says whether the login list of the real archive was recognized, which cores cool mode would use, and whether the battery's and the processor's gauges can be read. |
+| 1. No load | Install the app over 0.9.0 and choose the game folder. Nothing in the folder changes. | Whether Play Protect has said something, and whether the local server is still there. The version that the app found. The report says whether the login list of the real archive was recognized. |
 | 2. Little load | Only for a game that is still in a ZIP file: **Unpack a ZIP** in cool mode, with the Thor on a table. Cancel once in the middle of it, then **Go on**. | How many MB in a second, how long in all, and how warm it gets. It goes on where it was. The report names the kind of ZIP and the times. |
-| 3. No load | Install Winlator 5.1, answer its questions, pick the DXVK version and switch on **Enable Wine debug**, as in [Play on the Thor](PLAY.md#set-it-up-once). Then press **Test** on the app's Winlator card, once with the stick and a button. | A bar that moves without jumps, a tone, the way back to the app. The card should name the Adreno 740 and 30 pictures a second, say that the controller works and that the app measures the frame rate, and nothing about translation. It would also say if the game could not reach the servers or not open its archive, or if one of the two was not tested. Below that stands a first estimate: how much of a Steam Deck core's work one core does in cool mode and at full speed. About 60 to 75 % and nearly 100 % are expected. |
+| 3. No load | Download the Windows runtime and press **Test** on its card, as in [Play on the Thor](PLAY.md#set-it-up-once), once with the stick and a button. | A bar that moves without jumps, a tone, the way back to the app. The card should name Turnip and the Adreno 740 and 30 pictures a second, and say that the controller works. If Turnip fails, the screen opens a second time with the device's own driver, and the card tells about both. It would also say if the game could not reach the servers or not open its archive, or if one of the two was not tested. Below that stands a first estimate: how much of a Steam Deck core's work one core does in cool mode and at full speed. About 60 to 75 % and nearly 100 % are expected. |
 | 4. Little load | **Prepare** in cool mode, with the Thor on a table. It runs on the three small cores. | How long it takes, and how warm it gets. The heat guard ends it at 47 °C battery temperature. |
-| 5. First start | **Play**, two or three minutes at most without a fan. Log in, make a character. | Does the game open, with a picture, sound and controls? Frame rate, watts and temperature in Winlator's overlay, and the frame rate in this app's notification. |
-| 6. Lid | Close the lid for some minutes while the character stands in town, then open it. | The game goes on where it was, and so does its sound. The line of the session says how long the screen was off and how long the Thor slept, unless it was charging. The details below it say **lid closed 1×, saved each time**. If the game ends a second or two after the lid has opened, the report says whether the Thor lacks the kind of memory that Winlator needs for this. |
-| 7. End | Quit in the game's own menu. | Winlator closes and the app comes back. Its result, and the line under **Diagnostics → Game sessions**. |
+| 5. First start | **Play**, two or three minutes at most without a fan. Log in, make a character. | Does the game open, with a picture, sound and controls? Frame rate, watts and temperature in the corner of the picture. The menu behind **Back**, and its keyboard. Does the controller vibrate when the game wants it to? |
+| 6. Lid | Close the lid for some minutes while the character stands in town, then open it. | The game goes on where it was, and so does its sound. The line of the session says how long the screen was off and how long the Thor slept, unless it was charging. The details below it say **lid closed 1×, saved each time**. |
+| 7. End | Quit in the game's own menu. | The app's page comes back. Its result, and the line under **Diagnostics → Game sessions**. |
 | 8. Progress | Note the level, put a rare thing into the stash and finish a quest. Quit, switch on airplane mode, restart the Thor and play again. Quit, go back to the copy from before the quest under **Backups**, and look. Then go forward again to the newest copy of the later state. | Level, stash and quest are there after the restart, each thing once. After going back they are as they were then, and after going forward as they were last. Both times the newest copy under **Backups** is the state that came back, and the one after it the state that was replaced. |
 | 9. Elsewhere | **Backups → Save elsewhere**, on the memory card or a cloud drive. | The app says that the copy can be read there. |
 | 10. Offline | Five starts in airplane mode, one of them after a restart. | Five times to the character's place without a download. The times from **Play** to the login screen and to the world. |
@@ -22,11 +36,7 @@ The Thor's fan does not work at the moment. The first four steps hardly warm it 
 | 12. Fight | 30 minutes of fighting with the best settings, at 1280 × 720. Then ten minutes of the same at 1920 × 1080. | No warning, no late server, memory that stops growing. The usual rate, the slowest 5 % and the stalls, at both sizes. Note whether dynamic resolution was on, and both frame limits. |
 | 13. 60 FPS | Only if 30 FPS holds with room to spare: both limits at 60, ten minutes in the same area. | The same, and what it costs in watts. This counts for itself. |
 
-Start with the [foundation walkthrough](FOUNDATION.md). The first Thor session on 0.1.1 verified both downloads, passed the local server probe and stopped at Wine initialization. Use 0.1.2 to retest Windows. The initial preview covers updates, runtime probes and disposable profiles. The campaign and real-save checks below require later builds. All performance thresholds are targets.
-
-## Immediate Windows retest
-
-Keep the existing installation. In airplane mode with Wi-Fi off, run **Setup → Windows runtime → Run test** and export a report. On success, repeat once in the same frame mode to isolate Wine reuse. The report should include `REUSE` or “Reusing verified Wine environment” on the second start. Check the moving bar, stick, A button and click on each start. Then compare the other presentation mode. Save the first failure report before further changes.
+The [foundation walkthrough](FOUNDATION.md) belongs to the signed 0.1.2. All performance thresholds below are targets.
 
 ## Session record
 

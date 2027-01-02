@@ -1,22 +1,20 @@
 /*
- * Runs beside the game inside Winlator, without a window. It tells the app that the game runs and how it ended, what it
- * costs, and closes it when the app asks. The app cannot see into Winlator, but both see the game folder.
+ * Starts the game inside the app's own Windows and stays beside it, without a window. It tells the app that the game runs and
+ * how it ended, what it costs, and closes it when the app asks. "watch.exe play <folder of the game>"
  *
- * It starts nothing and holds nothing: if this program fails, the game goes on without it. "watch.exe check" does something
- * else, see check.c.
+ * Nothing of the game depends on it: if this program fails, the game goes on. "watch.exe check" does something else, see
+ * check.c.
  *
  *   game.status   one line, replaced every ten seconds:
- *                 wait                        looking for the game
+ *                 wait                        about to start the game
  *                 none                        it did not start
  *                 run <s> <cpu ms> <MB> <%>   it runs. The last one says how much of a core its busiest thread has used
  *                                             since the line before. That is missing in the first two lines
  *                 crash <s> <cpu ms> <MB>     it has crashed, and Wine still shows that
  *                 end <s> <cpu ms> <MB> <exit code, hexadecimal>
  *   game.close    from the app: close the game, also one that is only just starting. The app deletes it before a start.
- *   game.settings how the game has left its settings for picture, sound and network. Nothing else of that file leaves
- *                 Winlator, because it also holds the saved login.
- *   game.lock     locked for as long as this program lives, also while Winlator has frozen everything. So the app can tell a
- *                 game that waits from one that is gone, after Winlator's own Exit for example.
+ *   game.lock     locked for as long as this program lives, also while the app has frozen everything. So the app can tell a
+ *                 game that waits from one that is gone.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -113,7 +111,25 @@ static void end(DWORD id)
     if (program) TerminateProcess(program, 1), WaitForSingleObject(program, 2000), CloseHandle(program);
 }
 
-/* Waits up to so many looks for the game, and opens it. */
+/* Starts the game in its own folder, as its starter on a PC would. */
+static HANDLE launch(const char *folder, DWORD *id)
+{
+    WCHAR place[MAX_PATH - 40], program[MAX_PATH], line[MAX_PATH + 60];
+    STARTUPINFOW start = {.cb = sizeof start};
+    PROCESS_INFORMATION game;
+    /* It comes in quotes, because there are spaces in its name. */
+    int length = MultiByteToWideChar(CP_ACP, 0, folder + (*folder == '"'), -1, place, MAX_PATH - 40);
+    if (length < 2) return NULL;
+    if (place[length - 2] == '"') place[length - 2] = 0;
+    wsprintfW(program, L"%s\\%s", place, GAME);
+    wsprintfW(line, L"\"%s\" --patching-server 127.0.0.1:12995", program);
+    if (!CreateProcessW(program, line, NULL, NULL, FALSE, 0, NULL, place, &start, &game)) return NULL;
+    CloseHandle(game.hThread);
+    *id = game.dwProcessId;
+    return game.hProcess;
+}
+
+/* Waits up to so many looks for a game that somebody else has started, and opens it. */
 static HANDLE await(DWORD *id, int looks)
 {
     HANDLE game = NULL;
@@ -124,78 +140,13 @@ static HANDLE await(DWORD *id, int looks)
     return game;
 }
 
-/*
- * Winlator closes when no program is left that began after its own starter. It counts Wine's services as well, and those
- * stay for good, so the player would be left with an empty desktop. Two of them always begin later, and in a new container
- * others can. This ends them if nothing else is open. Otherwise it says so, and watch_left.log names the programs.
- */
-static BOOL others(void)
-{
-    static const WCHAR *const services[] = {L"rpcss.exe", L"tabtip.exe", L"services.exe", L"winedevice.exe", L"plugplay.exe", L"svchost.exe", L"conhost.exe"};
-    DWORD starter = find(L"winhandler.exe", 0), found[16], written;
-    PROCESSENTRY32W e = {.dwSize = sizeof e};
-    int count = 0;
-    HANDLE log = NULL, all = starter ? CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) : INVALID_HANDLE_VALUE;
-    DeleteFileW(L"watch_left.log");
-    if (all == INVALID_HANDLE_VALUE) return FALSE;
-    for (BOOL more = Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) {
-        unsigned i = 0;
-        char name[MAX_PATH * 3 + 2];
-        if (e.th32ProcessID <= starter || e.th32ProcessID == GetCurrentProcessId()) continue;
-        while (i < sizeof services / sizeof *services && lstrcmpiW(e.szExeFile, services[i])) i++;
-        if (i < sizeof services / sizeof *services) {
-            if (count < 16) found[count++] = e.th32ProcessID;
-            continue;
-        }
-        if (!log) log = CreateFileW(L"watch_left.log", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
-        if ((i = WideCharToMultiByte(CP_UTF8, 0, e.szExeFile, -1, name, MAX_PATH * 3, NULL, NULL))) {
-            name[i - 1] = '\r', name[i] = '\n';
-            WriteFile(log, name, i + 1, &written, NULL);
-        }
-    }
-    CloseHandle(all);
-    if (log) CloseHandle(log);   /* Also if the file could not be made. */
-    else while (count) end(found[--count]);
-    return log != NULL;
-}
-
-/* What the game has started may need some seconds more. What the player has started stays open, and so does Winlator. */
-static void leave(void)
-{
-    for (int look = 0; others() && look < 10; look++) Sleep(LOOK);
-}
-
-static void settings(void)
-{
-    static const char *const wanted[] = {"[DISPLAY]", "[SOUND]", "[NETWORKING]"};
-    static char text[(1 << 17) + 16];   /* Always ends with zeros. */
-    WCHAR path[MAX_PATH + 80];
-    DWORD size = 0, written;
-    BOOL take = FALSE;
-    if (!ExpandEnvironmentStringsW(L"%USERPROFILE%\\Documents\\My Games\\Path of Exile\\production_Config.ini", path, MAX_PATH + 80)) return;
-    HANDLE in = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
-    if (in == INVALID_HANDLE_VALUE) return;
-    ReadFile(in, text, 1 << 17, &size, NULL);
-    CloseHandle(in);
-    HANDLE out = CreateFileW(L"game.settings", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
-    if (out == INVALID_HANDLE_VALUE) return;
-    for (char *line = text, *next; line < text + size; line = next) {
-        for (next = line; next < text + size && *next++ != '\n';) {}
-        if (!memcmp(line, "\xef\xbb\xbf", 3)) line += 3;   /* The mark at the start of the file */
-        if (*line == '[') {
-            take = FALSE;
-            for (int i = 0; i < 3; i++) take |= !memcmp(line, wanted[i], strlen(wanted[i]));
-        }
-        if (take) WriteFile(out, line, (DWORD)(next - line), &written, NULL);
-    }
-    CloseHandle(out);
-}
+static int asked;   /* So many windows have got the wish to close. */
 
 static BOOL CALLBACK close_window(HWND window, LPARAM id)
 {
     DWORD owner = 0;
     GetWindowThreadProcessId(window, &owner);
-    if (owner == (DWORD)id && IsWindowVisible(window)) PostMessageW(window, WM_CLOSE, 0, 0);
+    if (owner == (DWORD)id && IsWindowVisible(window) && PostMessageW(window, WM_CLOSE, 0, 0)) asked++;
     return TRUE;
 }
 
@@ -229,7 +180,7 @@ static void supervise(int limit)
 
 int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
 {
-    ULONGLONG since = 0;
+    ULONGLONG since = 0, last, now;
     DWORD id = 0;
     HANDLE game;
     (void)none, (void)show;
@@ -238,25 +189,26 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
         return 0;
     }
     if (!strncmp(arguments, "speed ", 6)) return speed(arguments + 6);
-    if (*arguments) {   /* "check", and perhaps for how many seconds at most */
+    if (strncmp(arguments, "play ", 5)) {   /* "check", and perhaps for how many seconds at most */
         const char *limit = arguments;
         while (*limit && *limit != ' ') limit++;
         supervise(*limit ? atoi(limit) : 90);
-        leave();
         return 0;
     }
     hold();
     tell("wait", NULL, 0, "");
-    /* The game starts right before this. Winlator stays open as long as any program runs, so do not wait for long. */
-    if (!(game = await(&id, 30))) {
+    if (!(game = launch(arguments + 5, &id))) {
         tell("none", NULL, 0, "");
-        leave();
         return 1;
     }
-    since = GetTickCount64();
+    last = since = GetTickCount64();
     tell("run", game, since, "");
     for (int look = 1, closing = 0, crashed = 0;; look++) {
         DWORD wait = WaitForSingleObject(game, LOOK), code = 0;
+        /* The app keeps all of this still while nobody can see the game. That is no time of play. The clock of Windows can take
+           a moment to notice, so this leaves no gap between two looks at it. */
+        if ((now = GetTickCount64()) - last > 5 * LOOK) since += now - last - LOOK;
+        last = now;
         if (wait == WAIT_OBJECT_0) {
             char more[16];
             DWORD other = 0;
@@ -274,8 +226,6 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
             /* The debugger shows a crash and waits for the player. The app tells him. */
             if ((id = find(DEBUGGER, id))) end(id);
             DeleteFileW(L"game.close");
-            settings();
-            leave();
             return 0;
         }
         if (wait == WAIT_FAILED) return 2;
@@ -286,8 +236,8 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE none, LPSTR arguments, int show)
             tell(crashed ? "crash" : "run", game, since, crashed ? "" : busiest);
         }
         if (!closing && GetFileAttributesW(L"game.close") == INVALID_FILE_ATTRIBUTES) continue;
-        /* First the way the player would do it, and only then by force. */
-        if (closing++ == 0) EnumWindows(close_window, (LPARAM)id);
-        else if (crashed || closing > 15) TerminateProcess(game, 1);
+        /* First the way the player would do it, as soon as there is a window, and only then by force. */
+        if (!asked) EnumWindows(close_window, (LPARAM)id);
+        if (closing++ && (crashed || closing > 15)) TerminateProcess(game, 1);
     }
 }

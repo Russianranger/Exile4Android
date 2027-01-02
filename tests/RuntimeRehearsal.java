@@ -21,24 +21,23 @@ public final class RuntimeRehearsal {
         return new Events(){
             public void status(String text){System.out.println("  "+text);}
             public void detail(String note){System.out.println("  "+note);notes.incrementAndGet();}
-            public void progress(String text,boolean frames){}
+            public void progress(String text){}
             public void check()throws InterruptedIOException {
                 if(cancelAfter>0&&notes.get()>=cancelAfter)throw new InterruptedIOException();
             }
         };
     }
-    /** Arguments: server or windows, proot, runtime folder, work folder, fast or compatibility, package hash, notes until cancel. */
+    /** Arguments: proot, runtime folder, work folder, fast or compatibility, notes until cancel. */
     public static void main(String[] args)throws Exception {
-        boolean server=args[0].equals("server"),fast=args[4].equals("fast");
-        File root=new File(args[2]),work=new File(args[3]),session=new File(work,"session");
+        File root=new File(args[1]),work=new File(args[2]),session=new File(work,"session");
         ProfileStore.remove(session);ProfileStore.mkdir(session);
-        RuntimeTest test=new RuntimeTest(new Runner(device(new File("app/src/main/assets")),events(Integer.parseInt(args[6])),
-            new File(args[1]),new File(System.getenv("PROOT_LOADER")),root,session,new File(work,"t")));
+        RuntimeTest test=new RuntimeTest(new Runner(device(new File("app/src/main/assets")),events(Integer.parseInt(args[4])),
+            new File(args[0]),new File(System.getenv("PROOT_LOADER")),root,session,new File(work,"t")));
         String result="passed";
-        try{if(server)test.server(fast);else test.windows(fast,args[5]);}
+        try{test.server(args[3].equals("fast"));}
         catch(InterruptedIOException cancelled){result="cancelled";}
         catch(Stop stopped){result=stopped.getMessage();}
-        finally{new RunLogs(new File(work,"logs")).collect(args[0],session);}
+        finally{new RunLogs(new File(work,"logs")).collect("server",session);}
         System.out.println("Summary: "+test.summary);
         System.out.println("Result: "+result);
         System.out.println("Programs left running: "+left());
@@ -46,7 +45,7 @@ public final class RuntimeRehearsal {
     static long left()throws IOException {
         try(java.util.stream.Stream<Path> all=Files.list(Paths.get("/proc"))){
             return all.filter(p->p.getFileName().toString().matches("[0-9]+")).filter(p->{
-                try{return new String(Files.readAllBytes(p.resolve("cmdline"))).matches("(?s).*(GameServer[.]|LocalExile|GamePack|ooz_worker|/opt/wine|wineserver|Xtigervnc|proot_check|server_session).*");}
+                try{return new String(Files.readAllBytes(p.resolve("cmdline"))).matches("(?s).*(GameServer[.]|LocalExile|GamePack|ooz_worker|proot_check|server_session).*");}
                 catch(IOException gone){return false;}
             }).count();
         }

@@ -15,6 +15,12 @@ def clean(s):
         raise ValueError("Non-canonical name " + s)
     return s
 
+def entry_for(name):
+    """Without the time of the build, so that the same input always gives the same package."""
+    info = zipfile.ZipInfo(name)
+    info.compress_type, info._compresslevel = zipfile.ZIP_DEFLATED, 4
+    return info
+
 def pack(source, target, component):
     names, links, modes = set(), {}, []
     size = 0
@@ -40,7 +46,7 @@ def pack(source, target, component):
                 clean(absolute)
                 links[name] = posixpath.relpath(absolute,base)
             elif entry.isfile() or entry.islnk():
-                with root.extractfile(entry) as src, z.open("root/"+name,"w",force_zip64=True) as dst:
+                with root.extractfile(entry) as src, z.open(entry_for("root/"+name),"w",force_zip64=True) as dst:
                     shutil.copyfileobj(src,dst,1024*512)
                 size += z.getinfo("root/"+name).file_size
                 if entry.mode & 0o111:
@@ -56,7 +62,7 @@ def pack(source, target, component):
                     raise ValueError("Symlink parent " + name)
                 parent = posixpath.dirname(parent)
         records = [f"E4A1\t{component}\t{size}"] + modes + ["l\t"+k+"\t"+v for k,v in links.items()]
-        z.writestr("layout.tsv", "\n".join(records)+"\n")
+        z.writestr(entry_for("layout.tsv"), "\n".join(records)+"\n")
     with zipfile.ZipFile(target) as package:
         if package.testzip():
             raise ValueError("Bad ZIP CRC")

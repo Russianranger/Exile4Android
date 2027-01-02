@@ -114,7 +114,7 @@ final class LocalGame {
                 File[] pack=new File(profile,"data").listFiles(f->f.getName().matches("game-files[.]zip[.].*[.]tmp"));
                 if(pack!=null&&pack.length>0)progress.packed(pack[0].length());
                 String next=progress.status(now);
-                if(!next.equals(shown[0]))run.events.progress(shown[0]=next,false);
+                if(!next.equals(shown[0]))run.events.progress(shown[0]=next);
             },line->{
                 String note=progress.accept(line,run.device.now());
                 if(note!=null)run.events.detail(note);
@@ -177,7 +177,7 @@ final class LocalGame {
                     try{guest.signal(GATEWAY,SIGINT);}catch(Exception refused){run.events.detail("Not possible · "+refused.getClass().getSimpleName());}
                 }
                 String next=progress.status(now);
-                if(!next.equals(shown[0]))run.events.progress(shown[0]=next,false);
+                if(!next.equals(shown[0]))run.events.progress(shown[0]=next);
             },line->{
                 String note=progress.accept(line,run.device.now());
                 if(note!=null)run.events.detail(note);

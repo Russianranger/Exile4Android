@@ -21,22 +21,17 @@ public final class Home extends Activity {
     static final int BG=0xff0d1218,CARD=0xff15202a,DIM=0xffafbec9,WHITE=0xfff4efe4,
             GOLD=0xffefc17d,SEA=0xff84d9c3,EDGE=0xff2b3944,ERR=0xfffca189;
     static final String[] TABS={"Play","Setup","Backups","Diagnostics"};
-    /** The one that tests/real_winlator.sh runs. */
-    static final String WINLATOR="https://github.com/StevenMXZ/Winlator-Ludashi/releases/tag/5.1";
     private static final int PICK_FILE=80,PICK_FOLDER=81,PICK_PLACE=82;
     int tab,epoch=-1,focus=-1;
     /** Android's settings are open for the permission that the folder picker needs next. */
     boolean asking;
-    /** Since when Winlator is open for its test, or 0. */
-    long checking;
-    /** What the test looks for on the network. It outlives a new start of this screen. */
-    static WinlatorCheck.Answer answer;
-    long opened;
-    List<String> winlators=new ArrayList<>();
+    /** The test that is open, 1 or 2, when it began, and how far the first one came. See {@link #tested}. */
+    private int testing,reach;
+    private long asked;
     boolean compact;
     String pending="";
     SharedPreferences prefs;
-    FramePanel panel;
+    Windows windows;
     LinearLayout page,nav;
     TextView status;
     /** Power and heat during a session, on the Play page only. */
@@ -127,8 +122,8 @@ public final class Home extends Activity {
         }
     }
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);prefs=Session.prefs(this);
-        if(state!=null){tab=state.getInt("tab");pending=state.getString("pending","");asking=state.getBoolean("asking");checking=state.getLong("checking");}
+        super.onCreate(state);prefs=Session.prefs(this);windows=RuntimePack.windows(this);
+        if(state!=null){tab=state.getInt("tab");pending=state.getString("pending","");asking=state.getBoolean("asking");testing=state.getInt("testing");reach=state.getInt("reach");}
         if(!Session.busy.get()&&prefs.getBoolean("interrupted",false)){
             String op=prefs.getString("lastOp","");
             // Whatever it was, the next start of the servers must not find the databases of two different states.
@@ -145,16 +140,15 @@ public final class Home extends Activity {
         if(!Session.busy.get()&&new File(getNoBackupFilesDir(),"test-profile/current").isFile())Session.request(this,"refresh",null);
         render(false);
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("pending",pending);b.putBoolean("asking",asking);b.putLong("checking",checking);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("pending",pending);b.putBoolean("asking",asking);b.putInt("testing",testing);b.putInt("reach",reach);}
     private final Runnable tick=new Runnable(){
         @Override public void run(){
-            if(epoch!=Session.change||(panel==null&&showProbe()))render(true);
+            if(epoch!=Session.change)render(true);
             if(Session.busy.get())status.setText(Session.progress);
             if(live!=null&&Session.ready)live.setText(vitals());
             if(below()&&panel()!=quiet)render(true);
-            // Down there this screen stays awake during the test, so it never comes back to it.
-            if(checking>0&&below())checked(SystemClock.elapsedRealtime()-checking>130000);
             if(Session.launch&&Session.ready){Session.launch=false;openGame();}
+            if(testing>0)tested();
             main.postDelayed(this,Session.ready?1000:200);
         }
     };
@@ -167,25 +161,15 @@ public final class Home extends Activity {
         return null;
     }
     /** The game runs and this app lies below it. */
-    boolean panel(){
-        File client=Session.client(this);
-        return below()&&Session.ready&&client!=null&&GameState.read(client).runs();
+    boolean panel(){return below()&&Session.ready&&GameState.read(windows.box).runs();}
+    /** Brings the open game to the front of the upper screen. */
+    void front(){if(Session.choice!=null)show(Session.choice,false);}
+    private void show(Windows.Choice choice,boolean again){
+        // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
+        startActivity(GameScreen.play(this,Session.client(this),choice,again,prefs.getBoolean("numbers",true)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
     }
-    /** Brings the open game to the front of the upper screen. Winlator changes nothing about it by this. */
-    void front(){
-        try{startActivity(winlator(prefs.getString("winlator",""),Winlator.file(Session.client(this))),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());}
-        catch(ActivityNotFoundException|SecurityException gone){/* It has just been removed. */}
-    }
-    Intent winlator(String name,File shortcut){
-        return new Intent().setClassName(name,Winlator.SCREEN).putExtra("shortcut_path",shortcut.getPath())
-            .putExtra("shortcut_name","Path of Exile").putExtra("container_id",prefs.getInt("container",1));
-    }
-    /** The game closes first, and it can do that only while nothing covers it. Then the servers save. */
-    void stopSession(){
-        File client=Session.client(this);
-        if(Session.covered&&Session.ready&&client!=null&&GameState.read(client).runs()){Session.covered=false;front();}
-        Session.stop(this);
-    }
+    /** The game closes first. Then the servers save. */
+    void stopSession(){Session.stop(this);}
     /** While the game runs, this app is a panel there: it shows power and heat, and stops the game without freezing it. */
     void moveBelow(){
         Display other=other();
@@ -195,8 +179,7 @@ public final class Home extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
-        Session.covered=!below()&&!isInMultiWindowMode();
-        winlators=findWinlator();
+        windows=RuntimePack.windows(this);
         if(asking){
             asking=false;
             if(!FolderAccess.granted())say("Without access to all files the app cannot use your game folder.");
@@ -204,17 +187,10 @@ public final class Home extends Activity {
         }
         // Whatever comes to a screen last also gets the sticks and buttons. Those belong to the game.
         if(panel())front();
-        // Winlator says nothing when it lacks the container: its screen just closes again.
-        if(opened>0&&SystemClock.elapsedRealtime()-opened<5000&&Session.ready&&!GameState.read(Session.client(this)).runs())
-            confirm("The game did not start?","Winlator closed at once. Either it has no container "+prefs.getInt("container",1)+", or it was still busy with it. Close Winlator completely, open it again and look under Containers. Then try once more.","Open Winlator",this::openWinlator);
-        opened=0;
-        if(checking>0&&!below())checked(true);
         render(true);main.post(tick);
     }
-    @Override protected void onPause(){Session.covered=false;main.removeCallbacks(tick);super.onPause();}
-    @Override public boolean dispatchGenericMotionEvent(MotionEvent e){return (panel!=null&&panel.stick(e))||super.dispatchGenericMotionEvent(e);}
+    @Override protected void onPause(){main.removeCallbacks(tick);super.onPause();}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
-        if(panel!=null&&panel.key(e))return true;
         if(e.getAction()==KeyEvent.ACTION_DOWN){
             if(e.getKeyCode()==KeyEvent.KEYCODE_BUTTON_L1){navigate((tab+3)%4);return true;}
             if(e.getKeyCode()==KeyEvent.KEYCODE_BUTTON_R1){navigate((tab+1)%4);return true;}
@@ -222,10 +198,9 @@ public final class Home extends Activity {
         }
         return super.dispatchKeyEvent(e);
     }
-    boolean showProbe(){return "probe-windows".equals(Session.action)&&Session.busy.get()&&Session.frames;}
     void render(boolean retain){
         int y=retain&&scroll!=null?scroll.getScrollY():0;
-        panel=null;live=null;epoch=Session.change;
+        live=null;epoch=Session.change;
         // Keep the picture on during a test. Installs only need the processor, and the service sees to that.
         if(Session.busy.get()&&(Session.action.startsWith("probe")||Session.playing()&&!Session.ready))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -267,7 +242,7 @@ public final class Home extends Activity {
         badge.setLetterSpacing(.09f);gap(body,compact?8:13);
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(true);
         page=layout(false);scroll.addView(page,-1,-2);flex(body,scroll);
-        if(showProbe())probePage();else switch(tab){
+        switch(tab){
             case 1:setup();break;
             case 2:backups();break;
             case 3:diagnostics();break;
@@ -282,7 +257,7 @@ public final class Home extends Activity {
         if(busy&&Session.cancellable()&&!(tab==0&&Session.ready))button(bottom,Session.ready?"Save and stop":"Cancel",false,this::stopSession);
         setContentView(base);
         if(focus>=0&&nav.getChildCount()>2+focus*2){nav.getChildAt(2+focus*2).requestFocus();focus=-1;}
-        if(y>0&&!showProbe())scroll.post(()->scroll.scrollTo(0,y));
+        if(y>0)scroll.post(()->scroll.scrollTo(0,y));
     }
     String readiness(RuntimePack r){
         if(!r.installed(this))return r.outdated(this)?"New version to download":"Setup required";
@@ -295,7 +270,7 @@ public final class Home extends Activity {
         if(client==null)return prefs.contains("zip")?"Step 2 of 3: unpack your game from its ZIP file.":"Step 2 of 3: choose the folder with your Windows game, or its ZIP file.";
         if(FolderAccess.granted()&&!client.isDirectory())return "Your game folder is not there. Insert its memory card.";
         if(!Session.prepared(this))return "Step 2 of 3: prepare your game folder"+(ClientFolder.changed(client)?" again.":".");
-        if(winlators.isEmpty())return "Step 3 of 3: install Winlator. It runs the Windows game.";
+        if(!RuntimePack.WINDOWS.installed(this))return RuntimePack.WINDOWS.outdated(this)?"Step 3 of 3: this version of the app has a newer Windows runtime. Download it.":"Step 3 of 3: install the Windows runtime. The game runs in it.";
         return null;
     }
     void play(){
@@ -315,41 +290,46 @@ public final class Home extends Activity {
             button(buttons,"Open the game",true,this::openGame);gap(buttons,8);
             button(buttons,"Save and stop",false,this::stopSession);
         }else if(missing!=null)button(buttons,"Open setup",true,()->navigate(1));
-        else job(buttons,"Play",true,()->{Session.launch=true;start("play",null);});
+        else{
+            job(buttons,"Play",true,()->{Session.launch=true;start("play",null);});
+            // Only the test finds out which graphics driver works here.
+            if(Check.read(windows.box,null)==null){gap(buttons,8);job(buttons,"Test first",false,this::testGame);}
+        }
         if(missing==null&&!below()&&other()!=null){gap(buttons,8);button(buttons,"Lower screen",false,this::moveBelow);}
         hero.addView(content,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));page.addView(hero,-1,-2);
         gap(page,10);
         if(missing!=null)return;
-        card("First login","The game asks for an email. Type your account name there, click into the password field, type the password, then click Log In. Enter does nothing. With Save Login Details ticked you do this only once.");
-        String settings=prefs.getString("settings",Winlator.DIRECTX);
-        boolean keep=settings.equals(Winlator.KEEP),applied=!keep&&Winlator.applied(Session.client(this),settings);
+        card("First login","The game asks for an email. Tap that field, press Back for the menu and choose Keyboard. Type your account name, tap the password field, type the password, then tap Log In. Enter does nothing. With Save Login Details ticked you do this only once.");
+        String settings=prefs.getString("settings",Windows.DIRECTX);
+        boolean keep=settings.equals(Windows.KEEP),again=!keep&&prefs.getBoolean("again",false),applied=!keep&&!again&&windows.applied(settings);
         int limit=limit();
-        String own=Winlator.own(Session.client(this)).getOrDefault("limit","0");
+        String own=windows.own().getOrDefault("limit","0");
         // The first settings take the limit from here. Later the game's own menu decides, and the lower limit counts.
         boolean lower=(keep||applied)&&!own.equals("0")&&(limit==0||Integer.parseInt(own)<limit);
-        LinearLayout look=card("Game settings   ·   "+(keep?"left as they are":(settings.equals(Winlator.VULKAN)?"Vulkan":"DirectX 11")+(applied?", in place":", with the next start")),
-            keep?"The game keeps its own settings file. A new one starts with DirectX 12, which Winlator does not offer by default."
-                :"Low details, 1280 × 720, "+(limit==0?"no frame limit":"at most "+limit+" FPS")+". The app puts this in place once in every Winlator container. Later changes in the game's own menu stay. Try the other renderer if the picture stays black. Each has settings, keys and a saved login of its own.");
+        LinearLayout look=card("Game settings   ·   "+(keep?"left as they are":(settings.equals(Windows.VULKAN)?"Vulkan":"DirectX 11")+(applied?", in place":", with the next start")),
+            keep?"The game keeps its own settings file. A new one starts with DirectX 12, which does not work here."
+                :"Low details, 1280 × 720, "+(limit==0?"no frame limit":"at most "+limit+" FPS")+". The app puts this in place once. Later changes in the game's own menu stay. Try the other renderer if the picture stays black. Each has settings, keys and a saved login of its own.");
         if(lower){text(look,"The game's own limit is "+own+" FPS. Raise it in its menu, under Graphics.",13,GOLD,false);gap(look,12);}
         // These only matter for the next start of the game, so they work while the servers run.
         LinearLayout choice=row(look);
         button(choice,"Change",false,()->{
-            prefs.edit().putString("settings",settings.equals(Winlator.DIRECTX)?Winlator.VULKAN:settings.equals(Winlator.VULKAN)?Winlator.KEEP:Winlator.DIRECTX).apply();render(true);
+            prefs.edit().putString("settings",settings.equals(Windows.DIRECTX)?Windows.VULKAN:settings.equals(Windows.VULKAN)?Windows.KEEP:Windows.DIRECTX).remove("again").apply();render(true);
         });
         if(applied){
             gap(choice,8);button(choice,"Apply again",false,()->confirm("Start over with these settings?","The next start of the game replaces its settings, your key bindings and the saved login with the first ones.",
-                "Start over",()->{
-                    try{new FileOutputStream(Winlator.again(Session.client(this),settings)).close();}
-                    catch(IOException e){say("The game folder cannot be changed. Check the memory card.");}
-                    render(true);
-                }));
+                "Start over",()->{prefs.edit().putBoolean("again",true).apply();render(true);}));
         }
         gap(choice,8);
         button(choice,limit==0?"No frame limit  ·  Change":"Limit "+limit+" FPS  ·  Change",false,()->{
             int next=limit==30?40:limit==40?60:limit==60?0:30;
             prefs.edit().putInt("limit",next).apply();render(true);
-            say(next==0?"Winlator no longer limits the game. The limit in the game's own menu stays."
-                :"From the next start Winlator holds the game at "+next+" FPS."+(next==30?"":" The game's own menu has a limit too, and the lower one counts."));
+            say(next==0?"The app no longer limits the game. The limit in the game's own menu stays."
+                :"From the next start the app holds the game at "+next+" FPS."+(next==30?"":" The game's own menu has a limit too, and the lower one counts."));
+        });
+        boolean numbers=prefs.getBoolean("numbers",true);
+        gap(choice,8);button(choice,numbers?"Numbers shown  ·  Change":"Numbers hidden  ·  Change",false,()->{
+            prefs.edit().putBoolean("numbers",!numbers).apply();render(true);
+            say(numbers?"From the next start the game's picture stays free.":"From the next start the corner of the picture tells frame rate, power and heat.");
         });
         if(!playing)lastSession();
     }
@@ -365,110 +345,58 @@ public final class Home extends Activity {
     /** Frames per second at most, or 0. Nothing saves more power than a low one. */
     int limit(){return prefs.getInt("limit",30);}
     String vitals(){return Session.live.isEmpty()?"Measuring power and heat":Session.live;}
-    /** Winlator variants on this device. They share the class name of the game screen, not the package name. */
-    List<String> findWinlator(){
-        List<String> found=new ArrayList<>();
-        for(android.content.pm.ResolveInfo app:getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0))
-            try{
-                String name=app.activityInfo.packageName;
-                if(!found.contains(name)&&getPackageManager().getActivityInfo(new ComponentName(name,Winlator.SCREEN),0).exported)found.add(name);
-            }catch(PackageManager.NameNotFoundException other){/* Not Winlator. */}
-        String chosen=prefs.getString("winlator","");
-        if(found.remove(chosen))found.add(0,chosen);
-        return found;
+    /** What the player has chosen for the next start. */
+    Windows.Choice choice(){
+        return new Windows.Choice(prefs.getString("settings",Windows.DIRECTX),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false),prefs.getString("driver",""));
     }
-    /** Such as "5.0". The names of its releases can be ahead of this. */
-    static String version(Context ctx,String name){
-        try{
-            String version=ctx.getPackageManager().getPackageInfo(name,0).versionName;
-            return version==null?"":version;
-        }catch(PackageManager.NameNotFoundException gone){return "";}
+    /** What the game would find on this device and how fast it is, without the game, its servers or their heat. */
+    void testGame(){
+        confirm("Test the Windows runtime?","The screen of the game opens for less than a minute. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. After twelve seconds the bar goes on in steps while the test measures how fast this device is. Then this page comes back with the result. Back opens a menu that can end it.\n\nThe game does not run, so the device hardly warms up.","Start",()->test(choice(),1));
     }
-    String appName(String name){
-        try{return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(name,0)).toString();}
-        catch(PackageManager.NameNotFoundException gone){return name;}
-    }
-    void openWinlator(){
-        Intent intent=winlators.isEmpty()?null:getPackageManager().getLaunchIntentForPackage(winlators.get(0));
-        try{startActivity(intent!=null?intent:new Intent(Intent.ACTION_VIEW,Uri.parse(WINLATOR)));}
-        catch(ActivityNotFoundException none){say("Get Winlator from "+WINLATOR);}
-    }
-    File downloads(){
-        File folder=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        try{return folder.getCanonicalFile();}catch(IOException e){return folder;}
-    }
-    static File storage(){
-        File folder=Environment.getExternalStorageDirectory();
-        try{return folder.getCanonicalFile();}catch(IOException e){return folder;}
-    }
-    /** The letter that leads to the game when it is not in Download. */
-    char drive(){
+    /** @param turn 1, or 2 for the device's own driver after Turnip has failed */
+    private void test(Windows.Choice choice,int turn){
         File client=Session.client(this);
-        return prefs.getString("drive",client!=null&&Winlator.inside(client,storage())?String.valueOf(Winlator.STORAGE):"E").charAt(0);
+        try{if(turn==1)windows.clear();else windows.aside();}catch(IOException kept){/* The new ones take their place. */}
+        testing=turn;asked=SystemClock.elapsedRealtime();
+        startActivity(GameScreen.test(this,client!=null&&FolderAccess.granted()&&client.isDirectory()?client:windows.box,choice,Cores.others(Cores.groups(),Session.cool(this))),
+            ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
     }
-    /** @param gone whether Winlator should be through with its test, whatever that has found */
-    void checked(boolean gone){
-        WinlatorCheck check=WinlatorCheck.read(Session.client(this));
-        if(!gone&&(check==null||!check.over()))return;
-        // Its pictures have left a frame rate in Winlator's log, if there is one.
-        if(check!=null&&check.draws()){
-            long began=System.currentTimeMillis()-(SystemClock.elapsedRealtime()-checking);
-            prefs.edit().putBoolean("frames",FrameRate.on(storage(),WinlatorCheck.FIRST.replaceFirst("[.].*",""),began)).apply();
-        }
-        checking=0;
-        answer(null);
-        if(check==null)
-            confirm("The test left no result","Either Winlator closed at once, because it has no container "+prefs.getInt("container",1)+". Or it did not find your game folder, because that container lacks the drive that this card names. Close Winlator completely before you try again.","Open Winlator",this::openWinlator);
+    /** Looks whether the test is over. If Turnip has failed, the device's own driver gets its turn, and the better one stays. */
+    private void tested(){
+        // Its screen has a process of its own, which ends with it. The next one needs a new one.
+        List<ActivityManager.RunningAppProcessInfo> all=getSystemService(ActivityManager.class).getRunningAppProcesses();
+        if(all!=null)for(ActivityManager.RunningAppProcessInfo process:all)if(process.processName.endsWith(":game"))return;
+        Check check=Check.read(windows.box,Session.client(this));
+        if(check==null){if(SystemClock.elapsedRealtime()-asked>20000)testing=0;return;}
+        int turn=testing;
+        testing=0;
+        // Ended by hand, it says nothing about the driver.
+        if(check.over())if(turn==1){
+            prefs.edit().remove("trouble").apply();
+            if(check.turnip()&&!check.draws()){
+                reach=check.reach();
+                prefs.edit().putString("trouble",check.text()).apply();
+                say("The graphics driver of this app does not work here. Now the test tries the one of the device.");
+                test(choice().with(Windows.OWN),2);
+                return;
+            }
+        }else if(check.reach()>reach)prefs.edit().putString("driver",Windows.OWN).apply();
         render(true);
     }
-    /** What the player has chosen for the next start. */
-    Winlator.Choice choice(){
-        return new Winlator.Choice(prefs.getString("settings",Winlator.DIRECTX),prefs.getInt("container",1),limit(),Session.cool(this)?Cores.game(Cores.groups()):"",prefs.getBoolean("quick",false));
-    }
-    private static void answer(WinlatorCheck.Answer next){
-        if(answer!=null)answer.close();
-        answer=next;
-    }
-    /** What Winlator offers the game on this device and how fast it is, without the game, its servers or their heat. */
-    void testWinlator(){
-        File client=Session.client(this);
-        confirm("Test Winlator?","Winlator opens for less than a minute. You should see a golden bar that moves and hear a short tone. The left stick moves the bar, and any button changes its color. After twelve seconds the bar goes on in steps while the test measures how fast this device is. Then this app comes back with the result. If it does not come back within two minutes, press Back and the red button.\n\nThe game does not run, so the device hardly warms up. The test leaves a few small files in the folder LocalExile in your game folder. Undo deletes them.","Start",()->{
-            try{
-                Winlator.check(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice(),Cores.others(Cores.groups(),Session.cool(this)));
-                answer(new WinlatorCheck.Answer(client));
-                startActivity(winlator(winlators.get(0),WinlatorCheck.shortcut(client)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
-                checking=SystemClock.elapsedRealtime();
-            }catch(Stop reason){say(reason.getMessage());}
-            catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
-            catch(ActivityNotFoundException|SecurityException e){answer(null);say("This Winlator does not let other apps start a game.");}
-        });
-    }
     void openGame(){
-        File client=Session.client(this);
         // The button stays for a moment after the servers have begun to stop.
-        if(!Session.ready)return;
-        if(client==null||winlators.isEmpty()){say("Winlator is not installed.");return;}
-        try{
-            Winlator.Choice choice=choice();
-            // An open game only comes to the front, with what it was started with.
-            if(!GameState.read(client).runs()){
-                // The end of the last game would end the session while this one is still starting.
-                GameState.forget(client);
-                Winlator.prepare(getAssets()::open,client,Winlator.path(client,downloads(),storage(),drive()),choice);
-                Session.choice=choice;
-            }
-            prefs.edit().putString("winlator",winlators.get(0)).apply();
-            // The game belongs on the main screen, also when this app was moved to the Thor's lower one.
-            startActivity(winlator(winlators.get(0),Winlator.file(client)),ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle());
-            opened=SystemClock.elapsedRealtime();
-        }catch(Stop reason){say(reason.getMessage());}
-        catch(IOException e){say("The game folder cannot be changed. Check its memory card.");}
-        catch(ActivityNotFoundException|SecurityException e){say("This Winlator does not let other apps start a game.");}
+        if(!Session.ready||Session.client(this)==null)return;
+        // A test is still open. It needs the same screen, and it ends by itself.
+        if(testing>0){main.postDelayed(this::openGame,1000);return;}
+        // An open game only comes to the front, with what it was started with.
+        if(Session.choice!=null&&GameState.read(windows.box).runs()){front();return;}
+        Session.choice=choice();
+        show(Session.choice,prefs.getBoolean("again",false));
+        prefs.edit().remove("again").apply();
     }
     void pickZip(){pick("zip-look",null,FolderAccess.card(this));}
     void pickFolder(){pickFolder(PICK_FOLDER);}
     void pickFolder(int request){
-        // Winlator reaches Download without any settings, so that is where to look first.
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI,
             DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:"+Environment.DIRECTORY_DOWNLOADS));
         try{startActivityForResult(intent,request);}
@@ -603,41 +531,22 @@ public final class Home extends Activity {
     }
     /** The game gets a folder of its own there. */
     void place(File parent){prefs.edit().putString("place",Unpacking.free(parent).getPath()).apply();render(true);}
-    void winlatorCard(){
-        boolean found=!winlators.isEmpty();
-        File client=Session.client(this);
-        int container=prefs.getInt("container",1);
-        boolean outside=client!=null&&!Winlator.inside(client,downloads()),builtIn=outside&&Winlator.builtIn(client,storage(),drive());
-        String detail=found?"Its first questions make container 1. Keep Proton 11 there, and allow access to all files. One more step saves power with DirectX 11: tap the pencil of that container, and under Compatibility choose the DXVK Version 2.4.1-arm64ec-gplasync. It needs no translation."
-            :"Winlator runs the Windows game. From its release 5.1 take the file bionic-vanilla.apk, 603 MB. Open it once and answer its questions. Keep Proton 11, and allow access to all files. That makes container 1. Then come back.";
-        String path=builtIn?storage().getPath():outside?client.getParent():"";
-        if(found&&outside)detail+="\n"+(builtIn?"Your game is on Winlator's drive "+drive()+":. Only containers from before version 4.1 lack it. Add it there under Storage, with the path "+path
-            :"Your game is outside Winlator's own drives, so that container needs one more. Under Storage add "+drive()+": with the path "+path);
-        LinearLayout c=card("3   Winlator   ·   "+(found?appName(winlators.get(0))+" "+version(this,winlators.get(0)):"Not found"),detail);
-        WinlatorCheck last=client==null?null:WinlatorCheck.read(client);
-        if(found&&last!=null){
-            text(c,"Last test: "+last.text(),13,last.good()?SEA:ERR,false);gap(c,5);
+    void windowsCard(){
+        RuntimePack r=RuntimePack.WINDOWS;
+        boolean there=r.installed(this);
+        Check last=there?Check.read(windows.box,Session.client(this)):null;
+        LinearLayout c=card("3   Windows runtime   ·   "+(there?last==null?"Ready to test":last.good()?"Test passed":"Test failed":r.outdated(this)?"New version to download":"Setup required"),
+            "It runs the Windows game inside this app: Wine, the translator for its program, and the graphics layer with its driver."+(there?" The test shows in less than a minute what this device can do, without the game.":""));
+        if(last!=null){
+            String trouble=prefs.getString("trouble","");
+            text(c,(trouble.isEmpty()?"Last test: ":"Last test, with the device's own graphics driver: ")+last.text(),13,last.good()?SEA:ERR,false);gap(c,5);
+            if(!trouble.isEmpty()){text(c,"Before that, with Turnip: "+trouble,13,DIM,false);gap(c,5);}
             if(!last.speed().isEmpty())text(c,"First estimate: "+last.speed(),13,DIM,false);
             gap(c,12);
         }
-        if(found){text(c,prefs.getBoolean("frames",false)?"The app measures the frame rate of the game.":FRAMES,13,DIM,false);gap(c,12);}
         LinearLayout buttons=row(c);
-        button(buttons,found?"Open Winlator":"Get Winlator",!found,this::openWinlator);
-        if(!found)return;
-        // Winlator would only bring an open game to the front.
-        if(client!=null&&FolderAccess.granted()&&client.isDirectory()){gap(buttons,8);job(buttons,"Test",last==null,this::testWinlator);}
-        gap(buttons,8);button(buttons,"Container "+container+"  ·  Change",false,()->{prefs.edit().putInt("container",container%9+1).apply();render(true);});
-        if(winlators.size()>1){
-            gap(buttons,8);button(buttons,"Other Winlator",false,()->{prefs.edit().putString("winlator",winlators.get(1)).apply();winlators=findWinlator();render(true);});
-        }
-        if(!outside)return;
-        gap(c,8);LinearLayout extra=row(c);
-        button(extra,"Drive "+drive()+":  ·  Change",false,()->{prefs.edit().putString("drive",String.valueOf((char)(drive()=='H'?'E':drive()+1))).apply();render(true);});
-        // Older versions give a wrong path for memory cards in their own folder picker. The text field takes a pasted one.
-        gap(extra,8);button(extra,"Copy path",false,()->{
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("path",path));
-            say("Copied. Paste it as the path of the drive in Winlator.");
-        });
+        if(there){job(buttons,"Test",last==null,this::testGame);gap(buttons,8);}
+        get(buttons,r,"Windows runtime");
     }
     void heatCard(){
         boolean cool=Session.cool(this),guard=prefs.getBoolean("guard",true),quick=prefs.getBoolean("quick",false);
@@ -647,35 +556,37 @@ public final class Home extends Activity {
             +"\n"+(guard?"Warning at "+Vitals.WARN+" °C battery or "+Vitals.SLOW+" °C processor temperature. At "+Vitals.STOP+" or "+Vitals.CRITICAL_CORE+" °C the app closes the game and saves."
                 :"The heat guard is off. The game goes on however hot the device gets.")
             +"\n"+(quick?"Fast translation is on. If the game crashes or stands still, go back to the careful one."
-                :"Fast translation of the Windows program saves a little, but the game may crash. The Winlator test shows how much."));
+                :"Fast translation of the Windows program saves a little, but the game may crash. The test of the Windows runtime shows how much."));
         LinearLayout buttons=row(c);
         job(buttons,cool?"Use full speed":"Use cool mode",!cool,()->{prefs.edit().putBoolean("cool",!cool).apply();render(true);});
         gap(buttons,8);job(buttons,guard?"Heat guard on  ·  Change":"Heat guard off  ·  Change",false,()->{prefs.edit().putBoolean("guard",!guard).apply();render(true);});
         gap(buttons,8);job(buttons,quick?"Fast translation  ·  Change":"Careful translation  ·  Change",false,()->{prefs.edit().putBoolean("quick",!quick).apply();render(true);});
     }
-    void pack(RuntimePack r,String title,String step,String description){
-        LinearLayout c=card(step+title+"   ·   "+readiness(r),description);
-        LinearLayout buttons=row(c);
-        if(r.installed(this)){
-            job(buttons,"Run test",r!=RuntimePack.SERVER||Session.client(this)==null,()->start("probe-"+r.id,null));gap(buttons,8);
-        }
+    /** The buttons that bring a package here. */
+    private void get(LinearLayout buttons,RuntimePack r,String title){
         job(buttons,r.installed(this)?"Reinstall":"Download",!r.installed(this),()->
-            confirm("Install "+title+"?",String.format(Locale.US,"Download %.0f MB from GitHub. Allow %.1f GB of free internal storage for staging. The saved profile stays separate.",r.bytes/1000000d,(r.bytes+r.expanded+(512L<<20))/1e9),()->start("install-"+r.id,null)));
+            confirm("Install "+title+"?",String.format(Locale.US,"Download %.0f MB from GitHub. Allow %.1f GB of free internal storage for staging. Your characters and settings stay.",r.bytes/1000000d,(r.bytes+r.expanded+(512L<<20))/1e9),()->start("install-"+r.id,null)));
         gap(buttons,8);job(buttons,r==RuntimePack.SERVER?"Import server ZIP":"Import runtime ZIP",false,()->pick("install-"+r.id,null));
     }
     void setup(){
-        pack(RuntimePack.SERVER,"Local server","1   ","The game's servers, for this device only. The test starts them twice, measures them and checks that they save when stopped. It needs no game files.");
+        RuntimePack server=RuntimePack.SERVER;
+        LinearLayout c=card("1   Local server   ·   "+readiness(server),"The game's servers, for this device only. The test starts them twice, measures them and checks that they save when stopped. It needs no game files.");
+        LinearLayout buttons=row(c);
+        if(server.installed(this)){job(buttons,"Run test",Session.client(this)==null,()->start("probe-server",null));gap(buttons,8);}
+        get(buttons,server,"Local server");
         folderCard();
-        winlatorCard();
-        text(page,"Tests and options",14,GOLD,true);gap(page,8);
+        windowsCard();
+        text(page,"Options",14,GOLD,true);gap(page,8);
         heatCard();
-        pack(RuntimePack.WINDOWS,"Windows runtime","","This app's own Wine, still a test. Play does not use it. The first run needs 2.5 GB free. Move the left stick and press A when the bar appears.");
         boolean fast=prefs.getBoolean("fast",true);
-        LinearLayout mode=card("Runtime speed","Fast mode uses far less CPU time. Every test checks it first and falls back by itself. Choose Compatibility only if a test still fails.");
+        LinearLayout mode=card("Speed of the servers","Fast mode uses far less CPU time. Every test checks it first and falls back by itself. Choose Compatibility only if a test still fails.");
         job(row(mode),fast?"Fast  ·  Change":"Compatibility  ·  Change",false,()->{prefs.edit().putBoolean("fast",!fast).apply();render(true);});
-        boolean hw=prefs.getBoolean("hardware",true);
-        LinearLayout c=card("Frame display","Compare Android hardware buffers with a CPU bitmap. Both modes copy a 320 × 180 test frame.");
-        job(row(c),hw?"Hardware buffer  ·  Change":"CPU bitmap  ·  Change",false,()->{prefs.edit().putBoolean("hardware",!hw).apply();render(true);});
+        boolean own=prefs.getString("driver","").equals(Windows.OWN);
+        LinearLayout driver=card("Graphics driver","The Windows runtime brings Turnip, a driver for Adreno chips like the Thor's. If it fails in the test, the app goes over to the device's own. Change it by hand if the game shows wrong pictures or closes.");
+        job(row(driver),own?"The device's own  ·  Change":"Turnip  ·  Change",false,()->{
+            SharedPreferences.Editor note=prefs.edit().remove("trouble");
+            (own?note.remove("driver"):note.putString("driver",Windows.OWN)).apply();render(true);
+        });
     }
     void backups(){
         File client=Session.client(this);
@@ -723,13 +634,17 @@ public final class Home extends Activity {
         job(row(card),"Export diagnostics",true,()->pick("report","Exile4Android-diagnostics-"+System.currentTimeMillis()+".zip"));
         sessions();
         text(page,"Local server",14,GOLD,true);gap(page,5);text(page,prefs.getString("serverResult",prefs.getString("serverStage","Not tested yet.")),12,DIM,false);
-        gap(page,12);text(page,"Frame display",14,GOLD,true);gap(page,5);text(page,prefs.getString("display","No frames measured yet."),12,DIM,false);
-        if(prefs.contains("wineStage"))text(page,"Wine · "+prefs.getString("wineStage","untested"),12,DIM,false);
-        if(prefs.contains("adapter"))text(page,"DXVK adapter · "+prefs.getString("adapter","unreported"),12,DIM,false);
         gap(page,12);text(page,"Recent tasks",14,GOLD,true);gap(page,6);
         text(page,prefs.getString("history","Run a test or create a backup to see timings."),12,DIM,false).setTypeface(Typeface.MONOSPACE);
+        gap(page,12);button(row(page),"Licenses",false,this::licenses);
     }
-    private static final String FRAMES="The app can also measure the frame rate. For that, open Winlator, go to Settings and switch on Enable Wine debug under Logs. Games started from this app write little there. Others write more, which can slow them down.";
+    private void licenses(){
+        String all;
+        try{all=new String(Windows.read(getAssets()::open,"licenses.txt"),java.nio.charset.StandardCharsets.UTF_8);}catch(IOException broken){return;}
+        LinearLayout form=layout(false);pad(form,22,8);text(form,all,12,0xffd8dfe4,false);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        show(new AlertDialog.Builder(this).setTitle("Licenses").setView(scroll).setPositiveButton("Close",null));
+    }
     /** The latest game sessions, and what the player has noted about them. */
     void sessions(){
         File client=Session.client(this);
@@ -741,7 +656,6 @@ public final class Home extends Activity {
         if(text.length()>0&&prefs.contains("sessionResult")){text(c,"The last one in detail: "+prefs.getString("sessionResult",""),12,DIM,false);gap(c,12);}
         String advice=rows.isEmpty()?"":SessionList.advice(rows.get(rows.size()-1));
         if(!advice.isEmpty()){text(c,advice,13,GOLD,false);gap(c,12);}
-        else if(prefs.contains("frames")&&!prefs.getBoolean("frames",false)){text(c,FRAMES,12,DIM,false);gap(c,12);}
         if(!rows.isEmpty())button(row(c),"Note about the last one",false,()->{
             LinearLayout form=layout(false);pad(form,22,8);
             text(form,"What did you see? The table LocalExile/"+SessionList.NAME+" in your game folder keeps it, so that you can compare settings.",13,0xffd8dfe4,false);
@@ -752,9 +666,5 @@ public final class Home extends Activity {
                 render(true);
             }));
         });
-    }
-    void probePage(){
-        text(page,"Move the left stick and press A. Listen for the short click.",13,DIM,false);
-        gap(page,10);panel=new FramePanel(this);page.addView(panel,-1,dp(compact?160:232));
     }
 }

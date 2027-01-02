@@ -32,6 +32,12 @@ final class ProfileStore {
             if(list!=null) for(File f:list) remove(f);
         }
     }
+    /** A path from an archive, which must not lead out of this folder. */
+    static File safe(File dir,String path)throws IOException {
+        if(path.isEmpty()||path.startsWith("/")||path.contains("\\")||path.length()>2048)throw new IOException("Invalid path");
+        for(String part:path.split("/",-1))if(part.isEmpty()||part.equals(".")||part.equals(".."))throw new IOException("Invalid path part");
+        return new File(dir,path);
+    }
     static void mkdir(File dir)throws IOException {
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Could not create private storage");
     }

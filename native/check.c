@@ -1,9 +1,9 @@
 /*
- * What Winlator offers the game on this device, found out without the game: "watch.exe check" shows a moving picture for
- * twelve seconds, plays a tone and listens to the controller. Then it measures for about twenty seconds how fast the device
- * is at the kind of work that the game has for it. Whatever else the device is doing can only slow that down, so everything
- * is measured three times, and the best counts. check.txt tells the app what came of it, one name=value in each line. It is
- * written after every step, so the step of a crash is known too.
+ * What the game would find in the app's own Windows on this device, found out without the game: "watch.exe check" shows a
+ * moving picture for twelve seconds, plays a tone and listens to the controller. Then it measures for about twenty seconds
+ * how fast the device is at the kind of work that the game has for it. Whatever else the device is doing can only slow that
+ * down, so everything is measured three times, and the best counts. check.txt tells the app what came of it, one name=value
+ * in each line. It is written after every step, so the step of a crash is known too.
  *
  *   stage    the step that has begun last: start, vulkan, graphics, picture, speed, done
  *   cores    how many cores of the processor it may use
@@ -18,7 +18,7 @@
  *   picture  right, or the color that came out in place of the expected one
  *   frames, ms, slowest   how many pictures in how much time, and the longest wait for one
  *   sound    1 if a tone was played to its end
- *   pad      1 if there is a controller, which Winlator can also only pretend
+ *   pad      1 if there is a controller. The app always says so
  *   used     1 if one of its buttons or its left stick was used
  *   touch    1 if a key or the screen was used
  *   ordered  1 if the translator keeps the order in which a PC writes to its memory, 0 if not, and missing without it
@@ -144,7 +144,7 @@ static BOOL counts(measure *m, int done)
 static void archive(void)
 {
     enum { PIECE = 1 << 18, PAGE = 1 << 12 };
-    HANDLE file = CreateFileW(L"..\\Content.ggpk", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE file = CreateFileW(L"D:\\Path of Exile\\Content.ggpk", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
     if (file == INVALID_HANDLE_VALUE) {
         DWORD why = GetLastError();
         if (why == ERROR_FILE_NOT_FOUND) fact("data", "none");
@@ -484,8 +484,8 @@ static void chip_speed(void)
     ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &none);
 }
 
-/* What the translator is told about the order in which a PC writes to its memory. The first is what Winlator sets in a new
-   container, the second what it calls performance, and what the app calls fast translation. */
+/* What the translator is told about the order in which a PC writes to its memory: first the careful way, then what the app calls
+   fast translation. */
 static const WCHAR *const ORDER[] = {L"FEX_TSOENABLED", L"FEX_VECTORTSOENABLED", L"FEX_MEMCPYSETTSOENABLED", L"FEX_HALFBARRIERTSOENABLED"};
 static const WCHAR *const CHOICES[2][4] = {{L"1", L"0", L"0", L"1"}, {L"0", L"0", L"0", L"0"}};
 
@@ -522,7 +522,7 @@ static void run(const char *name, int turn, int step, int threads, DWORD_PTR cor
     if (rounds > best[step] && rounds < 1u << 24) fact(name, "%lu", best[step] = rounds);
 }
 
-/* The cores that this program may use. Winlator decides that only after there is a window. */
+/* The cores that this program may use. */
 static DWORD_PTR may_use(int *count)
 {
     DWORD_PTR mine = 0, all = 0;
@@ -562,7 +562,8 @@ void check(HINSTANCE self)
     int cores;
     fact("stage", "start");
     may_use(&cores);
-    WNDCLASSW kind_of = {.lpfnWndProc = heard, .hInstance = self, .lpszClassName = L"Exile4AndroidCheck", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW)};
+    WNDCLASSW kind_of = {.lpfnWndProc = heard, .hInstance = self, .lpszClassName = L"Exile4AndroidCheck", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW),
+        .hbrBackground = (HBRUSH)(COLOR_WINDOWTEXT + 1)};   /* Black. */
     RegisterClassW(&kind_of);
     HWND window = CreateWindowW(kind_of.lpszClassName, L"Exile4Android", WS_POPUP | WS_VISIBLE, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL, NULL, self, NULL);
     SetForegroundWindow(window);

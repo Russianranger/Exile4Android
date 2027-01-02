@@ -66,7 +66,7 @@ final class SessionList {
         parts.add(row.get("date"));
         add(parts,row,"minutes",""," min");
         String settings=row.getOrDefault("settings","");
-        parts.add((settings.equals(Winlator.VULKAN)?"Vulkan":settings.equals(Winlator.DIRECTX)?"DirectX 11":settings.isEmpty()?"game not opened":"own settings")
+        parts.add((settings.equals(Windows.VULKAN)?"Vulkan":settings.equals(Windows.DIRECTX)?"DirectX 11":settings.isEmpty()?"game not opened":"own settings")
             +(row.getOrDefault("resolution","").isEmpty()?"":", "+row.get("resolution").replace("x"," × "))+("yes".equals(row.get("cool"))?", cool mode":"")
             +("fast".equals(row.get("translation"))?", fast translation":""));
         if(!row.getOrDefault("fps","").isEmpty())parts.add(FrameRate.text(row.get("fps"),row.getOrDefault("fps_low","?")));
@@ -110,7 +110,7 @@ final class SessionList {
         // Nobody knows the game's own limit. It is 30 at first, and then this is no sign of a weak chip.
         if(own<0&&fps>=28&&fps<=32)return "";
         if(thread>=85)return "The processor holds the game back: its busiest thread needs a core almost for itself. "
-            +("yes".equals(row.get("cool"))?"Try full speed, under Setup.":Winlator.DIRECTX.equals(row.get("settings"))?"Vulkan instead of DirectX 11 may leave it more time."
+            +("yes".equals(row.get("cool"))?"Try full speed, under Setup.":Windows.DIRECTX.equals(row.get("settings"))?"Vulkan instead of DirectX 11 may leave it more time."
                 :"fast".equals(row.get("translation"))?"All that helps against it is on already.":"Fast translation, under Setup, may help a little.");
         if(thread>=0&&thread<65)return "The graphics chip seems to hold the game back. Try the other renderer on the Play page, or a lower resolution in the game's menu.";
         return "";

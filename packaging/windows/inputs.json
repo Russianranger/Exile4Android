@@ -1,0 +1,20 @@
+{
+  "winlator.apk": {
+    "url": "https://github.com/StevenMXZ/Winlator-Ludashi/releases/download/5.1/bionic-vanilla.apk",
+    "bytes": 602744906,
+    "sha256": "b7b08613fbf7ff4b07afc04541c8618472c4d9b965404fe71731c1deb17241af",
+    "for": "Libraries for Android, the translator FEX 2611, the graphics layer and the driver Turnip 27.0.0"
+  },
+  "wine.tar.xz": {
+    "url": "https://github.com/GameNative/proton-wine/releases/download/proton-11.0-3-20261229/proton-wine-11.0-3-arm64ec.wcp.xz",
+    "bytes": 107476800,
+    "sha256": "c66610a38bbf9445756fa5352f99b4ba60c785bac923ec0bfc227e997d672b77",
+    "for": "Wine 11 for Android, built from commit ad1a826e2c9932c0a4478450ffecf8ba79245e52"
+  },
+  "dxvk.tar.xz": {
+    "url": "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/0dda749ac5158a3e97032aa0b8d362ad95bb5d31/DXVK/dxvk-2.4.1-arm64ec-gplasync.wcp",
+    "bytes": 6166712,
+    "sha256": "4a678a3c808cca7221a23cbb29f3144aea0cac299cc78a32d81d3376d98acda0",
+    "for": "DXVK 2.4.1, which draws DirectX 11 through Vulkan"
+  }
+}

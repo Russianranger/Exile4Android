@@ -24,7 +24,7 @@ public final class GameRehearsal {
         Runner runner=new Runner(RuntimeRehearsal.device(assets),new Events(){
             public void status(String text){}
             public void detail(String note){notes.add(note);System.out.println("  "+note);if(note.contains("[2/2] game-pack (")&&stopEarly)cancel.set(true);}
-            public void progress(String text,boolean frames){shown=text;}
+            public void progress(String text){shown=text;}
             public void check()throws InterruptedIOException {if(cancel.get()||building())throw new InterruptedIOException();}
         },proot,new File(System.getenv("PROOT_LOADER")),root,session,new File(work,"t"));
         // Cool mode with cores that this machine has, one of them for the servers.

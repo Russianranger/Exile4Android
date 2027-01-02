@@ -1,5 +1,7 @@
 # Exile4Android 0.1.2 · Windows startup
 
+> This page covers the signed 0.1.2 and its Windows runtime, which later versions do not use any more. For the current build, see [Play on the Thor](PLAY.md).
+
 **Install Exile4Android-0.1.2-arm64.apk over 0.1.1. Keep app storage and both installed runtimes.** No game files are required. This is a foundation test for the AYN Thor Max. Gameplay is unavailable.
 
 ## Repeat the Windows test

@@ -17,17 +17,14 @@ public final class Session extends Service {
     static final String CHANNEL="e4-events", HEAT="e4-heat", PREFS="foundation", STOP="cancel";
     static volatile String action="", progress="";
     static volatile int change;
-    static volatile boolean frames;
     /** The servers of a game session are up. */
     static volatile boolean ready;
     /** Play was pressed: the screen opens the game as soon as the servers are up. */
     static volatile boolean launch;
-    /** This app lies over the game at the moment. Winlator then keeps the game frozen. */
-    static volatile boolean covered;
     /** Power, heat and the game's own load during a session. */
     static volatile String live="";
     /** What the last start of the game in this session was started with, or null. */
-    static volatile Winlator.Choice choice;
+    static volatile Windows.Choice choice;
     /** Name and password of an account to create. Only in memory, and only until setup has taken them. */
     static volatile String[] login;
     static final AtomicBoolean busy=new AtomicBoolean();
@@ -45,7 +42,12 @@ public final class Session extends Service {
         if(uri!=null)intent.setData(uri);
         c.startForegroundService(intent);
     }
-    static void stop(Context c){if(busy.get())c.startService(new Intent(c,Session.class).setAction(STOP));}
+    static void stop(Context c){if(busy.get())stopAnyway(c);}
+    /** From the game's own process, which does not know whether there is anything to stop. */
+    static void stopAnyway(Context c){
+        try{c.startService(new Intent(c,Session.class).setAction(STOP));}
+        catch(IllegalStateException refused){/* Nothing of this app is at work, so there is nothing to stop. */}
+    }
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
         super.onCreate();
@@ -77,7 +79,7 @@ public final class Session extends Service {
         }
         if(op==null||op.isEmpty()){stopSelf(startId);return START_NOT_STICKY;}
         if(!busy.compareAndSet(false,true))return START_NOT_STICKY;
-        frames=ready=false;action=op;progress="Starting";live="";cancelled=false;change++;
+        ready=false;action=op;progress="Starting";live="";cancelled=false;change++;
         startForeground(44,notification(progress));
         Uri uri=i.getData();worker.execute(()->execute(op,uri));
         return START_NOT_STICKY;
@@ -135,10 +137,9 @@ public final class Session extends Service {
         }
         public void detail(String text){
             record(text);
-            if(action.startsWith("probe"))prefs(Session.this).edit().putString("probe-windows".equals(action)?"wineStage":"serverStage",text).apply();
+            if(action.startsWith("probe"))prefs(Session.this).edit().putString("serverStage",text).apply();
         }
-        public void progress(String text,boolean rendering){
-            frames=rendering;
+        public void progress(String text){
             String warm=action.equals("client-setup")||action.equals("zip-unpack")?heat.live():"";
             unpacked();
             update(warm.isEmpty()?text:text+"\n"+warm);
@@ -181,22 +182,19 @@ public final class Session extends Service {
                 case "install-server":case "install-windows":
                     rt.install(this,uri,reporter);
                     p.edit().remove(rt.id+"Passed").apply();
-                    result="Package verified and installed";break;
-                case "probe-server":case "probe-windows":
-                    p.edit().remove(rt.id+"Passed").apply();
-                    if(rt==RuntimePack.WINDOWS)p.edit().remove("display").remove("adapter").putString("wineStage","Starting Windows tools").apply();
-                    else p.edit().remove("serverResult").putString("serverStage","Starting server tools").apply();
-                    try{
-                        String measured=rt.probe(this,reporter,p.getBoolean("fast",true));
-                        if(rt==RuntimePack.SERVER)p.edit().putString("serverResult",measured).apply();
-                    }finally{
-                        if(rt==RuntimePack.WINDOWS){
-                            record("DXVK adapter · "+rt.adapter);
-                            p.edit().putString("adapter",rt.adapter).apply();
-                        }
+                    if(rt==RuntimePack.WINDOWS){
+                        // It may have a better one.
+                        p.edit().remove("driver").remove("trouble").apply();
+                        // The first start would do it too. Here the player waits anyway.
+                        reporter.status("Setting up Windows");
+                        RuntimePack.windows(this).prepare();
                     }
-                    p.edit().putString(rt.id+"Passed",rt.hash).apply();
-                    result=rt==RuntimePack.SERVER?"Servers started, saved and stopped":"Windows render test completed";break;
+                    result="Package verified and installed";break;
+                case "probe-server":
+                    p.edit().remove("serverPassed").remove("serverResult").putString("serverStage","Starting server tools").apply();
+                    String measured=rt.probe(this,reporter,p.getBoolean("fast",true));
+                    p.edit().putString("serverResult",measured).putString("serverPassed",rt.hash).apply();
+                    result="Servers started, saved and stopped";break;
                 case "report":
                     report(uri);result="Diagnostics exported";break;
                 default:
@@ -234,7 +232,7 @@ public final class Session extends Service {
         edit.commit();
         new Handler(Looper.getMainLooper()).post(()->{
             stopForeground(STOP_FOREGROUND_REMOVE);
-            frames=ready=launch=false;action="";progress="";live="";login=null;busy.set(false);change++;stopSelf(latest);
+            ready=launch=false;action="";progress="";live="";login=null;busy.set(false);change++;stopSelf(latest);
         });
     }
     /** The folder that the player chose, or null. */
@@ -273,9 +271,6 @@ public final class Session extends Service {
     private void take(SharedPreferences p,File chosen)throws Stop {
         ClientFolder.look(chosen);
         if(!chosen.equals(client(this)))p.edit().putString("client",chosen.getPath()).remove("version").remove("prepared").apply();
-        // A new installation goes on with what the player had chosen before.
-        String settings=Winlator.chosen(chosen);
-        if(!p.contains("settings")&&settings!=null)p.edit().putString("settings",settings).apply();
     }
     /** Looks into a ZIP file that the player has chosen, and finds a place for the game in it. Nothing is unpacked yet. */
     private String lookInto(SharedPreferences p,Uri uri)throws Exception {
@@ -426,6 +421,7 @@ public final class Session extends Service {
         Vitals.Reading now=new Gauges(this).read();
         if(p.getBoolean("guard",true)&&Vitals.critical(now))throw new Stop("The device is too hot to play, "+Vitals.cause(now)+". Let it cool down first.");
         same(p,client);
+        try{ClientFolder.tidy(client);}catch(IOException stays){/* These files only take a few KB. */}
         SaveCopies copies=new SaveCopies(client,characters);
         settle(data);
         // The servers would make new ones, and the copies of those would push out the real ones.
@@ -446,18 +442,18 @@ public final class Session extends Service {
             // The servers are stopped here too. What they have saved up to now is worth a copy.
             String trouble=copy(copies,data);
             if(play[0]==null||play[0].watch==null)throw reason;
-            // He is in the game, which has just lost its server.
-            notice(HEAT,"The servers have stopped: "+reason.getMessage()+". Close the game.");
+            // He was in the game, which ends with its server.
+            notice(HEAT,"The servers have stopped: "+reason.getMessage()+(reason.getMessage().endsWith(".")?"":"."));
             throw new Stop(reason.getMessage()+(trouble.isEmpty()?" · Characters copied":trouble));
         }catch(Exception e){
             copy(copies,data);
-            if(play[0]!=null&&play[0].watch!=null)notice(HEAT,"The servers have stopped unexpectedly. Close the game.");
+            if(play[0]!=null&&play[0].watch!=null)notice(HEAT,"The servers have stopped unexpectedly, and the game with them.");
             throw e;
         }finally{ready=false;}
         SessionWatch watch=play[0].watch;
         String trouble=copy(copies,data),reason=watch==null?"":watch.reason();
         String result=(reason.isEmpty()?"":reason+". ")+"Progress saved. Servers stopped"+trouble;
-        // Winlator is in front now. This tells why the servers are gone.
+        // The game is in front now. This tells why the servers are gone.
         if(!reason.isEmpty())notice(CHANNEL,result);
         if(trouble.equals(DAMAGED))throw new Stop(result);
         if(watch!=null&&watch.failed())
@@ -484,30 +480,47 @@ public final class Session extends Service {
         private final BroadcastReceiver dark=new BroadcastReceiver(){
             @Override public void onReceive(Context context,Intent intent){last.acquire(LastSave.MOST+10000);closing.begin(SystemClock.uptimeMillis());}
         };
-        private FrameRate rate;
+        private final Windows windows=RuntimePack.windows(Session.this);
+        private final FrameRate rate=new FrameRate();
+        /** What the game's process tells all the time, or null if that is not possible. */
+        private Meter meter;
+        /** While this holds on to the game's process, Android knows that it is still needed. */
+        private final ServiceConnection link=new ServiceConnection(){
+            @Override public void onServiceConnected(ComponentName name,IBinder service){}
+            // The game has ended, and its process with it. Android would only start an empty one in its place.
+            @Override public void onServiceDisconnected(ComponentName name){hold(false);}
+        };
+        private boolean held;
+        private synchronized void hold(boolean wanted){
+            if(held==wanted)return;
+            held=wanted;
+            if(wanted)GameLink.hold(Session.this,link);else unbindService(link);
+        }
         /** Null until the servers are up. */
         SessionWatch watch;
         Play(File client,LocalGame game){this.client=client;this.game=game;}
 
         public void ready(){
             // What the last game has left does not count.
-            try{GameState.forget(client);}catch(IOException e){record("Old state of the game stays");}
+            try{GameState.forget(windows.box);meter=new Meter(windows.box,true);}catch(IOException e){record("No numbers from the game · "+e.getClass().getSimpleName());}
             since=SystemClock.uptimeMillis();
-            rate=new FrameRate(Environment.getExternalStorageDirectory(),Winlator.FIRST.replaceFirst("[.].*",""),System.currentTimeMillis());
             watch=new SessionWatch(this,prefs(Session.this).getBoolean("guard",true));
             ready=true;change++;
             // The game keeps the device awake now. With the screen off, everything may sleep.
             if(awake.isHeld())awake.release();
             last.setReferenceCounted(false);
             registerReceiver(dark,new IntentFilter(Intent.ACTION_SCREEN_OFF));
+            hold(true);
             notices.notify(44,notification(""));
         }
         public boolean over(boolean asked){
             long now=SystemClock.uptimeMillis();
             boolean end=watch.step(now,asked);
-            // Winlator keeps the game frozen while something covers it or the lid is closed. Those are no stalls of the game.
-            if(covered||!power.isInteractive()||watch.quiet(now))thawed=now;
-            if(now-framed>=5000){framed=now;rate.look(watch.playing(),now-thawed<10000);}
+            // Somebody has opened it again after it was closed.
+            if(watch.state().runs())hold(true);
+            // The game is kept still while something covers it or the lid is closed. Those are no stalls of the game.
+            if(covered()||!power.isInteractive())thawed=now;
+            if(now-framed>=5000&&meter!=null){framed=now;rate.look(now,meter.pictures(),meter.stalls(),watch.playing(),now-thawed<7000);}
             if(closing.waiting()){
                 game.world.look();
                 String saved=closing.look(now,game.world.troubles());
@@ -524,10 +537,14 @@ public final class Session extends Service {
         public void stopping(){ready=false;awake.acquire(5*60*1000L);change++;}
 
         public Vitals.Reading gauges(){return gauges.read();}
-        public GameState game(){return GameState.read(client);}
+        public GameState game(){return GameState.read(windows.box);}
         public int players(){game.world.look();return game.world.players();}
-        public boolean covered(){return covered;}
-        public void close(){try{GameState.close(client);}catch(IOException e){record("The game could not be asked to close");}}
+        public boolean covered(){return meter!=null&&meter.frozen();}
+        public void close(){
+            try{GameState.close(windows.box);}catch(IOException e){record("The game could not be asked to close");}
+            // It hears that only while it runs.
+            if(held)GameLink.thaw(Session.this);
+        }
         public void warn(String text){
             record(text);
             notice(HEAT,text);
@@ -538,6 +555,8 @@ public final class Session extends Service {
             if(watch==null){p.edit().putString("sessionResult",game.summary).apply();return;}
             unregisterReceiver(dark);
             if(last.isHeld())last.release();
+            // The game ends with this, because without the servers there is nothing that it could go on with.
+            hold(false);
             Vitals vitals=watch.vitals;
             game.world.look();
             String cost=watch.game(),heat=vitals.summary(),frames=rate.summary(),lid=closing.summary();
@@ -548,12 +567,12 @@ public final class Session extends Service {
             row.put("date",began);row.put("app",BuildConfig.VERSION_NAME);
             row.put("minutes",String.valueOf((SystemClock.uptimeMillis()-since+30000)/60000));
             // Not what is chosen now: that may be for the next time.
-            Winlator.Choice last=choice;
+            Windows.Choice last=choice;
             if(last!=null){row.put("settings",last.settings);row.put("limit",String.valueOf(last.limit));row.put("translation",last.fast?"fast":"careful");}
             row.put("cool",cool?"yes":"no");
             if(rate.known()){row.put("fps",String.format(Locale.US,"%.0f",rate.usual()));row.put("fps_low",String.format(Locale.US,"%.0f",rate.low()));row.put("stalls",String.valueOf(rate.stalls()));}
             if(last!=null){
-                Map<String,String> own=Winlator.own(client);
+                Map<String,String> own=windows.own();
                 row.put("game_limit",own.getOrDefault("limit",""));row.put("resolution",own.getOrDefault("resolution",""));
             }
             if(watch.thread()>=0)row.put("game_thread",String.valueOf(watch.thread()));
@@ -565,8 +584,6 @@ public final class Session extends Service {
             if(vitals.heat()>=0)row.put("heat",String.valueOf(vitals.heat()));
             if(game.load!=null){row.put("servers_percent",String.format(Locale.US,"%.0f",game.load[0]+game.load[1]));row.put("servers_mb",String.format(Locale.US,"%.0f",game.load[2]));}
             GameState state=watch.state();
-            // A game that was there for so long has shown pictures. If nothing came of them, Winlator's setting is off.
-            if(rate.seen()||state.seconds>=60)p.edit().putBoolean("frames",rate.seen()).apply();
             if(state.cores()>0){row.put("game_cores",String.format(Locale.US,"%.1f",state.cores()));row.put("game_mb",String.valueOf(watch.memory()));}
             row.put("slow_steps",String.valueOf(slow));row.put("end",watch.reason());
             if(vitals.dark()>0){row.put("screen_off",String.valueOf(vitals.dark()));row.put("asleep",vitals.asleep()<0?"charging":String.valueOf(vitals.asleep()));}
@@ -706,21 +723,18 @@ public final class Session extends Service {
             .put("sdk",Build.VERSION.SDK_INT).put("model",Build.MODEL).put("abis",new JSONArray(Arrays.asList(Build.SUPPORTED_ABIS)))
             .put("pssKiB",Debug.getPss()).put("freeStorage",getFilesDir().getUsableSpace())
             .put("thermal",getSystemService(PowerManager.class).getCurrentThermalStatus())
-            .put("testStep",p.getInt("step",-1)).put("hardwareBuffer",p.getBoolean("hardware",true));
+            .put("testStep",p.getInt("step",-1));
         for(RuntimePack pack:new RuntimePack[]{RuntimePack.SERVER,RuntimePack.WINDOWS}){
             json.put(pack.id,new JSONObject().put("tag",pack.tag).put("installed",pack.installed(this))
                 .put("probePassed",pack.hash.equals(p.getString(pack.id+"Passed",""))));
         }
-        json.put("display",p.getString("display","untested"))
-            .put("wineStage",p.getString("wineStage","untested"))
+        Windows windows=RuntimePack.windows(this);
+        Check check=Check.read(windows.box,client(this));
+        json.put("gameTest",check==null?"untested":check.toString())
             .put("serverStage",p.getString("serverStage","untested")).put("serverResult",p.getString("serverResult","untested"))
             .put("fastModeAllowed",p.getBoolean("fast",true))
-            .put("dxvkAdapter",p.getString("adapter","untested"))
-            .put("packagedRenderer","DXVK 2.7.1 / Turnip 25.2.8")
             .put("game",game(p)).put("power",power())
-            .put("soc",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:"unreported")
-            // Winlator 5.1 needs this device. What it does without can end a game when the lid opens.
-            .put("ashmem",new File("/dev/ashmem").exists());
+            .put("soc",Build.SOC_MODEL);
         try(ZipOutputStream zip=new ZipOutputStream(output(uri))){
             zip.putNextEntry(new ZipEntry("device.json"));zip.write(json.toString(2).getBytes(StandardCharsets.UTF_8));zip.closeEntry();
             zip.putNextEntry(new ZipEntry("stages.txt"));zip.write(p.getString("history","").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
@@ -731,9 +745,12 @@ public final class Session extends Service {
                 zip.putNextEntry(new ZipEntry("bugs/"+note.getName()));java.nio.file.Files.copy(note.toPath(),zip);zip.closeEntry();
             }
             File client=client(this);
-            if(client!=null)for(File log:ClientFolder.logs(client,Environment.getExternalStorageDirectory()))try{
+            List<File> logs=new ArrayList<>(windows.logs());
+            if(client!=null)logs.addAll(ClientFolder.logs(client));
+            for(File log:logs)try{
                 zip.putNextEntry(new ZipEntry("logs/game/"+log.getName()));RunLogs.copy(log,zip);zip.closeEntry();
             }catch(IOException gone){/* The card may be out. The rest of the report still counts. */}
+            zip.putNextEntry(new ZipEntry("logs/game/settings.txt"));zip.write(windows.report().getBytes(StandardCharsets.UTF_8));zip.closeEntry();
         }
     }
     /** What this device tells about its cores, its battery and its heat, as it is and without our own judgement. */
@@ -750,13 +767,13 @@ public final class Session extends Service {
     private JSONObject game(SharedPreferences p)throws JSONException {
         File client=client(this);
         JSONObject json=new JSONObject().put("allFiles",FolderAccess.granted()).put("chosen",client!=null).put("version",p.getString("version",""))
-            .put("prepared",prepared(this)).put("session",p.getString("sessionResult","none yet")).put("settings",p.getString("settings",Winlator.DIRECTX))
-            .put("container",p.getInt("container",1)).put("winlator",p.getString("winlator","")).put("winlatorVersion",Home.version(this,p.getString("winlator","")))
+            .put("prepared",prepared(this)).put("session",p.getString("sessionResult","none yet")).put("settings",p.getString("settings",Windows.DIRECTX))
             .put("zip",p.contains("zip")?p.getInt("zipDone",0)+" % of "+Unpacking.gigabytes(p.getLong("zipSize",0)):"")
-            .put("frameLimit",p.getInt("limit",30)).put("cool",cool(this)).put("heatGuard",p.getBoolean("guard",true)).put("fastTranslation",p.getBoolean("quick",false));
+            .put("frameLimit",p.getInt("limit",30)).put("cool",cool(this)).put("heatGuard",p.getBoolean("guard",true)).put("fastTranslation",p.getBoolean("quick",false))
+            .put("driver",p.getString("driver","")).put("driverTrouble",p.getString("trouble",""));
         if(client==null)return json;
         json.put("folder",client.getName()).put("volume",FolderAccess.label(this,client).split(" / ")[0]).put("free",client.getUsableSpace())
-            .put("settingsApplied",Winlator.applied(client,p.getString("settings",Winlator.DIRECTX))).put("loginList",LoginList.describe(client));
+            .put("settingsApplied",RuntimePack.windows(this).applied(p.getString("settings",Windows.DIRECTX))).put("loginList",LoginList.describe(client));
         JSONObject files=new JSONObject();
         for(String name:new String[]{"PathOfExile.exe","PathOfExileSteam.exe","Game.exe","Game.patched.exe","Content.ggpk","Bundles2/_.index.bin","gateway_list.txt","logs/Client.txt"})
             files.put(name,new File(client,name).length());

@@ -39,7 +39,7 @@ public final class FullSizeRehearsal {
         Runner runner=new Runner(RuntimeRehearsal.device(new File("app/src/main/assets")),new Events(){
             public void status(String text){say(text);}
             public void detail(String note){say("  "+note);}
-            public void progress(String text,boolean frames){
+            public void progress(String text){
                 last[0]=text;
                 // Now and then what the player sees.
                 int tens=(int)seconds()/10;

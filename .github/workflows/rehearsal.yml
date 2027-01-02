@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [server, windows, game]
+        kind: [server, game]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -35,7 +35,6 @@ jobs:
       - name: Build the patched PRoot for native Linux
         run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
       - name: Find the server package, released or still waiting for its pull request
-        if: matrix.kind != 'windows'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

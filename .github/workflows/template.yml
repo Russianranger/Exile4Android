@@ -1,4 +1,5 @@
-name: Build offline Wine template
+name: Make the Windows folder
+# The result replaces packaging/windows/template/windows.zip by hand. That needs a new Windows runtime, see HANDOFF.md.
 on:
   workflow_dispatch:
 permissions:
@@ -11,17 +12,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build matching Linux launcher
-        run: bash tests/build-host-proot.sh "$RUNNER_TEMP/proot"
-      - name: Initialize the stock Windows package in a fresh root and collect reusable files
+      - name: Let Wine complete an empty Windows folder on Android
         run: |
-          export PROOT_LOADER="$RUNNER_TEMP/proot/src/loader/loader"
-          python3 -B tests/installed_pack.py windows "$RUNNER_TEMP/proot/src/proot" --template
-          mv wine-template.zip original.zip
-          python3 -B tools/normalize_wine_template.py original.zip wine-template.zip
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends adb zstd
+          bash packaging/windows/make_template.sh windows.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: wine-template
-          path: wine-template.zip
+          name: windows-folder
+          path: windows.zip
           if-no-files-found: error
           retention-days: 7

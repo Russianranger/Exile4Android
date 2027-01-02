@@ -29,7 +29,7 @@ public final class RuntimeTestTest {
         File work=new File(home,"work");
         ProfileStore.remove(work);ProfileStore.mkdir(work);
         run=new Runner(RuntimeRehearsal.device(new File("app/src/main/assets")),new Events(){
-            public void status(String text){} public void detail(String note){} public void progress(String text,boolean frames){} public void check(){}
+            public void status(String text){} public void detail(String note){} public void progress(String text){} public void check(){}
         },new File(home,"proot"),new File(home,"loader"),new File(home,"root"),work,new File(home,"t"));
         return new RuntimeTest(run);
     }

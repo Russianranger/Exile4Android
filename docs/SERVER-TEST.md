@@ -9,17 +9,17 @@ This test is optional. It starts the real login, patch and game servers on the T
 3. Choose **Run test** and keep the app open. The first start builds the game databases, so allow a few minutes.
 4. Open **Diagnostics → Export diagnostics** and keep the ZIP, whether the test passed or not.
 
-A pass reads **Servers started, saved and stopped**. Diagnostics then shows one line like this one from GitHub's ARM64 machine:
+A pass reads **Servers started, saved and stopped**. Diagnostics then shows one line, like this one from the owner's Thor Max:
 
-> Fast mode · check took 358 ms, 596 ms in compatibility mode · First start 26.4 s · Repeat start 8.7 s · Idle, nobody connected: servers 0.13%, PRoot 0.00% of one core, 727 MB
+> Fast mode · check took 857 ms, 1615 ms in compatibility mode · First start 25.4 s · Repeat start 9.9 s · Idle, nobody connected: servers 0.66%, PRoot 0.19% of one core, 719 MB
 
-The Thor's own numbers are the point of this test. Expect slower starts.
+GitHub's ARM64 machine is about as fast, with 26.4 and 8.7 seconds.
 
 ## If it fails
 
 - **Port … is in use**: another app holds a port that the servers need. Close it, or restart the Thor.
 - **… stopped early** or **not ready**: export the diagnostics before you try again. The ZIP now holds the raw logs of the last six runs.
 - **Compatibility mode · fast mode failed its check**: the test still ran, only in the slower mode. Export the diagnostics.
-- If a test fails in fast mode, switch **Setup → Runtime speed** to **Compatibility** and run it once more.
+- If a test fails in fast mode, switch **Setup → Speed of the servers** to **Compatibility** and run it once more.
 
 The logs name folders on your device. Read them before you post them publicly.
