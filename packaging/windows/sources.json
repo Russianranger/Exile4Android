@@ -1,0 +1,57 @@
+{
+  "archives": [
+    {
+      "url": "https://github.com/alsa-project/alsa-lib/archive/refs/tags/v1.2.14.tar.gz",
+      "file": "alsa-lib-1.2.14.tar.gz",
+      "sha256": "a7bc6c09f0e5a622ebc8afb63a194aa1396145b5c6433d3445363201d96c23c4"
+    },
+    {
+      "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.9.tar.xz",
+      "file": "gnutls-3.8.9.tar.xz",
+      "sha256": "69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed"
+    },
+    {
+      "url": "https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz",
+      "file": "gmp-6.3.0.tar.xz",
+      "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+    },
+    {
+      "url": "https://mirrors.kernel.org/gnu/nettle/nettle-3.10.1.tar.gz",
+      "file": "nettle-3.10.1.tar.gz",
+      "sha256": "b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132"
+    },
+    {
+      "url": "https://mirrors.kernel.org/gnu/libidn/libidn2-2.3.1.tar.gz",
+      "file": "libidn2-2.3.1.tar.gz",
+      "sha256": "8af684943836b8b53965d5f5b6714ef13c26c91eaa36ce7d242e3d21f5d40f2d"
+    },
+    {
+      "url": "https://mirrors.kernel.org/gnu/libunistring/libunistring-1.3.tar.xz",
+      "file": "libunistring-1.3.tar.xz",
+      "sha256": "f245786c831d25150f3dfb4317cda1acc5e3f79a5da4ad073ddca58886569527"
+    },
+    {
+      "url": "https://mirrors.kernel.org/gnu/libiconv/libiconv-1.18.tar.gz",
+      "file": "libiconv-1.18.tar.gz",
+      "sha256": "3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8"
+    }
+  ],
+  "repositories": [
+    {
+      "url": "https://github.com/GameNative/proton-wine",
+      "commit": "ad1a826e2c9932c0a4478450ffecf8ba79245e52",
+      "for": "Wine, with the patches and scripts that it was built with"
+    },
+    {
+      "url": "https://github.com/GameNative/ntsync-android",
+      "commit": "56447e0e837c226c46035c493acabe189ceea0c7",
+      "for": "What Wine uses in place of the kernel's synchronization, version 0.2.0"
+    },
+    {
+      "url": "https://github.com/termux/termux-packages",
+      "commit": "6d9084fcd742271e7c3eab852f0a34a6ed167d7e",
+      "paths": ["packages/alsa-lib", "packages/libgnutls", "packages/libgmp", "packages/libnettle", "packages/libidn2", "packages/libunistring", "packages/libiconv", "scripts"],
+      "for": "How the libraries above are built for Android, with their patches"
+    }
+  ]
+}
